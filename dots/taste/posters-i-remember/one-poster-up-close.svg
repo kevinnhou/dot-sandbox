@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" fill="none" stroke="#888" stroke-width="1.5">
+  <rect x="60" y="8" width="120" height="164"/><path d="M60 90H180"/><rect x="96" y="36" width="48" height="36"/>
+  <path d="M84 116H156M84 130H132"/><path d="M200 90L180 90M200 90L192 84M200 90L192 96"/>
+  <text x="206" y="94" font-family="monospace" font-size="11" fill="#888" stroke="none">the one</text>
+</svg>
