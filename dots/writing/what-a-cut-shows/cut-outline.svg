@@ -5,4 +5,5 @@
   <rect x="290" y="50" width="90" height="36"/><rect x="290" y="114" width="90" height="36"/>
   <path d="M240 38L290 68M240 38L290 132" stroke-dasharray="3 4"/>
   <path d="M110 38H150M110 100L290 68M110 162L290 132"/>
+  <path d="M335 86V114" stroke-width="2"/>
 </svg>
