@@ -61,11 +61,26 @@ export function fold(
   { chain }: Extraction,
   visit?: (step: Step) => void
 ): Folded {
-  const collection = new Collection();
+  const tree = new TreeDots();
+  const snapshot = new Map<string, Dot>();
   const ever = new Set<string>();
   const versions = new Map<string, Map<string, string>>();
   for (const commit of chain) {
-    const changed = collection.apply(commit.facts.changes);
+    // The snapshot follows the dots in the tree (§12.4). Only ids whose
+    // dots changed can differ from it.
+    const changed = new Map<string, DotChange>();
+    for (const id of tree.apply(commit.facts.changes)) {
+      const before = snapshot.get(id);
+      const after = tree.standFor(id);
+      if (after) {
+        snapshot.set(id, after);
+      } else {
+        snapshot.delete(id);
+      }
+      if (before?.path !== after?.path || before?.object !== after?.object) {
+        changed.set(id, { after, before });
+      }
+    }
     for (const [id, { after }] of changed) {
       if (after) {
         ever.add(id);
@@ -76,28 +91,23 @@ export function fold(
         versions.set(id, seen);
       }
     }
-    visit?.({
-      changed,
-      commit,
-      duplicates: collection.duplicates,
-      snapshot: collection.snapshot,
-    });
+    visit?.({ changed, commit, duplicates: tree.duplicates, snapshot });
   }
   return { ever, versions };
 }
 
 /** The entries under `dots/` and the dots they make, kept up to date. */
-class Collection {
+class TreeDots {
   /** Every entry under `dots/`, folders included: `tree(c)` there. */
   private readonly entries = new Map<string, Entry>();
   /** Each folder's entries, so a folder's contents can be listed. */
   private readonly children = new Map<string, Set<string>>();
   private readonly dots = new Map<string, Dot>();
   private readonly paths = new Map<string, Set<string>>();
-  readonly snapshot = new Map<string, Dot>();
   readonly duplicates = new Set<string>();
 
-  apply(changes: readonly Change[]): Map<string, DotChange> {
+  /** Applies a commit's changes; gives the ids whose dots changed. */
+  apply(changes: readonly Change[]): Set<string> {
     const affected = new Set<string>();
     const flipped: string[] = [];
     for (const { from, path, to } of changes) {
@@ -114,25 +124,11 @@ class Collection {
         affected.add(path);
       }
     }
-
     const touched = new Set<string>();
     for (const path of affected) {
       this.rederive(path, touched);
     }
-    const changed = new Map<string, DotChange>();
-    for (const id of touched) {
-      const before = this.snapshot.get(id);
-      const after = this.standFor(id);
-      if (after) {
-        this.snapshot.set(id, after);
-      } else {
-        this.snapshot.delete(id);
-      }
-      if (before?.path !== after?.path || before?.object !== after?.object) {
-        changed.set(id, { after, before });
-      }
-    }
-    return changed;
+    return touched;
   }
 
   private update(path: string, from: Entry | null, to: Entry | null) {
@@ -201,7 +197,8 @@ class Collection {
     }
   }
 
-  private standFor(id: string): Dot | undefined {
+  /** The dot that stands for `id`: the one with the first path. */
+  standFor(id: string): Dot | undefined {
     let first: string | undefined;
     for (const path of this.paths.get(id) ?? []) {
       if (first === undefined || path < first) {

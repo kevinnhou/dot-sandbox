@@ -456,6 +456,8 @@ For each commit: record the state before, apply `changes`, record the state afte
 
 The fold applies every commit's changes, including non-editorial, rejected and overridden ones, so `entries` always equals the real tree.
 
+The snapshot is kept apart from the dots in the tree. It follows them except where §9.1 holds it at `S(p)`, and an id whose dot changes while it is held is brought up to date when it next follows them. Δ, `ever` and `versions` are all read from the snapshot, so a held stretch hides no change from them.
+
 The fold is pure: its output depends only on the chain's objects, the overrides at `HEAD`, `PARSER_VERSION` and the rule code.
 
 ### 12.5 Cost
