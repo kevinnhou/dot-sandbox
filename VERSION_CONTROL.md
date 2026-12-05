@@ -458,7 +458,7 @@ The fold is pure: its output depends only on the chain's objects, the overrides 
 
 Object reads are bounded by the number of new commits plus the number of differing tree entries along the chain. Each blob is parsed at most once per `PARSER_VERSION`. The fold is linear in the number of commits plus dot changes plus edge changes.
 
-Actual timings have not been measured for this design (§19).
+Git's part has been measured (§19). Full and incremental extraction, with parsing, the fold and caches, have not.
 
 ## 13. Caching
 
@@ -684,6 +684,13 @@ Checked on 2026-12-05 in a scratch project, comparing `yaml` 2.9.1, `js-yaml` 5.
 - `yaml` has no dependencies, follows YAML 1.2 on `1e400`, returns a document whose errors, warnings and key types can be inspected, rejects duplicate keys and reports custom tags as warnings. Even with `version: "1.2"`, `schema: "core"`, `uniqueKeys: true` and `merge: false` it converts explicit YAML 1.1 tags unless `resolveKnownTags: false` is also set: `!!timestamp` became a date and `!!set` an empty object. With that option, `maxAliasCount: 0` and every warning treated as a failure, it rejects every case rules 3 and 4 reject. Parse uses `yaml` with these options.
 - All three turn `.inf` and `.nan` into `null` in JSON and lose digits from whole numbers beyond 2^53, and `yaml` and `Bun.YAML` merge the keys `1` and `"1"`. Hence rule 4.
 - Parse built this way read all 10 dot texts in the sandbox's history, at about 20 µs each.
+
+Measured on 2026-12-05 on the author's laptop with Bun 1.4.4 and Git 2.54.0, on two throwaway synthetic repositories with the same history of 12,000 commits and 3,650 dots (3,650 `dot:`, 5,344 `revise:`, 1,788 `revisit:` and 1,218 other commits). One kept every dot directly in `dots/`; the other spread them over 30 folders. A harness made the object reads of §12 through one `cat-file --batch` process:
+
+- `cat-file --batch` answered about 65,000 requests a second sent one at a time, about 15 µs each, and about 210,000 a second sent in batches.
+- Walking the chain alone took about 0.2 s. The reads for the whole chain, about 12,000 commits, 42,000 trees and 9,000 blobs, took about 1.4 s with folders.
+- With every dot directly in `dots/`, that tree is 160 KB at every commit, so the walk read 876 MB of trees and took about 7 s. Git delivered those bytes in under 0.4 s when asked in batches; 4.6 s went on decoding tree entries in JavaScript.
+- The reads for the last 20 commits, including starting the processes and the three `rev-parse` checks, took 45 ms with folders and 70 ms with every dot in `dots/`.
 
 Not yet verified:
 

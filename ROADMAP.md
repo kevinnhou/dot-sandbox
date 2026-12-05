@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 2. Phases 0 and 1 are done.
-> **Next action:** the last Phase 2 experiment: Git reading speed. The Vercel history, cache, Next.js route, MDX and YAML experiments are done (VERSION_CONTROL.md §19).
+> **Where I am:** Phase 3. Phases 0, 1 and 2 are done.
+> **Next action:** start Phase 3: run `bun outdated` (see the engineering ground rules), then the first work item, the lint rule that keeps history code independent of Next.js and React.
 
 ## In short
 
@@ -156,15 +156,15 @@ Work:
 - [x] Next.js 16 serves a top-level `[id]` route beside the homepage and pages under `src/app/-/`, both with no dots and with some. Confirm how route groups, metadata files, `public/` and `/_next/` map to URLs (VERSION_CONTROL.md H2).
 - [x] fumadocs-mdx meets the three requirements in ARCHITECTURE.md §14.1; if not, bodies are compiled with `@mdx-js/mdx` directly. Confirm the versions in §14.1 exist and fit.
 - [x] Choose the YAML library. Confirm that under its core schema dates stay strings and duplicate keys and custom tags fail.
-- [ ] Measure `git cat-file --batch` throughput on a throwaway synthetic repository of about 3,650 dots and 12,000 commits. Its generator is deleted with the branch; Phase 5 builds a proper one.
+- [x] Measure `git cat-file --batch` throughput on a throwaway synthetic repository of about 3,650 dots and 12,000 commits. Its generator is deleted with the branch; Phase 5 builds a proper one.
 
 If either Vercel history check fails, stop and re-plan hosting before Phase 3. The likely fallback is building in GitHub Actions and deploying the finished output to Vercel.
 
 Done when:
 
-- [ ] Every "Not yet verified" item in VERSION_CONTROL.md §19 and the "Implementation verification" row in ARCHITECTURE.md §19 has its answer recorded, except the repository settings (Phase 0) and extraction timings (Phase 5).
-- [ ] Any "no" has changed the spec.
-- [ ] Every spike branch is deleted.
+- [x] Every "Not yet verified" item in VERSION_CONTROL.md §19 and the "Implementation verification" row in ARCHITECTURE.md §19 has its answer recorded, except the repository settings (Phase 0) and extraction timings (Phase 5).
+- [x] Any "no" has changed the spec.
+- [x] Every spike branch is deleted.
 
 ## Phase 3: Read history
 
@@ -178,7 +178,7 @@ Work, in `src/lib/history/`:
 - [ ] `parse`, the one reader of dot files (§5), on `yaml` with the options in §19 and a test for each case §19 lists.
 - [ ] The object reader: one `git cat-file --batch` process serves every read.
 - [ ] Guards: the repository must use SHA-1 and not be shallow; a missing object fails with "incomplete history"; an empty repository gives an empty history (§12.1–12.2).
-- [ ] Walk the first-parent chain and compute each commit's facts (§12.3).
+- [ ] Walk the first-parent chain and compute each commit's facts (§12.3). Tree comparison skips unchanged entries without decoding them: with every dot directly in `dots/`, decoding took most of a full walk (§19).
 - [ ] The first half of the fold: files, dots, bundles, snapshots, ids and every version of every dot (§12.4).
 - [ ] `PARSER_VERSION`.
 

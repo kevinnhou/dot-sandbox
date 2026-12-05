@@ -1214,11 +1214,14 @@ Synthetic measurements of the earlier `git log` approach, with about 3,650 dots 
 | Dot-tagged pass with word diffs | 3.3 seconds |
 | Incremental last 20 commits | 0.04 seconds |
 
-They show what to avoid, not what the current design costs. The object-reading design (VERSION_CONTROL.md §12) has not been measured.
+They show what to avoid, not what the current design costs.
+
+The object reads of the current design were measured on the same scale (VERSION_CONTROL.md §19). Git is not the bottleneck: a full walk took about 1.4 s with dots in folders, and the last 20 commits took 45–70 ms. With every dot directly in `dots/`, the full walk took about 7 s, most of it spent decoding that 160 KB tree in JavaScript at every commit. Full extraction, with parsing, the fold and caches, is timed in Phase 5 of the roadmap.
 
 ### 17.2 Performance constraints
 
 - Do not invoke Git per dot or per commit.
+- Compare trees without decoding unchanged entries, so a large `dots/` folder stays cheap.
 - Cache history, with a full pass as a valid fallback.
 - Do not recompile historical MDX versions.
 - Keep commit-time feedback fast: the `post-commit` report should take under a second with warm caches.
