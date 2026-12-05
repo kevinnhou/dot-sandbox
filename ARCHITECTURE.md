@@ -116,7 +116,7 @@ Information that can be derived is never maintained twice. A review decision, de
 
 A dot is either a file `<id>.mdx` or a folder `<id>/` containing `index.mdx` and at least one asset (a bundle), anywhere under `dots/`.
 
-The name is the id. It is the dot’s URL (`/<id>`), the key used in relationships and commit trailers and unique across the collection. Ids use lowercase letters, digits and single hyphens and start with a letter (VERSION_CONTROL.md §5).
+The name is the id. It is the dot’s URL (`/<id>`), the key used in relationships and commit trailers and unique across the collection. Ids use lowercase letters, digits and single hyphens, start with a letter and are never `index`, a name reserved for a bundle’s text (VERSION_CONTROL.md §5).
 
 Folders above a dot organise writing without affecting its id or URL. Moving a dot between folders keeps its identity, links and history. Renaming its file or folder would change its id, which is not allowed: ids are permanent (VERSION_CONTROL.md G4). Titles change freely. `bun dot new` proposes an id from the first title and the id does not follow later title changes.
 
@@ -233,7 +233,7 @@ Content rules:
 - Syntax-tree validation enforces these restrictions.
 - Relationships are not encoded in MDX. Typed relationships are frontmatter; links in the body are References.
 
-Assets live in the dot’s bundle and are referenced by relative path from components. The build serves them at `/<id>/<path>`. They are part of the dot’s version (VERSION_CONTROL.md §16) and an editorial commit for the dot can add, change or remove them. A component is site code: it is committed before the first dot that uses it.
+Assets live in the dot’s bundle and are referenced by relative path from components. The build serves them at `/<id>/<path>`. No asset is named `index` (VERSION_CONTROL.md §5). They are part of the dot’s version (VERSION_CONTROL.md §16) and an editorial commit for the dot can add, change or remove them. A component is site code: it is committed before the first dot that uses it.
 
 The component set grows when actual content needs it. Existing component meanings are part of the content format; removal or incompatible changes require migrating current dots.
 
@@ -997,7 +997,7 @@ The field is not the chosen solution for focused tracing. A time-based position 
 | `/-/search` | Structured search |
 | `/feed.xml` | RSS |
 
-No site address other than a dot page starts with something that could be an id: the homepage has no first segment, pages live under `/-/`, files such as `feed.xml` contain a `.` and Next.js serves its own files under `/_next/`. An id is never empty, never `-`, never starts with `_` and never contains `.`, so no dot can ever collide with a page, including pages added later (VERSION_CONTROL.md H2). GitLab uses `/-/` for the same purpose. Future pages, such as a graph, investigations or a plain index, go under `/-/`.
+No site address other than a dot page starts with something that could be an id: the homepage has no first segment, pages live under `/-/`, files such as `feed.xml` contain a `.` and Next.js serves its own files under `/_next/`. An id is never empty, never `-`, never starts with `_` and never contains `.`, so no dot can ever collide with a page, including pages added later (VERSION_CONTROL.md H2). Generated icons and social images are served without an extension (`/icon`), so site-wide ones are static files such as `icon.svg`, and nothing but a dot’s assets is served under `/<id>/`. GitLab uses `/-/` for the same purpose. Future pages, such as a graph, investigations or a plain index, go under `/-/`.
 
 ### 13.2 Homepage
 
@@ -1059,6 +1059,7 @@ Feed generation uses build-time history. Rewriting published commits could make 
 | Layer | Design |
 | --- | --- |
 | Framework | Next.js 16 on Vercel |
+| Rendering | Every page prerendered at build time; Cache Components off |
 | Content | fumadocs-mdx 15, if it meets the requirements below |
 | Utilities | Selected fumadocs-core 16 helpers |
 | UI | Custom; no fumadocs-ui |
@@ -1067,6 +1068,8 @@ Feed generation uses build-time history. Rewriting published commits could make 
 | Content format | MDX with restricted computation |
 
 Fumadocs is used headlessly. Its docs-oriented sidebar, page tree and built-in search presentation do not define the site.
+
+Cache Components is off. With it on, Next.js requires every dynamic route to prerender at least one page, so a site with no dots cannot build, and an unknown id is rendered on request and answers `200` before it answers `404` (VERSION_CONTROL.md §19). Pages here come from history at build time and never from the request (§16.2), so nothing needs request-time rendering. Dynamic routes set `dynamicParams = false`, so an unknown address is a `404` without running any code.
 
 Whatever compiles MDX must meet three requirements:
 
@@ -1081,7 +1084,7 @@ If fumadocs-mdx cannot be configured this way, bodies are compiled with `@mdx-js
 ```ts
 import { z } from "zod";
 
-const id = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+const id = z.string().regex(/^(?!index$)[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
 const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
 const confidence = z.number().int().min(0).max(100).optional();
 const quote = z.string().min(1);
@@ -1307,7 +1310,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Time intentions | Return dates for dots, review intervals, resurfacing open questions, reminders during quiet periods | §8.3, §16.2 |
 | Feed | Final item limit | §13.5 |
 | Editor integration | Hints while writing, in an editor or watch mode | §8.7 |
-| Implementation verification | fumadocs-mdx against §14.1’s requirements, Next.js handling of `/-/`, the items in VERSION_CONTROL.md §19 | §14, §16 |
+| Implementation verification | fumadocs-mdx against §14.1’s requirements and the items in VERSION_CONTROL.md §19 | §14, §16 |
 | Performance | Real content, index and graph sizes; compilation and semantic costs; platform limits | §17 |
 
 The build order up to a first release is in [ROADMAP.md](ROADMAP.md). The areas above are better decided with real writing in the repository.

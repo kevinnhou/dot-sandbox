@@ -72,11 +72,13 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 **Parent tree.** `tree(p)` for the first parent `p` of `c` or the empty tree when `c` is a root commit.
 
-**Id pattern.** `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`: lowercase letters, digits and single hyphens, starting with a letter. An id is therefore never empty, never equals `-`, never starts with `_` and never contains `.`.
+**Id pattern.** `^(?!index$)[a-z][a-z0-9]*(-[a-z0-9]+)*$`: lowercase letters, digits and single hyphens, starting with a letter, other than `index`. An id is therefore never empty, never equals `-`, never starts with `_` and never contains `.`.
+
+**Reserved name.** `index` names a bundle's text. Vercel also serves anything stored as `<path>/index` at `<path>`: `/index` is the homepage and a bundle file `sub/index` is also served at `sub` (§19). So `index` is never an id (the id pattern) and never an asset's name (W3).
 
 **Bundle.** A directory strictly below `dots/` that contains an entry named `index.mdx`. Its id is the directory's name and its object is the directory's tree. Its text is its `index.mdx`; every other file in it is an asset.
 
-**Dot file.** A file under `dots/` named `<name>.mdx`, where `<name>` is not `index` and the file is not inside a bundle. Its id is `<name>`. Its object and its text are the file's blob. It has no assets.
+**Dot file.** A file under `dots/` named `<name>.mdx` that is not inside a bundle. Its id is `<name>`. Its object and its text are the file's blob. It has no assets.
 
 **Dot.** A bundle or a dot file. In a tree, each dot has an id, a path, an object, a text blob and assets (a map from path within the bundle to blob).
 
@@ -112,7 +114,7 @@ A tree is well-formed when:
 
 - **W1.** Every entry under `dots/` is a directory or a regular file with mode `100644`. There are no symlinks, executables or submodules.
 - **W2.** Every path under `dots/` is valid UTF-8 and no two are equal when compared case-insensitively.
-- **W3.** Every file under `dots/` is a dot file or lies inside a bundle. A bundle contains no `.mdx` file other than its own `index.mdx` and at least one asset.
+- **W3.** Every file under `dots/` is a dot file or lies inside a bundle. A bundle contains no `.mdx` file other than its own `index.mdx`, no file named `index` and at least one asset.
 - **W4.** Every dot's id matches the id pattern.
 - **W5.** No two dots have the same id.
 - **W6.** Every dot's text parses (is not `⊥`) and its edges are well-shaped.
@@ -239,7 +241,7 @@ The reason is optional for `dot` and `revisit`.
 ### 8.4 HEAD
 
 - **H1.** `HEAD` is well-formed, even if it is overridden.
-- **H2.** No URL the site serves, other than dot pages and their assets, has a first path segment that matches the id pattern. The homepage `/` has no first segment, pages live under `/-/`, files such as `/feed.xml` and `/favicon.ico` contain `.` and Next.js serves its own files under `/_next/`; none of these can be an id. The check enumerates the top-level entries of `src/app/` and `public/`, looking through route groups such as `(site)/` and counting metadata files such as `icon.tsx` by the URL they serve, and fails if any first segment matches the id pattern. No dot can therefore collide with a site route, now or later.
+- **H2.** No URL the site serves, other than dot pages and their assets, has a first path segment that matches the id pattern. The homepage `/` has no first segment, pages live under `/-/`, files such as `/feed.xml` and `/favicon.ico` contain `.` and Next.js serves its own files under `/_next/`; none of these can be an id. The check reads what `src/app/` and `public/` serve, as verified against Next.js (§19). An entry of `public/` serves its own name. A folder in `src/app/` serves its own name, except that a route group `(name)/` or a slot `@name/` adds no segment, so its entries are read in its place, and a private folder `_name/` serves nothing. A metadata file serves its own name, except that a generated image such as `icon.tsx`, `apple-icon.tsx` or `opengraph-image.tsx` drops its extension (`/icon`). Other files, such as `layout.tsx` or `globals.css`, serve nothing. The check fails if a top-level entry serves a name that matches the id pattern, or if anything in the dot route `[id]/` other than its page and its asset route `[...path]/` serves a URL, because that URL would sit among the dot's assets. Next.js reports none of these collisions itself: it silently serves one of the two or fails with an internal error (§19). No dot can therefore collide with a site route, now or later.
 - **H3.** The overrides file satisfies O1–O4 (§9).
 
 The content schema is checked against `HEAD` in the content build (ARCHITECTURE.md §14.2), not here.
@@ -604,9 +606,9 @@ Combined with P1, a moment's `sha` never changes, so moment URLs and RSS GUIDs a
 
 *Proof.* A finding exists while `rel(e, c_n) ≠ rel(e, baseline(e))`. The baseline moves only through `checks(e)` or a new `start(e)` (§11.1) and `rel(e, c_n)` depends only on `P`. A revise of `B` that neither changes the edge nor carries `Checked: P` changes neither side. ∎
 
-**T13. No route collisions.** No dot's URL equals a site route.
+**T13. No route collisions.** No site route serves the URL of a dot or of one of its assets.
 
-*Proof.* A dot's URL is `/<id>` and ids match the id pattern (W4). H2 rejects any other route whose first segment matches it. ∎
+*Proof.* A dot's URL is `/<id>` and its assets' URLs start with `/<id>/`, where the id matches the id pattern (W4). H2 rejects any other route whose first segment matches it. ∎
 
 Guarantees that depend on preconditions:
 
@@ -656,11 +658,21 @@ Checked on Vercel preview deployments of `dot-sandbox` on 2026-12-05, with a pro
 - With `VERCEL_DEEP_CLONE=true` the clone was complete before any fetch: 22 commits back to the root.
 - A file written to `.next/cache/dot/` by one build was present in the next build of the same branch.
 
+Checked against Next.js 16.4.6 on 2026-12-05, with `next build` and `next start` and on Vercel preview deployments of `dot-sandbox`, using a throwaway site with a dot route, an asset route, pages under `/-/`, metadata files and `public/` files:
+
+- A top-level `[id]` route serves dot pages beside the homepage and the pages under `src/app/-/`, and `[id]/[...path]` serves bundle assets beside it, with dots and with none. On Vercel every page and asset was served prerendered, without running code.
+- A trailing slash redirects: `/two-paths/` gives a 308 to `/two-paths`. URLs are case-sensitive: `/Two-Paths` is a 404. `/-` is a 404 and `/-/` redirects to it. Files in `public/-/` are served under `/-/` beside the pages there. `/_next/` paths that don't exist are 404s.
+- A route group adds no segment: `(group)/-/grouped/page.tsx` serves `/-/grouped`. Nor does a slot: with a `default.tsx` beside it, `@slot/elsewhere/page.tsx` serves `/elsewhere`. A private folder `_private/` serves nothing.
+- Static metadata files keep their names: `favicon.ico`, `icon.svg` and `twitter-image.png` are served at `/favicon.ico`, `/icon.svg` and `/twitter-image.png`. Generated images drop the extension: `icon.tsx`, `apple-icon.tsx` and `opengraph-image.tsx` are served at `/icon`, `/apple-icon` and `/opengraph-image`. `sitemap.ts`, `robots.ts` and `manifest.ts` serve `/sitemap.xml`, `/robots.txt` and `/manifest.webmanifest`.
+- Every entry of `public/` is served at its own name, including a file without an extension (`/plain`) and the files in a folder (`/files/a.txt`).
+- Next.js reports no collision between a dot and a site route. A page in a route group and a file in `public/` with a dot's name each silently replaced the dot's page. A generated `apple-icon.tsx` beside a dot named `apple-icon` failed the build with "Invariant: Expected an HTML size for prerendered app route". `[id]/opengraph-image.tsx` silently replaced a bundle asset named `opengraph-image`. Only a second dynamic folder beside `[id]` fails clearly ("Ambiguous app routes detected"), so H2 need not check for one.
+- On Vercel, anything stored as `<path>/index` is also served at `<path>`. `/index` served the homepage, and with a dot named `index` both `/` and `/index` served the dot instead. A bundle file `sub/index` was also served at `/<id>/sub`, and a file named `index` at the top of a bundle competed with the dot's page for `/<id>`; the page won. A file named `index.txt` was served only at its own name. Under `next start`, `/index` was a 404 and nothing was served twice. Hence the reserved name (§5).
+- With `cacheComponents` on, a build with no dots fails ("When using Cache Components, all `generateStaticParams` functions must return at least one result"). `dynamicParams` is unavailable, so an unknown id is rendered on request: its first request answers 200 with the not-found page and later ones 404. The asset route was rendered on request rather than prerendered. With it off and `dynamicParams = false`, the build passes with no dots, unknown ids and moments are 404s at once and every page and asset is prerendered. A route handler without parameters, such as `feed.xml`, needs `dynamic = "force-static"` to be prerendered (ARCHITECTURE.md §14.1).
+
 Not yet verified:
 
 - Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
 - The chosen YAML library's core-schema behaviour: dates stay strings and duplicate keys and custom tags fail.
-- H2's route enumeration against the Next.js version in use, including route groups, metadata files, a top-level segment named `-` and Next.js's own files under `/_next/`.
 - P1 and P2 on the real repository, applied at go-live (ROADMAP.md Phase 10).
 
 ## 20. Design history
@@ -684,6 +696,8 @@ Not yet verified:
 | The overrides file always existed | A missing file means no overrides (§9.1) | Nothing to create, and nothing that names one repository's commits to carry into another |
 | No rule about formatters | P5 | Committed text is what the author wrote; T9 holds for the CLI |
 | Guarantees assumed the rule code never changes | §18 | Rule changes are checked against all history and made by addition |
+| Ids could be `index` | `index` is reserved: never an id or an asset's name (§5, W3) | Vercel also serves anything stored as `<path>/index` at `<path>`, so a dot named `index` replaced the homepage (§19) |
+| H2 read the top level of `src/app/`, looking through route groups | H2 also looks through slots and checks what the dot route's folder serves | Verified against Next.js: a slot can add a URL and a route inside `[id]/` silently replaced a dot's asset (§19) |
 
 ### Earlier revision (from the first ARCHITECTURE.md design)
 

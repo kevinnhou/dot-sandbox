@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 2. Phases 0 and 1 are done.
-> **Next action:** the remaining Phase 2 experiments, in order: Next.js routes, fumadocs-mdx, the YAML parser and Git reading speed. The Vercel history and cache experiments are done (VERSION_CONTROL.md §19).
+> **Next action:** the remaining Phase 2 experiments, in order: fumadocs-mdx, the YAML parser and Git reading speed. The Vercel history, cache and Next.js route experiments are done (VERSION_CONTROL.md §19).
 
 ## In short
 
@@ -153,7 +153,7 @@ Work:
 
 - [x] Vercel gives the build full Git history with `VERCEL_DEEP_CLONE=true`, or the `git fetch --unshallow` fallback works with the owner and repository read from Vercel's environment (VERSION_CONTROL.md §15.2).
 - [x] Vercel keeps `.next/cache/dot/` between builds.
-- [ ] Next.js 16 serves a top-level `[id]` route beside the homepage and pages under `src/app/-/`, both with no dots and with some. Confirm how route groups, metadata files, `public/` and `/_next/` map to URLs (VERSION_CONTROL.md H2).
+- [x] Next.js 16 serves a top-level `[id]` route beside the homepage and pages under `src/app/-/`, both with no dots and with some. Confirm how route groups, metadata files, `public/` and `/_next/` map to URLs (VERSION_CONTROL.md H2).
 - [ ] fumadocs-mdx meets the three requirements in ARCHITECTURE.md §14.1; if not, bodies are compiled with `@mdx-js/mdx` directly. Confirm the versions in §14.1 exist and fit.
 - [ ] Choose the YAML library. Confirm that under its core schema dates stay strings and duplicate keys and custom tags fail.
 - [ ] Measure `git cat-file --batch` throughput on a throwaway synthetic repository of about 3,650 dots and 12,000 commits. Its generator is deleted with the branch; Phase 5 builds a proper one.
@@ -197,7 +197,7 @@ Done when:
 - [ ] Well-formed trees (§6).
 - [ ] Commit messages: normalisation, grammar, trailers and classification (§7).
 - [ ] Rules for all commits, editorial commits and review trailers (§8.1–8.3).
-- [ ] Rules for `HEAD` (§8.4), including the route check over the top-level entries of `src/app/` and `public/`.
+- [ ] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve.
 - [ ] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)).
 
 **Step 4.2: Overrides and content at `HEAD`**
@@ -290,6 +290,7 @@ Work:
 - [ ] In development the content schema also checks the working tree, and a dot that is not committed yet still renders.
 - [ ] MDX restrictions: no imports, exports or computation; props are plain data.
 - [ ] Body links must point to dots that exist at `HEAD`.
+- [ ] Turn off Cache Components and Partial Prefetching in `next.config.ts`. Every dynamic route sets `dynamicParams = false` and every route handler is prerendered (ARCHITECTURE.md §14.1).
 - [ ] `/<id>` showing the title and body of a dot in any folder, and bundle assets at `/<id>/<path>`. "Last revisited" comes from `history.json`, never from an MDX hook.
 - [ ] Decide whether bundle images use plain Markdown or a component (ARCHITECTURE.md §2.6), and bring the sandbox dots in line. Either way, the build resolves a dot's relative asset paths to `/<id>/<path>`: on the page `/two-paths`, a browser would resolve `sketch.svg` to `/sketch.svg` (see the friction log).
 - [ ] Any component the friction log asked for, each committed before any dot uses it.
@@ -298,6 +299,7 @@ Done when:
 
 - [ ] Every sandbox dot renders at `/<id>`.
 - [ ] The site builds with no dots at all.
+- [ ] An unknown id or asset path is a 404.
 - [ ] Invalid frontmatter, a broken link and disallowed MDX each fail the build with a clear message, locally and on Vercel.
 - [ ] A preview with deep cloning switched off still gets full history through the fallback, and a shallow clone with the fallback disabled fails clearly.
 
@@ -418,7 +420,7 @@ Local clone:
 
 Anything awkward noticed while writing or building. Each item is either fixed in the spec or moved into a phase.
 
-- **Bundle images point at the wrong address.** `two-paths` shows its sketch with `![…](sketch.svg)`. Its page is `/two-paths`, without a trailing slash, so a browser would look for `/sketch.svg` instead of `/two-paths/sketch.svg`. *Moved to Phase 7: the build resolves relative asset paths against the dot's bundle.*
+- **Bundle images point at the wrong address.** `two-paths` shows its sketch with `![…](sketch.svg)`. Its page is `/two-paths`, without a trailing slash, so a browser would look for `/sketch.svg` instead of `/two-paths/sketch.svg`, and `/two-paths/` redirects to `/two-paths` (checked in Phase 2). *Moved to Phase 7: the build resolves relative asset paths against the dot's bundle.*
 - **Quotes match the source, not the page.** A quote is compared with the dot's source, so a passage containing Markdown such as `*emphasis*` or a link must be quoted with that syntax. *Fixed in the spec: rules compare source text as written (VERSION_CONTROL.md §3 principle 6, ARCHITECTURE.md §3.4).*
 - **Retiring a dot had no stated commit type.** It wasn't clear whether a frontmatter-only change such as `status: abandoned` counts as a revision. *Fixed in the spec: retire with a `revise:` whose reason says why, and frontmatter is part of a dot's content (ARCHITECTURE.md §2.7, VERSION_CONTROL.md §5).*
 - **Each writing commit repeats things by hand.** The id appears in the filename and the `Dot:` line, the title in the frontmatter and the subject, and a plain revisit needs `git commit --allow-empty`. Easy to mistype. *Moved to Phase 6: the CLI writes these.*
