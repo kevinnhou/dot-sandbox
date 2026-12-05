@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html className={`${geistSans.variable} ${geistMono.variable}`} lang="en">
-      <body className="min-h-svh bg-background font-sans text-foreground antialiased">
+      <body className="bg-background text-foreground min-h-svh font-sans antialiased">
         {children}
       </body>
     </html>
