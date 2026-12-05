@@ -1,0 +1,688 @@
+# Version control
+
+This document specifies how [dot] reads Git: what a dot is in a Git tree, which commits count, what every commit must satisfy, how review decisions are recorded and outstanding reviews derived and what the build guarantees when it succeeds. Every rule is stated so that a program can decide it and every guarantee in §17 follows from the rules and the assumptions in §4.
+
+ARCHITECTURE.md refers here for identity, commit validation, history extraction, reviews, caching, version identity and deployment history requirements. If the two disagree, this document applies.
+
+## 1. In plain terms
+
+- A dot is a file such as `on-attention.mdx` or a folder `on-attention/` holding `index.mdx` and the dot's images. The name is the dot's id and its address: `/on-attention`. Folders above it only organise.
+- A commit titled `dot:`, `revise:` or `revisit:` with a `Dot: on-attention` line becomes a moment in the public history. Other commits are maintenance.
+- Every commit that reaches `main` must leave the collection valid. Checks run on real commits: in the CLI before it commits, after every commit (a warning), before every push (a block) and in every build (the final word).
+- Dots are never deleted or renamed. Retire one by marking it `abandoned`.
+- A dot can say it `continues` or `assumes` another. When an assumed dot's writing changes, the build reports a finding: "re-check this". A commit carrying `Checked: <id>` clears it. Findings are computed from Git every time, so there is no separate record to keep in sync.
+- A bad commit that gets published is never rewritten. An override says how to read it instead.
+- History is re-checked in full on every build, so rules can grow but should not tighten.
+
+## 2. Scope
+
+In scope:
+
+- What counts as a dot in a tree and its identity across moves.
+- The commit message grammar and the rules every commit must satisfy.
+- Correcting published commits without rewriting history.
+- Extracting moments and the complete set of dot versions.
+- The relationship edges history depends on, how review decisions are recorded and how outstanding reviews are derived.
+- Caching, local checks and deployment requirements.
+
+Out of scope: the content schema beyond what history needs (it applies at `HEAD`, in the content build; ARCHITECTURE.md §14.2), rendering, search and discovery.
+
+## 3. Principles
+
+These explain why the rules look the way they do. A new problem should be solved at this level before a special case is added.
+
+1. **Check real commits, not predictions of them.** Validation runs on commit objects or, in the CLI, on exactly the tree, parent and message it is about to commit. Nothing guesses what Git will do with a message (§14).
+2. **Every published commit is a valid state.** Rules apply to every commit on the chain, not only editorial ones. The only exception is an explicit override (§9).
+3. **One name per dot.** The id is the file or folder name, the URL slug and the key used in edges and trailers. Nothing duplicates it (§5).
+4. **Dots are permanent.** Ids are never removed, renamed or reused. Retirement is a status (§8.1).
+5. **Authored decisions live in Git; everything else is derived.** Relationship edges live in dot frontmatter. Review decisions live in commit trailers. Findings, backlinks and indexes are recomputed from them on every build (§11).
+6. **One reader.** `parse` (§5) is the only definition of a dot file's frontmatter and body. Every component that reads dots uses it.
+7. **Rules grow by addition.** The whole chain is re-checked on every build, so a change that would reject an accepted commit fails at once (§18).
+
+## 4. Assumptions
+
+### 4.1 Git behaviour
+
+- **A1.** Objects are immutable and named by the SHA-1 of their content.
+- **A2.** A blob's name depends only on its bytes and a tree's name only on its entries (names, modes and object names). Neither depends on where the object sits or which commit holds it.
+- **A3.** A commit object lists its tree and its parents in order. The first parent is the branch the commit was made on.
+- **A4.** `git cat-file --batch` reads object names from stdin and writes `<sha> <type> <size>\n<content>\n` for each or `<name> missing\n`. The size prefix makes the framing exact for any content.
+- **A5.** In a shallow clone, the boundary commit still lists its parents and `cat-file` reports those parents as missing.
+- **A6.** A commit made with `--allow-empty` has the same tree as its parent.
+- **A7.** SHA-1 collisions do not occur in this repository. Hardened SHA-1 in Git detects the known attacks; this is the same assumption every Git user makes.
+- **A8.** Git runs the `post-commit` hook after every command that creates a commit, including `commit --amend`, `cherry-pick`, `revert` and each commit replayed by `rebase` and cannot be blocked by it. Git runs `post-rewrite` once after a rebase, with the argument `rebase`. Git runs `pre-push` before updating any remote ref, passes `<local ref> <local sha> <remote ref> <remote sha>` lines on stdin and aborts the push if the hook exits non-zero.
+
+A1–A6 were checked against Git 2.50.1 and A8 against Git 2.54.0 (§19).
+
+### 4.2 Repository preconditions
+
+These are configured outside the code.
+
+- **P1.** `main` is protected against force pushes and deletion.
+- **P2.** `main` requires linear history. Pull requests are rebase-merged; squash merging and merge commits are disabled in the repository settings. A squash merge composes one message from several commits, which turns their trailers into a rejected commit.
+- **P3.** The repository uses SHA-1 objects (`git rev-parse --show-object-format` prints `sha1`).
+- **P4.** `.gitattributes` contains `dots/**/*.mdx text eol=lf`, so dot text is stored with LF line endings.
+- **P5.** No tool rewrites files under `dots/` as a side effect of committing. Formatters and `lint-staged` exclude `dots/`. Dot files change only when the author changes them or runs a tool that says it will.
+
+The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge settings, P4 and P5 cannot be checked by the build; §17 states which guarantees depend on them.
+
+## 5. Definitions
+
+**Chain.** For a commit `h`, the chain is `c_0, …, c_n` where `c_n = h`, `c_{i-1}` is the first parent of `c_i` and `c_0` has no parents. The build operates on the chain of `HEAD`. Under P2 every commit on it has at most one parent.
+
+**Parent tree.** `tree(p)` for the first parent `p` of `c` or the empty tree when `c` is a root commit.
+
+**Id pattern.** `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`: lowercase letters, digits and single hyphens, starting with a letter. An id never contains `.` and never equals `-`.
+
+**Bundle.** A directory strictly below `dots/` that contains an entry named `index.mdx`. Its id is the directory's name and its object is the directory's tree. Its text is its `index.mdx`; every other file in it is an asset.
+
+**Dot file.** A file under `dots/` named `<name>.mdx`, where `<name>` is not `index` and the file is not inside a bundle. Its id is `<name>`. Its object and its text are the file's blob. It has no assets.
+
+**Dot.** A bundle or a dot file. In a tree, each dot has an id, a path, an object, a text blob and assets (a map from path within the bundle to blob).
+
+**Other change.** `other(c)` is true when `tree(c)` and its parent tree differ at any path outside `dots/`.
+
+**Parse.** `parse(b)` is a function of a blob's bytes only. It returns `⊥` unless:
+
+1. The bytes are valid UTF-8.
+2. After replacing CRLF with LF, the text starts with `---\n` and contains a later line that is exactly `---`.
+3. The text between them parses as a YAML 1.2 mapping under the core schema, with no duplicate keys and no custom tags.
+
+Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text after the closing `---` line. Under the core schema `2026-10-15` is a string, not a date. Parse does not apply the content schema, so schema changes never change how old blobs parse.
+
+**Edges.** A dot's frontmatter may contain `continues` and `assumes`. Each, when present, is a list whose entries are either an id or a mapping with key `id` (an id) and optional key `quote` (a non-empty string or a non-empty list of non-empty strings) and no other keys. An entry yields the edge `(type, target, quotes)`, where `quotes` is the set of its quote strings, empty for the short form. A dot's edges are well-shaped when both keys have this form and no `(type, target)` pair appears twice.
+
+**Withdrawn.** A dot is withdrawn when its frontmatter has `status` equal to `"abandoned"`.
+
+**Normalised text.** `norm(s)` replaces CRLF with LF, replaces every maximal run of whitespace with one space and trims leading and trailing whitespace.
+
+**Snapshot.** For a well-formed commit `c` (§6), `S(c)` maps each id to its dot in `tree(c)`. For an overridden commit that is not well-formed, `S(c) = S(p)` (§9.1). The empty tree is well-formed and its snapshot is empty. `edges(x, c)` and "withdrawn at `c`" are read from `S(c)(x)`.
+
+**Ids.** `ids(c) = dom S(c)`. `ever(c_i)` is the union of `ids(c_j)` for `j ≤ i`.
+
+**Versions.** `versions(x)` is the set of objects `S(c)(x).object` over every `c` on the chain with `x ∈ ids(c)`.
+
+**Changed dots.** `Δ(c)` is the set of ids `x` where `S(p)(x)` and `S(c)(x)` differ in path or object, treating an absent id as a distinct value.
+
+**Content change.** A dot's content differs between two commits when `norm` of its text differs or its assets differ.
+
+## 6. Well-formedness
+
+A tree is well-formed when:
+
+- **W1.** Every entry under `dots/` is a directory or a regular file with mode `100644`. There are no symlinks, executables or submodules.
+- **W2.** Every path under `dots/` is valid UTF-8 and no two are equal when compared case-insensitively.
+- **W3.** Every file under `dots/` is a dot file or lies inside a bundle. A bundle contains no `.mdx` file other than its own `index.mdx` and at least one asset.
+- **W4.** Every dot's id matches the id pattern.
+- **W5.** No two dots have the same id.
+- **W6.** Every dot's text parses (is not `⊥`) and its edges are well-shaped.
+- **W7.** Every edge's target is the id of a dot in the same tree and no dot has an edge to itself.
+- **W8.** The `continues` edges form no cycle.
+
+A commit is well-formed when its tree is.
+
+W3's "at least one asset" gives every content a single representation: a dot without assets is always a file, so moving a file into a folder of its own cannot produce a new version without changing content.
+
+## 7. Commit messages
+
+### 7.1 Normalisation
+
+A commit's message is the part of its commit object after the first empty line (A3). Before any rule applies it is normalised: CRLF becomes LF, trailing whitespace is removed from each line and leading and trailing blank lines are removed.
+
+A message that is not valid UTF-8 is non-editorial if `near` (§7.4) does not hold for its lossy decoding and rejected otherwise.
+
+### 7.2 Grammar
+
+```text
+message    = subject [ LF LF body ]
+subject    = kind ": " text           ; text starts with a non-space character
+kind       = "dot" | "revise" | "revisit"
+body       = [ reason LF LF ] trailers
+reason     = every paragraph before the final one
+trailers   = trailer *( LF trailer )  ; the final paragraph
+trailer    = key ": " value
+key        = 1*( ALPHA | DIGIT | "-" )
+value      = one or more characters, starting with a non-space character
+```
+
+The reason is the text between the subject's blank line and the trailer block or the empty string.
+
+This grammar is the definition. Git's own trailer parser is not used, because it accepts forms such as `Dot:id` without a space (§19).
+
+### 7.3 Trailers
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `Dot` | An id | The commit concerns this dot. |
+| `Checked` | An id | The named dots' edges to this target were reviewed against its current state (§11). |
+| `Defer` | An id, one space, a date `YYYY-MM-DD` | Review of the named dots' edges to this target is postponed until the date (§11). |
+| `Co-authored-by`, `Signed-off-by` | Any | Accepted and ignored. |
+
+Keys are case-sensitive. `T(c)` is the list of `Dot` values in order, `Checked(c)` the list of `Checked` values and `Defer(c)` the list of `Defer` values. `type(c)` is the subject's kind.
+
+### 7.4 Classification
+
+`CodeTypes` is `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
+
+A message's subject word is the lowercased `w` when the subject matches `/^\s*([A-Za-z]+)\s*:/`; otherwise it has none. Subjects such as `feat(ui): …`, `feat!: …` and `Update on-attention.mdx` have no subject word.
+
+`near(c)` holds when the subject word exists and is not in `CodeTypes` or any line matches `/^\s*dot\s*:/i`.
+
+`editorial(c)` holds when all of these hold:
+
+- The message matches the grammar in §7.2.
+- The trailer block contains at least one `Dot` trailer and every key in it is listed in §7.3.
+- Every line matching `/^\s*(dot|checked|defer)\s*:/i` is a trailer of that exact key inside the trailer block, with a value of the form in §7.3.
+
+Each commit is classified as exactly one of:
+
+| Class | Condition |
+| --- | --- |
+| Editorial | `editorial(c)` |
+| Non-editorial | `¬near(c)` |
+| Rejected | `near(c) ∧ ¬editorial(c)` |
+
+`editorial(c)` implies `near(c)`, because no kind is in `CodeTypes`, so the classes are exhaustive and disjoint. A commit that looks editorial, such as `Revise: x`, `revise: x` without a trailer or one containing `Dot:on-attention`, is never silently dropped.
+
+Every subject word outside `CodeTypes` is either a kind or rejected. Words for future kinds are therefore already reserved: no accepted commit can use one (§18). Site code commits use the conventional types or a subject without a leading `word:`.
+
+## 8. Commit rules
+
+Rules are evaluated for every commit on the chain except overridden ones (§9). A violation fails the build and names the commit, the rule and the ids involved. `p` is the first parent of `c`.
+
+### 8.1 All commits
+
+- **G1.** `c` has at most one parent.
+- **G2.** `c` is not rejected (§7.4).
+- **G3.** `c` is well-formed (§6).
+- **G4.** No dot disappears: `ids(p) ⊆ ids(c)`. Renaming a dot's file or folder removes one id and adds another.
+- **G5.** A dot appears only in its `dot` commit: if `ids(c) ⊄ ids(p)`, then `c` is editorial with type `dot`.
+- **G6.** Quotes match when written: for each dot `x` and each edge `e ∈ edges(x, c)` with quotes and `e ∉ edges(x, p)`, every quote `q` has `norm(q)` as a substring of `norm` of the target's body at `c`.
+
+G4 and G5 make ids permanent and give each dot exactly one birth. A dot is retired by setting `status: abandoned`. §9.2 covers the rare case of taking one off the site.
+
+### 8.2 Editorial commits
+
+- **E1.** `T(c)` has no duplicates.
+- **E2.** `other(c)` is false. An editorial commit changes only files under `dots/` and by D2, R3 and V1 only the dots it names. Site code, including a new MDX component, goes in an earlier non-editorial commit.
+
+Then by type:
+
+**`dot`**
+
+- **D1.** For each `x` in `T(c)`: `x ∉ ever(p)` and `x ∈ ids(c)`.
+- **D2.** `Δ(c) = set(T(c))`.
+
+**`revise`**
+
+- **R1.** For each `x` in `T(c)`: `x ∈ ids(p)`.
+- **R2.** For each `x` in `T(c)`: `x`'s content differs between `p` and `c`.
+- **R3.** `Δ(c) = set(T(c))`.
+- **R4.** The reason is not empty.
+
+A revise may move a dot as long as its content also changes. A move with no content change belongs in a non-editorial commit.
+
+**`revisit`**
+
+- **V1.** `tree(c) = tree(p)`.
+- **V2.** For each `x` in `T(c)`: `x ∈ ids(c)`.
+
+The reason is optional for `dot` and `revisit`.
+
+### 8.3 Review trailers
+
+- **K1.** `Checked` and `Defer` trailers appear only in `revise` and `revisit` commits.
+- **K2.** `Checked(c)` has no duplicates. For each `P` in it, some `x ∈ T(c)` has an edge to `P` at `c`.
+- **K3.** For each `P` in `Checked(c)`, every quote on an edge from a dot in `T(c)` to `P` matches `P`'s body at `c`, as in G6. A quote that no longer matches is updated by revising the dependant, not acknowledged.
+- **K4.** For each `Defer` value `P d`: `d` is a valid calendar date, `P ∉ Checked(c)`, no other `Defer` in `c` names `P` and some `x ∈ T(c)` has an edge to `P` at `c`.
+
+### 8.4 HEAD
+
+- **H1.** `HEAD` is well-formed, even if it is overridden.
+- **H2.** Every URL the site serves, other than dot pages and their assets, starts with `/-/` or has a first path segment containing `.`. The check enumerates the top-level entries of `src/app/` and `public/`, looking through route groups such as `(site)/` and counting metadata files such as `icon.tsx` by the URL they serve. Ids never contain `.` and never equal `-`, so no dot can collide with a site route, now or later.
+- **H3.** The overrides file satisfies O1–O4 (§9).
+
+The content schema is checked against `HEAD` in the content build (ARCHITECTURE.md §14.2), not here.
+
+## 9. Overrides
+
+### 9.1 Correcting a published commit
+
+Published commits are never rewritten (P1). A commit that breaks a rule after it is pushed, for example through a web edit that skipped the local checks, is corrected with an override.
+
+Overrides live in `vcs/overrides.json` and are read from `HEAD` only:
+
+```json
+[
+  {
+    "commit": "3316f78b04a0099fa568e1df3fb7172502f8edc4",
+    "note": "Pushed from the web editor without a reason.",
+    "message": "revise: attention isn't the problem\n\nA month mostly off my phone.\n\nDot: on-attention"
+  }
+]
+```
+
+- **O1.** `commit` is 40 lowercase hex characters and names a commit on the chain.
+- **O2.** No two entries name the same commit.
+- **O3.** `note` is a non-empty string.
+- **O4.** `message`, if present, is a string.
+
+Semantics:
+
+- With `message`, the commit is classified and validated using that message instead of its own. All rules apply.
+- Without `message`, the commit is non-editorial and exempt from every rule in §8.1–8.3. Its file changes still apply to the fold (§12.4). If it is not well-formed, its snapshot is its parent's (`S(c) = S(p)`), so the next well-formed commit is compared with the last valid state. A dot that first becomes valid after such a commit is born in that next commit, which must therefore be its `dot` commit.
+
+O1 makes a stale override fail the build rather than do nothing, so a typo in a SHA or a rewrite that P1 failed to prevent, is reported.
+
+Editing the overrides file is a non-editorial commit. It may be pushed together with the commit it overrides, because every check reads overrides from the tip it is checking.
+
+### 9.2 Taking a dot off the site
+
+Dots are retired with `status: abandoned`, not deleted. When one must come off the site anyway, for example because it was published by mistake:
+
+1. In one non-editorial commit `c`, remove every edge and body link to it and delete its file or folder. G4 rejects `c`.
+2. In a following commit, add an override for `c` whose note gives the reason.
+
+The id stays in `ever`, so it can never be reborn (D1). Its moments stay in history and pages show its id as plain text (ARCHITECTURE.md §13.4). The repository is public, so earlier versions remain readable in Git.
+
+## 10. Moments
+
+Each commit on the chain that is editorial (after overrides) and passes its rules produces one moment.
+
+```ts
+type Id = string;
+type Version = string; // object SHA-1 (§16): a blob for a dot file, a tree for a bundle
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+type FieldChange = { from?: Json; to?: Json }; // an omitted side means the field was absent
+
+type Change = {
+  from: Version | null; // null for type "dot"
+  path?: { from: string; to: string }; // present when the dot moved
+  fields: Record<string, FieldChange>;
+  diff: Array<{ op: "same" | "del" | "ins"; text: string }>;
+  assets: Array<{ path: string; op: "add" | "del" | "mod" }>;
+};
+
+type Moment = {
+  sha: string;
+  at: number; // committer time, Unix seconds
+  type: "dot" | "revise" | "revisit";
+  ids: Id[]; // T(c), in trailer order
+  reason: string | null; // null when empty
+  versions: Record<Id, Version>; // S(c)(x).object for each x in ids
+  changes: Record<Id, Change>; // keyed by id; empty for "revisit"
+  checked: Id[]; // Checked(c)
+  deferred: Array<{ id: Id; until: string }>; // Defer(c)
+};
+
+type History = {
+  parser: number; // PARSER_VERSION
+  head: string;
+  moments: Moment[]; // chain order, oldest first
+  dots: Record<Id, { path: string; version: Version }>; // S(HEAD)
+  versions: Record<Id, Array<{ version: Version; commit: string }>>; // each object, with the first chain commit holding it
+  removed: Id[]; // ever(HEAD) \ ids(HEAD); non-empty only through §9.2
+  findings: Finding[]; // §11.3
+};
+```
+
+Construction for `x` in `T(c)`, with `old = S(p)(x)` and `new = S(c)(x)`:
+
+- `fields` contains every frontmatter key whose value differs between `old` and `new` under JSON deep equality. A key missing on one side has that side omitted, so adding confidence is `{ to: 60 }` and removing it is `{ from: 60 }`. Edges are frontmatter, so relationship changes appear here. For `dot`, `old` is empty, so every field appears with only `to`.
+- `diff` is the word diff of `old.body` and `new.body` using `diffWordsWithSpace` from the `diff` package, pinned to an exact version. For `dot`, it is one `ins` of the whole body.
+- `assets` lists the asset paths added, deleted or modified.
+
+Order is chain order. `at` is for display only; committer times need not increase along the chain.
+
+A dot's "last revisited" time is the `at` of the latest moment whose `ids` include it. Pages look it up by id in `history.json`. Nothing maps file paths to ids through history, because the id is the name.
+
+## 11. Reviews
+
+A review answers: since this dot started relying on that one, has the part it relies on changed and has the author looked? Everything here is derived from the chain, so it needs no state beyond dot files and commit messages.
+
+### 11.1 Baselines
+
+An edge instance `e = (B, type, P, quotes)` is present at `c` when `(type, P, quotes) ∈ edges(B, c)`.
+
+`start(e)` is the first commit of `e`'s current unbroken presence: the smallest `k` such that `e` is present at every `c_j` with `k ≤ j ≤ n`. Changing an edge's quotes ends one instance and starts another.
+
+`checks(e)` are the commits `c` after `start(e)` that are editorial (after overrides) with `B ∈ T(c)` and `P ∈ Checked(c)`.
+
+`baseline(e)` is the latest commit in `{ start(e) } ∪ checks(e)`.
+
+### 11.2 Relevant state
+
+What a dependant cares about in its target `P` at commit `c`, written `rel(e, c)`:
+
+- For an edge without quotes: `P`'s `norm(body)`, its assets and whether it is withdrawn.
+- For an edge with quotes: the set of its quotes that occur in `P`'s normalised body and whether `P` is withdrawn.
+
+Frontmatter other than `status` is excluded. Retitling `P`, changing its confidence or editing its own edges never raises a finding for its dependants.
+
+### 11.3 Findings
+
+A finding exists for `e` exactly when `rel(e, c_n) ≠ rel(e, baseline(e))`.
+
+```ts
+type Finding = {
+  dependent: Id; // B
+  type: "continues" | "assumes";
+  target: Id; // P
+  baseline: string; // commit
+  from: Version; // P at baseline
+  to: Version; // P at HEAD
+  since: string; // first commit after baseline where rel differs from rel at baseline
+  withdrawn: boolean; // P is withdrawn at HEAD but was not at baseline
+  deferredUntil: string | null;
+};
+```
+
+A finding is identified by `(dependent, type, target, baseline)`. Its age runs from `since`.
+
+Let `d` be the latest commit after `baseline(e)` with `B ∈ T(d)` and a `Defer` value naming `P`. `deferredUntil` is that value's date if `rel(e, d) = rel(e, c_n)` and `null` otherwise, so a further change to `P` cancels the deferral. Deferral never removes a finding; tools hide it until the date (ARCHITECTURE.md §8.6). The fold never reads the clock.
+
+Recording outcomes:
+
+| Outcome | How it is recorded | Effect |
+| --- | --- | --- |
+| Still holds or the change does not matter | `revisit` naming `B` with `Checked: P`, reason optional | Baseline advances |
+| Revised in response | `revise` of `B` with `Checked: P` | Baseline advances |
+| No longer depends | `revise` of `B` removing the edge | Edge and finding are gone |
+| Reliance narrowed or moved | `revise` of `B` changing the edge's quotes | New instance, new baseline |
+| Deferred | `revisit` naming `B` with `Defer: P <date>` | Hidden until the date or the next change |
+| Left unresolved | Nothing | Finding remains |
+| Condition disappeared | `P` returns to its baseline state | Finding is gone |
+
+## 12. Extraction
+
+### 12.1 Processes
+
+Extraction uses a constant number of Git processes:
+
+1. `git rev-parse --show-object-format` must print `sha1` (P3).
+2. `git rev-parse --is-shallow-repository` must print `false`.
+3. `git rev-parse --verify HEAD` gives the starting commit. An unborn `HEAD` gives an empty chain.
+4. One `git cat-file --batch` process serves every object read.
+
+No other Git command runs during extraction: no `git log`, no text diff output to parse and no process per file or per commit.
+
+### 12.2 Walk
+
+Starting at `HEAD`, read each commit object and follow its first parent until reaching a root commit. Commits already in the fact cache (§13) supply their parent from the cache and are not read again.
+
+If `cat-file` reports any commit or tree on the chain as missing, extraction fails with "incomplete history". By A5 this catches a shallow clone even if step 2 were skipped.
+
+### 12.3 Facts
+
+For each commit `c` not in the fact cache, compute its facts from the commit object and the two trees:
+
+```ts
+type Entry = { mode: string; sha: string };
+
+type Facts = {
+  parents: string[];
+  committedAt: number;
+  message: string; // normalised (§7.1)
+  sameTree: boolean; // tree(c) = parent tree
+  changes: Array<{ path: string; from: Entry | null; to: Entry | null }>; // every differing entry under dots/, trees included
+  otherChanged: boolean;
+};
+```
+
+The tree comparison descends only into subtrees whose SHAs differ. Outside `dots/`, any differing entry sets `otherChanged` without descending further. Inside `dots/`, every differing entry is recorded, directories included, so a bundle's new tree SHA is known without another read.
+
+Rename detection is not used. Identity comes from names, not from matching content.
+
+Every blob that appears as a `to` entry with a `.mdx` name is parsed once and the result, with its edges and whether it is withdrawn, is stored in the blob cache. By induction along the chain, every text blob in `tree(c_j)` was parsed at or before `c_j`.
+
+### 12.4 Fold
+
+Process the chain from `c_0` to `c_n`, keeping:
+
+- `entries`: path → entry under `dots/`, equal to `tree(c)` restricted to `dots/` after each step.
+- The dots derived from it, the snapshot and counts of W1–W8 violations, updated per change.
+- `ever`, `versions` and the first commit for each `(id, version)` pair.
+- For each edge instance: its start, its latest check, its latest deferral and `rel` at those commits.
+
+For each commit: record the state before, apply `changes`, record the state after, classify the message (§7.4) with overrides applied (§9), evaluate the rules (§8), emit a moment if one is due and update the review state (§11).
+
+The fold applies every commit's changes, including non-editorial, rejected and overridden ones, so `entries` always equals the real tree.
+
+The fold is pure: its output depends only on the chain's objects, the overrides at `HEAD`, `PARSER_VERSION` and the rule code.
+
+### 12.5 Cost
+
+Object reads are bounded by the number of new commits plus the number of differing tree entries along the chain. Each blob is parsed at most once per `PARSER_VERSION`. The fold is linear in the number of commits plus dot changes plus edge changes.
+
+Actual timings have not been measured for this design (§19).
+
+## 13. Caching
+
+`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `diff` version.
+
+There are two caches, both under `.next/cache/dot/`:
+
+| Cache | Key | Value |
+| --- | --- | --- |
+| Blob | `(PARSER_VERSION, blob sha)` | `parse(b)`, its edges and whether it is withdrawn |
+| Fact | `(PARSER_VERSION, commit sha)` | `Facts` |
+
+Rules, overrides and review state are not cached. The fold runs in full on every build, so changing a rule or an override never requires invalidating a cache.
+
+A cache file that fails to load is discarded entirely. Writes go to a temporary file followed by a rename.
+
+## 14. Local checks and CLI
+
+Every local check runs the same fold and rules as the build, on real objects (Principle 1). The hooks call `bun dot check`.
+
+### 14.1 CLI
+
+`bun dot new`, `bun dot revise`, `bun dot revisit` and `bun dot review` compose messages that satisfy §7 and validate before committing:
+
+- The message is written to a file and committed with `git commit --cleanup=verbatim -F <file>`, so the stored message is exactly what was checked.
+- `p` is `HEAD` and `tree(c)` is `git write-tree` of the index, which is what `git commit` without paths commits.
+- Overrides are read from `HEAD`.
+
+If validation fails the CLI does not commit. Under P5 nothing changes the index between the check and the commit, so the CLI's verdict equals the build's (T9).
+
+### 14.2 post-commit and post-rewrite
+
+`.husky/post-commit` runs after every commit, however it was made (A8). It runs the fold on `HEAD` and reports:
+
+- Rule violations in commits not yet on the remote's `main`, with the likely fix (usually `git commit --amend`).
+- Commits that change dot files without being editorial, which will not appear as moments.
+- Findings created by the commit and the number outstanding.
+- Discovery hints for dots changed in the commit (ARCHITECTURE.md §11).
+
+It never blocks. While a rebase is in progress it stays quiet; `.husky/post-rewrite` reports once when its argument is `rebase`.
+
+### 14.3 pre-push
+
+`.husky/pre-push` reads the pushed refs from stdin (A8). For each ref with a non-zero local SHA, it runs the fold on that commit's chain, with overrides read from that commit and exits non-zero on any violation. This is the local gate: what it accepts, the build accepts (T9).
+
+`git push --no-verify` skips it. The build then fails and §9 applies.
+
+### 14.4 No commit-msg hook
+
+There is no `commit-msg` or `prepare-commit-msg` hook. Such a hook has to predict the commit. Git keeps or strips `#` lines depending on how `git commit` was invoked and for `--amend` the new commit's parent is not `HEAD`, which the hook cannot reliably detect (§19). A check that predicts wrongly approves commits the build rejects.
+
+## 15. Deployment
+
+### 15.1 Requirement
+
+The build needs every commit and tree on the chain of the deployed commit. §12.1–12.2 enforce this: a missing object fails the build. Nothing else in this section is needed for correctness.
+
+### 15.2 Mechanism
+
+Vercel clones about ten commits by default. Two ways to get full history, in order of preference:
+
+1. Set `VERCEL_DEEP_CLONE=true`. This is documented by third parties, not by Vercel; it must be confirmed on a preview deployment before relying on it.
+2. If the clone is still shallow, run `git fetch --unshallow https://github.com/<owner>/<repo>.git` before extraction. This works without credentials because the repository is public.
+
+Preview deployments of other branches run the same checks on those branches' chains.
+
+### 15.3 Order
+
+`history.json` is written to `.generated/` (gitignored). Extraction runs before `next build` and `next dev`, because pages read it:
+
+```text
+bun scripts/build.ts  →  history  →  next build
+bun scripts/dev.ts    →  history  →  next dev, re-running history whenever HEAD moves
+```
+
+The dev script watches `.git/logs/HEAD`, which Git appends to whenever `HEAD` moves: commits, checkouts, resets and rebases.
+
+The `.next/cache/dot/` directory is kept between builds by Vercel's build cache. Losing it costs time, not correctness (T7).
+
+## 16. Version identity
+
+A version of dot `x` is an object `v ∈ versions(x)`: the blob of a dot file or the tree of a bundle. Anything that needs "the dot as it was" can store `(x, v)`. Reviews store nothing: their baselines are commits, from which versions follow (§11).
+
+Properties:
+
+- It does not depend on path (A2). Moving a dot does not create a new version.
+- It survives commit rewrites, because rewriting changes commit SHAs but not the objects of unchanged content.
+- Equal content means equal version (A2, A7) and W3 gives each content a single representation. Reverting a dot to earlier content returns it to the earlier version.
+- It covers frontmatter and assets, so a metadata or image change produces a new version. `Change.fields`, `Change.diff` and `Change.assets` keep these apart and reviews consider only what matters to them (§11.2).
+- It can be checked: `(x, v)` is valid exactly when `v ∈ versions(x)`, which the fold computes.
+- It covers every state of `x` at every commit on the chain, including maintenance commits. The text of any version is read by object SHA through the same object reader (§12), which is how historical search reaches wording no moment shows.
+
+Tools write versions; authors never type them.
+
+## 17. Guarantees
+
+Each statement holds whenever the build succeeds.
+
+**T1. Totality.** Every commit on the chain is exactly one of: a valid editorial commit, a valid non-editorial commit or overridden.
+
+*Proof.* §7.4 assigns each commit exactly one class. A rejected commit violates G2. Any commit violating G1–G6 or an editorial commit violating E1–E2, D1–D2, R1–R4, V1–V2 or K1–K4, fails the build unless an override applies. ∎
+
+**T2. Complete history.** Every commit and tree on the chain was read.
+
+*Proof.* §12.2 fails on any missing object on the chain. ∎
+
+**T3. Every commit is a valid state.** Every commit on the chain that is not overridden is well-formed, so any of them can be checked out and built.
+
+*Proof.* G3 for non-overridden commits. §9.1 defines `S` for overridden ones, so the snapshot is always defined. ∎
+
+**T4. Faithful moments.** For a moment at `c` with first parent `p`: every `x` in `ids` changed between `p` and `c` (for `dot` and `revise`); no other dot changed; no path outside `dots/` changed; and `changes[x]` is computed from `S(p)(x)` and `S(c)(x)` alone.
+
+*Proof.* E2 gives `other(c) = false`. D2 or R3 gives `Δ(c) = set(T(c))` and V1 gives an unchanged tree for revisits. §10 computes each change from the two snapshot entries. Changes from earlier maintenance commits are already in `S(p)`. ∎
+
+**T5. One birth per dot.** Each id has at most one `dot` moment and every id in `ever(HEAD)` has exactly one unless the commit that introduced it is overridden without a message.
+
+*Proof.* At most one: a `dot` moment at `c` requires `x ∉ ever(p)` (D1) and `ever` only grows. At least one: the first commit `c` with `x ∈ ids(c)` has `ids(c) ⊄ ids(p)`, so by G5 it is a `dot` commit and `x ∈ Δ(c) = set(T(c))` by D2. ∎
+
+**T6. Permanent ids.** A dot present at a commit is present at every later commit, under the same id, unless a later removal is overridden (§9.2).
+
+*Proof.* G4 at each later commit. Identity is the name, so it cannot change in place. ∎
+
+**T7. Cache soundness.** The output with any cache contents equals the output with empty caches.
+
+*Proof.* Each cache value is a function of an immutable object (A1) and `PARSER_VERSION`, which is part of the key. A commit's facts also depend on its first parent's tree, which its commit object names (A3). Rules, overrides and review state are not cached. A file that fails to load is discarded and writes are atomic. ∎
+
+**T8. Prefix stability.** Appending commits to the chain does not change existing moments, unless the overrides file changes.
+
+*Proof.* The fold runs left to right and the state after `c_i` depends only on `c_0 … c_i`. The moment at `c_i` depends on that state, `c_i`'s message and the override for `c_i`. ∎
+
+Combined with P1, a moment's `sha` never changes, so moment URLs and RSS GUIDs are stable. Findings are not prefix-stable, by design: a new commit can change a target.
+
+**T9. Local agreement.** If `pre-push` (§14.3) accepts a commit `h` or the CLI's check (§14.1) accepts the commit it then makes and that commit's chain is what reaches `main`, the build gives the same verdict for every commit on it, unless an override is added later.
+
+*Proof.* The fold is pure (§12.4). `pre-push` evaluates it on the same objects and the same overrides as the build. The CLI evaluates it on the message it commits verbatim, the tree that `git commit` writes from the same index (P5) and parent `HEAD`. ∎
+
+**T10. Durable versions.** A stored `(x, v)` remains valid as long as some commit on the chain contains `v` as dot `x`, including after moves and after commit rewrites that keep that content.
+
+*Proof.* Validity is `v ∈ versions(x)` (§16). A move does not change the object (A2). A rewrite that keeps the content keeps the object and the fold recomputes `versions` from the new chain. ∎
+
+**T11. Stable findings.** The same chain and overrides give the same findings, with the same identities and ages, on every build.
+
+*Proof.* Findings are a function of the fold's output (§11), which is pure (§12.4) and independent of caches (T7). ∎
+
+**T12. No silent acknowledgement.** A finding for edge instance `e` disappears only if a commit names `B` with `Checked: P`, the edge is removed or its quotes change or `P`'s relevant state returns to its state at the baseline.
+
+*Proof.* A finding exists while `rel(e, c_n) ≠ rel(e, baseline(e))`. The baseline moves only through `checks(e)` or a new `start(e)` (§11.1) and `rel(e, c_n)` depends only on `P`. A revise of `B` that neither changes the edge nor carries `Checked: P` changes neither side. ∎
+
+**T13. No route collisions.** No dot's URL equals a site route.
+
+*Proof.* Ids match the id pattern (W4), so they contain no `.` and are not `-`. H2 places every other route under `/-/` or under a first segment containing `.`. ∎
+
+Guarantees that depend on preconditions:
+
+- Moment URL stability (after T8) needs P1. Without it, a force push changes SHAs; O1 then reports affected overrides, but moments without overrides change silently.
+- G1 makes a merge commit fail the build. P2 stops one reaching `main` and stops squash merges from composing rejected messages.
+- Without P4, the same text with different line endings has different versions. R2 and `rel` still ignore the difference.
+- T9 for the CLI needs P5.
+
+## 18. Evolving the rules
+
+Every build re-checks the whole chain with the current code. A change to parse, classification or rules that would reject an accepted commit therefore fails its own build and `pre-push` stops it locally. To avoid needing overrides:
+
+- **Add, don't tighten.** New kinds, trailer keys, code types and optional edge fields are additions. Every subject word outside `CodeTypes` and every unknown trailer key in an editorial commit, is already rejected, so adding one cannot reinterpret an accepted commit. A new requirement on an existing kind is a tightening; introduce a new kind instead.
+- **A new kind** is defined here first: its subject word, its trailers, the paths it may change, its rules and the moment it emits. Editorial commits change only the dots they name (E2), so a record kept outside `dots/` needs a kind whose rules allow it.
+- **A new record type** must say whether it is read at `HEAD` only or across history. If across history, it becomes part of `Facts` and `PARSER_VERSION` is incremented.
+- **The content schema** applies only at `HEAD` and may change in either direction, with current files migrated in the same commit. History depends only on parse, edges and `status`, which is what lets the schema move freely.
+- **`PARSER_VERSION` changes** may change moment content (fields, diffs) but not which commits are moments, because classification reads only messages and any rule failure fails the build.
+
+## 19. Verification status
+
+Checked against Git 2.50.1 in a scratch repository:
+
+- `cat-file --batch` framing for commits and trees and `missing` output (A4).
+- A shallow clone's boundary commit lists its parent, which `cat-file` reports as missing (A5).
+- An empty commit's tree equals its parent's tree (A6).
+- `git interpret-trailers --parse` accepts `Dot:on-attention` with no space and ignores a `Dot:` line that shares a paragraph with non-trailer text. This is why §7.2 defines its own grammar.
+- `git log -p` with `--grep='^Dot:'` does not show moves made in untagged commits. This is the failure §12 avoids by folding every commit.
+
+Checked against Git 2.54.0 in a scratch repository on 2026-12-03:
+
+- `git commit -m` keeps a `#note` line in the stored message, while `git stripspace --strip-comments` in a `commit-msg` hook removes it. A hook that strips comments approved a message whose stored form the build rejects (§14.4).
+- `prepare-commit-msg` receives `commit HEAD` both for `git commit --amend`, whose parent is `HEAD^` and for `git commit -C HEAD`, whose parent is `HEAD` (§14.4).
+- For `git commit -a` and `git commit <paths>`, hooks see `GIT_INDEX_FILE` and `git write-tree` in a hook equals the final tree.
+- `post-commit` runs after `commit`, `commit --amend`, `cherry-pick`, `revert`, `merge --squash` followed by `commit` and once per commit replayed by `rebase`. During a rebase the `rebase-merge` directory exists. `post-rewrite` runs once after a rebase with argument `rebase` and after an amend with argument `amend` (A8).
+- `pre-push` receives the ref lines on stdin and a non-zero exit leaves the remote unchanged (A8).
+
+Not yet verified:
+
+- `VERCEL_DEEP_CLONE=true` on a Vercel preview deployment.
+- `git fetch --unshallow` from the public URL inside a Vercel build.
+- Persistence of `.next/cache/dot/` between Vercel builds.
+- Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
+- The chosen YAML library's core-schema behaviour: dates stay strings and duplicate keys and custom tags fail.
+- H2's route enumeration against the Next.js version in use, including route groups, metadata files and a top-level segment named `-`.
+- P1 and P2, including disabled squash and merge commits, in the GitHub settings.
+- P4: `.gitattributes` does not exist yet (2026-12-03).
+- P5: `.lintstagedrc.json` currently runs the formatter on all `.md` and `.mdx` files, which would include `dots/`.
+
+## 20. Design history
+
+### This revision
+
+| Before | Now | Why |
+| --- | --- | --- |
+| Id in frontmatter; filename conventionally matched | The file or bundle name is the id and the URL slug (§5) | One name; YAML can no longer read an id as a number or date; no rule needed against changing an id in place |
+| Ids matched `[a-z0-9-]+` | Ids start with a letter and use single hyphens (§5) | Never numeric; never contain `.` or equal `-`, which H2 relies on |
+| Images under `dots/` were "other" changes, forbidden in editorial commits | Bundles: a dot can be a folder with assets and versions cover them (§5, §6) | Images travel with their dot; replacing one is a new version |
+| Only editorial commits and `HEAD` had to be well-formed | Every commit (G3) | Every published state is valid; removes the case where a broken parent blocked the commit that fixed it |
+| Deletions and births in maintenance commits were silent | G4, G5; retire with `abandoned`; removal through an override (§9.2) | Every dot has one birth moment and a permanent URL |
+| Near misses detected only for the current kinds | Every subject word outside the conventional types is a kind or rejected (§7.4) | New kinds can be added without reinterpreting old commits |
+| A `commit-msg` hook predicted the commit; amends got grammar-only checks | CLI pre-check, `post-commit` report, `pre-push` gate (§14) | The prediction was wrong for `git commit -m` with `#` lines (§19) |
+| Squash merges allowed | Rebase merges only (P2) | Squash messages turn trailers into rejected commits |
+| `revisitedAt` resolved paths to ids through `S(HEAD)` | Look-ups by id (§10) | The old look-up failed for uncommitted moves in `next dev` |
+| Review records unspecified | Edges in frontmatter; `Checked` and `Defer` trailers; findings derived (§11) | No record store to keep in sync; findings stable by construction |
+| H2 compared dot ids with a listing of routes | Site routes live under `/-/` or contain `.` (H2) | Collisions impossible rather than detected |
+| No rule about formatters | P5 | Committed text is what the author wrote; T9 holds for the CLI |
+| Guarantees assumed the rule code never changes | §18 | Rule changes are checked against all history and made by addition |
+
+### Earlier revision (from the first ARCHITECTURE.md design)
+
+| Earlier | Then |
+| --- | --- |
+| History from `git log -p --word-diff=porcelain --grep='^Dot:'` | One `git cat-file --batch` process; every commit folded; word diffs computed in-process |
+| Validator ran on new meaningful commits | Rules run on every commit on every build, cheaply through caches |
+| No recovery for published invalid commits | Overrides |
+| Merge handling unspecified | Merge commits fail G1; linear history |
+| Cache invalidated on parser version or a non-ancestor commit | Caches keyed by object SHA and `PARSER_VERSION` |
+| Version identity unspecified | Object SHA |
+| `Moment.at` a `Date` | Unix seconds; order is chain order |

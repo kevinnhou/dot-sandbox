@@ -1,0 +1,1349 @@
+# [dot] Architecture
+
+personal writing system for thoughts, questions and notes that can stand alone or develop into connected investigations. It preserves what the writing says, how it develops and what its reasoning relies on. Its authoring tools help recover relevant material and keep unresolved questions and dependency reviews visible.
+
+This document specifies the application’s intended architecture. The body states what is decided. Everything still open is listed once, in §19. [VERSION_CONTROL.md](VERSION_CONTROL.md) specifies everything that reads Git: dot identity, commit rules, history and reviews. Where the two disagree, VERSION_CONTROL.md applies.
+
+## In short
+
+- A **dot** is one piece of writing: a file such as `on-attention.mdx` or a folder `on-attention/` holding `index.mdx` and its images. The name is the dot’s id and its address: `/on-attention`. Folders above it only organise.
+- Writing is saved with Git. Commits titled `dot:`, `revise:` or `revisit:` with a `Dot: <id>` line become **moments** in the public history. Everything else is maintenance.
+- A dot’s frontmatter can say it **continues** another dot (develops it) or **assumes** one (relies on it). An ordinary link means it **references** one.
+- When something a dot assumes changes, the dot gets a **finding**: “re-check this”. The author answers with a commit carrying `Checked: <id>`, revises the dot or defers with `Defer: <id> <date>`. Findings are recomputed from Git on every build, so they are never lost, duplicated or silently cleared.
+- Dots are never deleted or renamed. They are marked `abandoned`.
+- The site is static and rebuilt on every push. Site pages live under `/-/`, so they can never clash with a dot’s address.
+- The CLI (`bun dot …`) is where writing, reviewing and seeing what needs attention happen. `bun dot status` is the to-do list.
+
+## Contents
+
+1. [System model](#1-system-model)
+2. [Dots and content](#2-dots-and-content)
+3. [Relationships](#3-relationships)
+4. [Branches and investigations](#4-branches-and-investigations)
+5. [Branch, merge, squash and rebase](#5-branch-merge-squash-and-rebase)
+6. [Git and meaningful history](#6-git-and-meaningful-history)
+7. [Review obligations](#7-review-obligations)
+8. [Proactive analysis and CI](#8-proactive-analysis-and-ci)
+9. [Index and search](#9-index-and-search)
+10. [Classification and discovery](#10-classification-and-discovery)
+11. [The authoring network](#11-the-authoring-network)
+12. [Visual navigation](#12-visual-navigation)
+13. [Pages and feeds](#13-pages-and-feeds)
+14. [Engine and compilation](#14-engine-and-compilation)
+15. [Build pipeline](#15-build-pipeline)
+16. [Deployment and refresh](#16-deployment-and-refresh)
+17. [Performance](#17-performance)
+18. [Repository and authoring tools](#18-repository-and-authoring-tools)
+19. [Open decisions](#19-open-decisions)
+20. [Excluded and deferred approaches](#20-excluded-and-deferred-approaches)
+21. [Technical references](#21-technical-references)
+
+## 1. System model
+
+### 1.1 Purpose
+
+The smallest unit is a dot: a piece of writing with a stable identity. A dot can be one sentence, an open question, a source response or a longer explanation. Capturing it does not require assigning a topic, completing an argument, naming a branch or deciding how it connects.
+
+Related dots acquire structure through authored relationships. Those relationships support visual tracing, search, classification and targeted reviews.
+
+The system serves two connected experiences:
+
+- **Reading:** understand the current writing and explore its development.
+- **Authoring:** extend investigations, recover forgotten connections, consolidate fragments and review reasoning affected by change.
+
+The interface is text-first, calm and readable. Typography and spacing carry the presentation. Motion communicates a change or relationship. Small, rough and unfinished writing is allowed. There is no required publishing schedule.
+
+### 1.2 Core concepts
+
+| Concept | Role |
+| --- | --- |
+| Dot | Independently addressable writing, named by its file or folder |
+| References | Relevant context or association: an ordinary link in the body |
+| Continues | Development of another dot’s line of thought |
+| Assumes | A premise or condition the reasoning relies on |
+| Branch | A developing line formed through continuations |
+| Investigation | An inquiry that may span several branches |
+| Moment | A meaningful change, with a time and reason |
+| Obligation | An explicit open question (a question dot) or a review need (a finding) |
+| Finding | A relevant change to something a dot continues or assumes, not yet reviewed; derived from history |
+| Review decision | The author’s response to a finding, recorded as a commit trailer |
+| Topic | A subject grouping that aids discovery |
+
+Topics, relationships, chronology and investigations provide different information. A topic does not establish ancestry. A shared moment does not establish dependence. A path through generic references is not necessarily a coherent argument.
+
+### 1.3 Inputs and derived artifacts
+
+The content foundation is:
+
+1. Dots under `dots/`: MDX text, frontmatter (including relationships) and assets.
+2. Their Git history, including commit messages, which carry moments and review decisions.
+3. `vcs/overrides.json`, which corrects published commits without rewriting them.
+
+There is no database. Everything else is derived and can be rebuilt:
+
+| Artifact | Contains | Used by |
+| --- | --- | --- |
+| `history.json` | Moments, reasons, field, word and asset changes, the identity of every dot version, findings (VERSION_CONTROL.md §10–11) | Dot histories, timeline, moment pages, RSS, review indicators, `bun dot status` |
+| `index.json` | Searchable content, metadata, relationships, neighbours, historical wording | Search, discovery, authoring tools |
+| History caches | Parsed blobs and per-commit facts (VERSION_CONTROL.md §13) | History extraction and historical text |
+
+The text of earlier versions is read by object SHA through the history module’s object reader. `history.json` records which versions exist, not their text.
+
+Generated analysis, such as semantic suggestions and topic groups, is cached separately and can always be regenerated. Its format is open (§19).
+
+### 1.4 Authored information and generated information
+
+| Information | Authority |
+| --- | --- |
+| Current prose | MDX body |
+| Title, kind, born date, confidence, status, note source | Frontmatter |
+| Continues and Assumes, with any quoted passages | Frontmatter of the dot making the statement |
+| References | Links in the body |
+| Earlier versions | Git |
+| Inclusion in editorial history | Commit kind and `Dot:` trailers |
+| Reason for a meaningful change | Commit body |
+| Review of a dependency and deferrals | `Checked:` and `Defer:` trailers on commits naming the dependent dot |
+| Corrections to published commits | `vcs/overrides.json` |
+| Backlinks, search indexes, findings | Derived |
+| Similarity scores, candidate groups, suggestions | Generated |
+| Dismissals of suggestions, accepted curation of groups | Author’s decisions; storage open (§19) |
+
+Information that can be derived is never maintained twice. A review decision, deferral or chosen relationship is new authored information that cannot be reconstructed from prose, so each has exactly one home in Git. Generated analysis can be cached or rebuilt; it never becomes authored information without the author writing it.
+
+## 2. Dots and content
+
+### 2.1 Files and identity
+
+A dot is either a file `<id>.mdx` or a folder `<id>/` containing `index.mdx` and at least one asset (a bundle), anywhere under `dots/`.
+
+The name is the id. It is the dot’s URL (`/<id>`), the key used in relationships and commit trailers and unique across the collection. Ids use lowercase letters, digits and single hyphens and start with a letter (VERSION_CONTROL.md §5).
+
+Folders above a dot organise writing without affecting its id or URL. Moving a dot between folders keeps its identity, links and history. Renaming its file or folder would change its id, which is not allowed: ids are permanent (VERSION_CONTROL.md G4). Titles change freely. `bun dot new` proposes an id from the first title and the id does not follow later title changes.
+
+`born` records when the thought began and may predate the repository.
+
+A dot in `dots/attention/on-attention.mdx`:
+
+```mdx
+---
+title: On attention
+kind: thought
+born: 2026-10-15
+confidence: 40
+continues: [on-scarcity]
+---
+
+I used to think attention was the scarce thing.
+Now I think it is [direction](/on-direction).
+```
+
+Its URL is `/on-attention`. It continues `on-scarcity` and references `on-direction`.
+
+### 2.2 Frontmatter
+
+| Field | Applies to | Required | Meaning |
+| --- | --- | --- | --- |
+| `title` | All dots | Yes | Current title |
+| `kind` | All dots | Yes | `thought`, `question` or `note` |
+| `born` | All dots | Yes | Date `YYYY-MM-DD` the thought began |
+| `confidence` | Thoughts and notes | No | Integer from 0 to 100 |
+| `status` | Thoughts and notes | No | `held` by default or `abandoned` |
+| `status` | Questions | No | `open` by default, `resolved` or `abandoned` |
+| `source` | Notes | Yes | Source title and optional URL |
+| `continues` | All dots | No | Dots this one develops (§3.3) |
+| `assumes` | All dots | No | Dots this one relies on, optionally with quoted passages (§3.4) |
+
+No other keys are allowed. There is no `id` key: the name is the id.
+
+Every kind can be `abandoned`, because dots are retired rather than deleted (§2.7).
+
+Confidence is optional. Adding or removing it appears accurately in history, including transitions such as `none → 60`.
+
+Content status, confidence, review state and classifier scores are separate concepts. A reviewed argument is not necessarily certain. An open question is not defective. A high similarity score is not evidence that two claims agree.
+
+“Revised” is derived from history rather than stored as a status.
+
+Changes to a dot’s confidence, title or other metadata never create findings for dots that depend on it. Only its body, its assets and its withdrawal (`status: abandoned`) do (VERSION_CONTROL.md §11.2).
+
+### 2.3 Folders
+
+Folders organise writing without changing dot URLs:
+
+```text
+dots/
+  attention/
+    on-attention.mdx
+    on-direction/
+      index.mdx
+      sketch.png
+  work/
+    on-craft.mdx
+  on-time.mdx
+```
+
+Here `on-direction` is a bundle: its URL is `/on-direction` and its sketch is served at `/on-direction/sketch.png`.
+
+The folder is indexed for scoped search and discovery, in public search as well as authoring tools (`in:attention`), since the repository is public anyway. It is a proximity signal, not a semantic boundary: a connection across folders may be more relevant than a neighbouring file.
+
+A move preserves identity but can change folder-scoped results.
+
+### 2.4 Sources
+
+A note responds to a source such as an article, book, video or other material. Its source record has a title and optional URL.
+
+Source metadata supports:
+
+- Displaying a response beside its context.
+- Source search.
+- Finding notes responding to the same material.
+- Recovering related observations even when their vocabulary differs.
+
+“External” discovery means note sources recorded by the author. It does not require live web search at commit time.
+
+### 2.5 Questions
+
+Questions are dots. A question that needs its own discussion, connections or status becomes a question dot, even if it is one sentence and can continue the dot that raised it. `bun dot new --question --continues <id>` makes this quick.
+
+There is no inline question syntax. One representation means every question has an id, a URL, a status and a history and none has to be extracted later.
+
+A leaf node or orphan is not automatically unfinished. It can be a complete observation, intentionally independent, dormant or forgotten. Explicit unfinished intent is an open question dot or a finding. Inferred opportunities to continue are suggestions (§8.2).
+
+### 2.6 MDX components and assets
+
+Dots use Markdown prose with globally registered components for richer content, including marginalia, sourced quotations, sketches, charts and interactive material.
+
+```mdx
+I keep coming back to how small the first step is.
+
+<Margin>Written on the train, half asleep.</Margin>
+
+<Plot points={[3, 5, 2, 8]} label="how often I thought about it" />
+
+<Sketch src="sketch.png" alt="Two paths diverging" />
+```
+
+Content rules:
+
+- Components are registered in `src/mdx/`.
+- Dot files do not use imports or exports.
+- Props contain plain data: strings, numbers, booleans, arrays or objects composed of those values.
+- Variables, function calls and arrow functions in props are disallowed.
+- Inline computation such as `{new Date().getFullYear()}` is disallowed.
+- Logic lives in components; content supplies data.
+- Syntax-tree validation enforces these restrictions.
+- Relationships are not encoded in MDX. Typed relationships are frontmatter; links in the body are References.
+
+Assets live in the dot’s bundle and are referenced by relative path from components. The build serves them at `/<id>/<path>`. They are part of the dot’s version (VERSION_CONTROL.md §16) and an editorial commit for the dot can add, change or remove them. A component is site code: it is committed before the first dot that uses it.
+
+The component set grows when actual content needs it. Existing component meanings are part of the content format; removal or incompatible changes require migrating current dots.
+
+Historical content is shown as source diffs and lists of changed assets, not recompiled using past component implementations.
+
+### 2.7 Retiring a dot
+
+Dots are permanent. To retire one, set `status: abandoned`. It keeps its URL, history and incoming links and pages show it as abandoned. Dots that assume it get a finding marked as withdrawn (§7).
+
+Taking a dot off the site entirely is possible only through an override (VERSION_CONTROL.md §9.2), for material that should not be shown. Its URL then returns 404, its moments remain and pages show its id as plain text. Because the repository is public, removal from the site does not remove it from Git.
+
+## 3. Relationships
+
+### 3.1 Three meanings
+
+| Type | Statement | Role | Encoded as |
+| --- | --- | --- | --- |
+| **References** | “This is relevant here.” | Association, context, analogy, background | A link to `/<id>` in the body |
+| **Continues** | “This develops the earlier idea.” | Progression and branching | `continues:` in the developing dot |
+| **Assumes** | “This reasoning relies on this premise.” | Dependency and review consequences | `assumes:` in the dependent dot |
+
+Continues and Assumes are specialised forms of referencing. The types carry different information rather than forming one strength ranking. A dot can Continue an earlier argument while rejecting its conclusion. Another can Assume a definition without Continuing its discussion.
+
+Typed relationships live in frontmatter because history already reads it. Relationship changes appear in each moment’s field changes, target existence is checked on every commit and the prose stays ordinary Markdown.
+
+### 3.2 References
+
+References identifies relevant material without asserting dependence or intellectual progression.
+
+It can point to:
+
+- Background.
+- A related subject.
+- An analogy.
+- A source response.
+- Context from another investigation.
+
+Several links to the same dot count as one reference. A reference across branches does not merge them. Changes to a referenced dot never create findings.
+
+### 3.3 Continues
+
+Continues identifies development of an earlier line of thought. Development includes:
+
+- Extending an implication.
+- Adding evidence or an example.
+- Qualifying or narrowing a claim.
+- Raising another question.
+- Exploring an alternative.
+- Criticising or reversing an earlier position.
+
+Continues does not imply endorsement. It records how an investigation develops even when its current conclusion changes.
+
+Multiple continuations of one dot create forks. A dot that Continues several dots forms a convergence. Continues cannot form a cycle (VERSION_CONTROL.md W8).
+
+When a continued dot’s body changes, the continuation gets a low-priority finding: its context has moved (§8.1).
+
+### 3.4 Assumes
+
+Assumes identifies a premise, definition, condition or claim used in reasoning.
+
+Changing that premise creates a reason to review affected reasoning. It does not establish that the dependent conclusion is false.
+
+A target edit may:
+
+- Only improve wording.
+- Change an unrelated passage.
+- Strengthen a premise without affecting the argument.
+- Withdraw the specific premise used.
+- Leave the conclusion supported by another argument.
+
+An assumption can concern only part of its target. An entry can quote the passages it relies on:
+
+```yaml
+assumes:
+  - latency-requirement
+  - id: on-attention
+    quote: "attention was the scarce thing"
+```
+
+With quotes, review attention follows those passages. A finding appears when a quoted passage no longer appears in the target or the target is abandoned. Edits elsewhere stay quiet and moving the passage within the target is not a change. A quote must match the target when it is written (VERSION_CONTROL.md G6). Quotes can narrow a Continues entry in the same way.
+
+### 3.5 Multiple meanings and direction
+
+B can both Continue and Assume A: A is listed under both keys. The progression and dependency stay separate, with no primary type.
+
+A relationship is stored on the dot making the statement and points at its target: “B continues A” lives in B’s frontmatter. Pages show the inverse as “continued by”, “assumed by” and “referenced by”.
+
+Mutual Assumes is allowed, because a writer may want to record circular reasoning. A dot cannot relate to itself.
+
+### 3.6 Versions
+
+A relationship can rely on an earlier meaning of a dot. Current text alone cannot explain that dependency after the target changes.
+
+Each relationship therefore has a baseline: the commit it was written or last reviewed at and so the target’s version then (VERSION_CONTROL.md §11.1). The baseline is the commit that added the relationship, advanced by commits carrying `Checked:`. Authors never type hashes.
+
+Editing the dependent dot does not move the baseline. Revising B is not evidence that B’s reliance on A was checked (VERSION_CONTROL.md T12).
+
+A version of a dot is its Git object SHA: the file’s blob or the bundle’s tree (VERSION_CONTROL.md §16). It does not change when the dot moves, survives commit rewrites that keep the content and can be checked against the dot’s recorded versions.
+
+### 3.7 Propagation
+
+If B Assumes P and C Continues B, the system does not infer that C Assumes P.
+
+C may reject P, explore its failure or develop a part of B that does not need it.
+
+Findings come only from direct relationships. When P changes, B gets a finding; C gets one only if B’s body then changes, because C continues B.
+
+Shared sources, semantic similarity, topic groups and shared revisions never create Continues or Assumes relationships.
+
+### 3.8 Validation boundaries
+
+Every commit is checked structurally (VERSION_CONTROL.md §6, §8): targets exist, no dot relates to itself, Continues has no cycles, each type lists a target at most once and quotes match when written. Body links must point to existing dots at `HEAD` (§15.3).
+
+These checks cannot establish the truth of informal reasoning.
+
+## 4. Branches and investigations
+
+### 4.1 Developing structure
+
+A branch is a developing line of thought. Continues relationships provide its progression without requiring each dot to be placed in a named container before writing.
+
+For example:
+
+| Dot | Connection |
+| --- | --- |
+| A — What makes inference economical? | Starting question |
+| B — Memory capacity | Continues A |
+| C — Memory bandwidth | Continues A |
+| D — Batching and bandwidth | Continues C |
+| E — Comparing workloads | Continues B and D |
+
+B and C diverge. D develops C. E brings the two directions together.
+
+References and Assumes can cross this structure. A shared premise can support otherwise separate branches.
+
+### 4.2 Investigations
+
+An investigation is the inquiry being pursued across relevant dots and branches.
+
+Topics answer what writing is about. Investigations answer what the author is trying to understand. A topic cluster is therefore not sufficient to define an investigation.
+
+A saved investigation could record a central question, short purpose, starting dot and optional stopping point. It could support resuming work and comparing inquiries with different vocabulary. Its representation is open (§19).
+
+A dot can take part in several investigations. Folder membership does not define exclusive ownership.
+
+### 4.3 Alternatives and hypotheticals
+
+Branches can explore counterarguments, alternative explanations and consequences under provisional assumptions.
+
+Exploring an assumption should not make every resulting position appear to be a settled belief. Several alternatives can remain active; there is no single intellectual main branch.
+
+### 4.4 Unfinished investigations
+
+Open question dots and findings identify concrete places to continue.
+
+Statuses describe dots: `held`, `open`, `resolved`, `abandoned`. Other situations are not statuses. Consolidation is expressed by continuation (§5.3), review state by findings (§7) and dormancy belongs to investigations (§19).
+
+The app does not derive a completion percentage from node counts. Discovering further questions may be useful progress.
+
+“Network” names the authoring discovery feature. “Trail” can describe a path through an investigation, but is not yet a product label.
+
+## 5. Branch, merge, squash and rebase
+
+These operations organise the development of writing. Each maps onto relationships and ordinary editorial commits, so provenance is the relationships plus history and none needs a separate operation record.
+
+| Operation | Purpose | How it is done |
+| --- | --- | --- |
+| Branch / extend | Explore another direction from an existing dot | A new dot that `continues` it, plus any `assumes` |
+| Merge | Combine insights from separate lines | A dot that `continues` dots from each line |
+| Squash / consolidate | Express related fragments as one coherent explanation | A new dot that `continues` every fragment |
+| Rebase | Reconsider reasoning against a changed foundation | Work through the findings for the changed dot (§7) |
+
+### 5.1 Branch
+
+Branching can extend an implication, develop an example, explore an alternative or test a hypothetical. It does not require naming the investigation.
+
+The source of inspiration and the premises used are separate: a new dot can Continue A while Assuming P.
+
+### 5.2 Merge
+
+A merge brings separate investigations into a joint insight.
+
+For example, a latency investigation and a utilisation investigation may contribute to a workload-based framework: one dot that continues the relevant dots from both.
+
+This differs from consolidating several fragments within one explanation, though both are expressed the same way.
+
+### 5.3 Squash
+
+A squash produces a coherent current explanation from a set of observations, examples, qualifications and corrections.
+
+It is a new dot, with a new id, that continues every source. Sources keep their ids, URLs and statuses; their pages show that they are continued in the consolidation. Assumptions that still apply are listed in the consolidation’s own `assumes`, with fresh baselines.
+
+Its reading experience supports both:
+
+- Reading the consolidated explanation.
+- Expanding the original exploration and its source versions.
+
+Consolidated sources are not automatically wrong, abandoned or deleted. Their prominence in views is a presentation choice (§19).
+
+Open questions among the sources stay open until they are resolved, possibly by the consolidation continuing them or explicitly abandoned. Consolidation cannot silently turn them into certainty.
+
+### 5.4 Rebase
+
+A rebase asks:
+
+> Given this changed foundation, which parts of the subsequent reasoning still hold?
+
+It is the review of the findings raised by one changed dot. `bun dot review` groups them by that dot, starting with its Assumes dependants, then its continuations.
+
+Each outcome has one way to be recorded (§7.5): still holds, revised, dependency removed, reliance narrowed, deferred or left unresolved. An unchanged conclusion is still a meaningful result when its justification has been reconsidered; it is recorded with `Checked:` and a reason.
+
+A rebase does not need to finish in one sitting or one commit. Progress is visible as the findings that remain.
+
+### 5.5 Relationship to actual Git
+
+Git records repository snapshots. Commit order does not define intellectual ancestry: an unrelated photography dot committed after an attention dot does not Continue it. That is why branch, merge, squash and rebase are expressed through relationships, not Git’s own operations.
+
+`main` is protected against force pushes and requires linear history; pull requests are rebase-merged (VERSION_CONTROL.md P1–P2). Git branches can hold drafts; they are checked by `pre-push` and by preview builds and rebased onto `main` when published.
+
+Rewriting published commits would change moment URLs and RSS identities, so it is not done. Version identities survive such a rewrite anyway, because they are object SHAs (VERSION_CONTROL.md T10).
+
+## 6. Git and meaningful history
+
+### 6.1 Raw versions and editorial moments
+
+Git preserves every version. A meaningful editorial moment selects a change that should appear in the public development history.
+
+Maintenance edits remain in Git even when they are omitted from the timeline and feed.
+
+A moment stores one commit identity, time, reason and set of affected dots. It avoids copying the same event into every dot’s history.
+
+### 6.2 Commit conventions
+
+| Subject | Meaning | `Dot:` trailer | Body |
+| --- | --- | --- | --- |
+| `dot: <title>` | New dot | Required | Optional |
+| `revise: <summary>` | Meaningful development of writing or thinking | Required | Reason required |
+| `revisit: <summary>` | Reviewed again; with `Checked:` or `Defer:`, a dependency review | Required | Optional |
+| A conventional type (`feat:`, `fix:`, `chore:`, …) or no `word:` prefix | Site code, formatting, typo fixes, moves | None | No editorial requirement |
+
+Any other `word:` subject is rejected, which reserves those words for future kinds (VERSION_CONTROL.md §7.4).
+
+A revision may clarify, expand, narrow, add evidence or reverse a position. Public labels should not assume every revision is a reversal.
+
+```text
+revise: attention isn't the problem
+
+A month mostly off my phone. I had plenty of attention.
+I didn't know where to point it.
+
+Dot: on-attention
+```
+
+The message supplies what file diffs cannot: affected dot identities, editorial intent and reason. Confidence, status and relationship changes are extracted from files rather than repeated in trailers.
+
+### 6.3 Revisit and dependency review
+
+A plain revisit is an empty commit (`git commit --allow-empty`) recording that dots were looked at again.
+
+A revisit with `Checked: P` records that the named dots’ reliance on P was reviewed against P as it is in that commit. With `Defer: P <date>`, it records that the review was postponed:
+
+```text
+revisit: inference economics still holds
+
+The batch window changes the latency target, but the cost argument
+never depended on interactive responses.
+
+Dot: inference-economics
+Checked: latency-requirement
+```
+
+One mechanism covers both. A general revisit is not evidence that a dependency was checked; a revisit with `Checked:` is. Reviewing an open question does not reaffirm a belief.
+
+### 6.4 Multi-dot moments
+
+One commit can contain several `Dot:` trailers when one coherent development affects several dots.
+
+A multi-dot revise moment can show “changed with” beside each dot’s revision.
+
+This records that the changes happened together and share a stated reason. It does not create a logical dependency or authored link.
+
+Bulk additions and bulk revisits do not carry the same evidence of jointly changed reasoning. The app does not infer relationship strength from co-revision counts.
+
+### 6.5 Commit validation
+
+VERSION_CONTROL.md §6–8 define the rules every commit on `main` satisfies, unless overridden. They are checked on real commits (VERSION_CONTROL.md §14):
+
+- The CLI checks before it commits.
+- The `post-commit` hook reports problems immediately after any commit, however it was made.
+- The `pre-push` hook blocks a push that would fail the build.
+- Every build re-checks all history, including preview builds of branches.
+
+A published commit that breaks a rule is corrected with an override (VERSION_CONTROL.md §9), not by rewriting history.
+
+Editorial commits change only the dots they name, assets included. Site code goes in separate commits.
+
+Untagged edits to dot files get a `post-commit` reminder that they will not appear as moments.
+
+Message validation cannot prove that a stated reason is true.
+
+### 6.6 History extraction
+
+History is read from Git objects through one `git cat-file --batch` process, folding every commit on the first-parent chain of `HEAD`. Dot identity comes from names, so moves in any commit keep a dot’s history. Word diffs are computed in-process. See VERSION_CONTROL.md §12.
+
+### 6.7 History representation
+
+The `Moment`, `History` and `Finding` types are defined in VERSION_CONTROL.md §10–11. Each moment records its commit, time, type, affected dots, reason, the version of each affected dot, its field, word and asset changes and any dependencies checked or deferred.
+
+Relationship changes appear as field changes. Review decisions appear as a moment’s `checked` and `deferred`. Consolidation and merge provenance are Continues relationships. Nothing else needs representing.
+
+A moment’s diff covers its single commit. Untagged maintenance changes between moments are not part of it.
+
+### 6.8 Full historical coverage
+
+Selected moments cannot reconstruct everything a dot said, since text can be added and removed through maintenance commits.
+
+The history build records every version of every dot at every commit on the chain (VERSION_CONTROL.md §16) and any version’s text can be read by its SHA. Historical search and dependency baselines use these versions while public history stays curated.
+
+### 6.9 Incremental processing
+
+Caching is specified in VERSION_CONTROL.md §13. Caches are keyed by object SHA and parser version, so a cache hit always equals recomputation. Rules and findings are recomputed on every build.
+
+The build fails if any commit or tree on the chain is missing, which covers shallow clones (VERSION_CONTROL.md §12.2).
+
+## 7. Review obligations
+
+### 7.1 Principle
+
+Attention follows a specific change, dependency or unfinished intention.
+
+An old dot can remain sound indefinitely. A recent dot can need immediate review when an assumption changes.
+
+The proof-oriented analogy is explicit premises, reasoning and open obligations. Ordinary prose remains subject to human judgement; a review does not certify mathematical or empirical truth.
+
+### 7.2 Obligations on relationships
+
+A dot can have:
+
+- Dependencies already checked against their current premises.
+- A changed assumption awaiting review.
+- An explicit open question.
+- A potential continuation suggested by analysis.
+
+These conditions do not collapse into one health score.
+
+For example, B can be reviewed against current A while still needing review against changed C. Its own prose may remain unchanged.
+
+### 7.3 What a review records
+
+The difference between
+
+> “B was revisited.”
+
+and
+
+> “B’s reliance on this premise in A was reviewed against this version.”
+
+is the difference between a revisit and a revisit with `Checked: A`.
+
+The record is the commit itself: when, the dependent dots (`Dot:`), the target (`Checked:`), the target’s version (the one in that commit’s tree) and the rationale (the commit body). The rationale is optional for a revisit and required for a revise.
+
+### 7.4 Findings and decisions
+
+| Information | Meaning | Where it lives |
+| --- | --- | --- |
+| Finding | A relevant change to a relationship’s target since its baseline (VERSION_CONTROL.md §11.3) | Derived on every build |
+| Review decision | The author checked the dependency, possibly revising in response | `Checked:` on a revise or revisit |
+| Deferral | The author will return by a date | `Defer: <id> <date>` on a revisit |
+| Dismissal | This change does not affect the reliance | `Checked:` with a reason saying so |
+
+Findings are regenerated; decisions are durable because they are commits. A decision applies to the target as it was in that commit, so a later relevant change raises a new finding rather than being suppressed.
+
+### 7.5 Review outcomes
+
+| Outcome | How it is recorded |
+| --- | --- |
+| Still holds against the changed premise | `revisit` with `Checked:` |
+| Revised, with the resulting change | `revise` with `Checked:` |
+| No longer depends on the source | `revise` removing the relationship |
+| Depends on a different passage | `revise` changing the quote |
+| Left unresolved | Nothing; the finding stays and a question dot can continue the dependant if the issue needs discussion |
+| Deferred | `revisit` with `Defer: <id> <date>` |
+| Not relevant to this change | `revisit` with `Checked:` and a reason |
+| No longer applicable | Automatic: the target returned to its baseline state or the relationship was removed |
+
+### 7.6 Stable outstanding work
+
+Findings are computed from the whole history on every build, so each build knows which are outstanding, deferred or gone. Nothing is duplicated, ages run from the commit that caused the change and decisions are never forgotten (VERSION_CONTROL.md T11). A finding disappears only through a check, a change to the relationship or the target returning to its baseline (T12). A general edit to the dependent dot never acknowledges anything.
+
+New findings are those caused by the commits being reported on: the commit just made or the commits in a push.
+
+History is a single linear chain, so there is no concurrent review state to reconcile.
+
+### 7.7 Actionable findings
+
+A useful finding identifies:
+
+1. The dependent dot and the relationship.
+2. What changed in the target since the baseline, as a diff.
+3. The quoted passage, when there is one.
+4. The baseline commit and the versions involved.
+5. Whether the target was withdrawn.
+6. The available actions.
+
+For example:
+
+> **Review: Inference economics assumes Latency requirement, which changed.**
+> The requirement changed from interactive responses to completion within a batch window.
+> Show the change · Still holds · Revise · Defer
+
+One changed foundation affecting many dots is shown as one group: the target, its change and each dependant. Reviewing some dependants leaves the rest of the group outstanding.
+
+## 8. Proactive analysis and CI
+
+### 8.1 Relationship-aware attention
+
+| Condition | Response |
+| --- | --- |
+| An assumed dot’s body or assets change | Finding: review the dependent reasoning |
+| A quoted passage in an assumed dot disappears | Finding, pointing at the passage |
+| An assumed dot is abandoned | Finding marked withdrawn, highest priority |
+| A continued dot’s body changes | Low-priority finding: the continuation’s context moved |
+| A referenced dot changes | Nothing |
+| A relationship target is missing | Impossible on a valid commit (VERSION_CONTROL.md W7) |
+| An explicit question is unresolved | Stays open and listed by `bun dot status` |
+| A deferral date arrives | The finding reappears in `bun dot status` |
+
+The system reports what it can establish. A changed version is observable; automatic invalidation of downstream conclusions is not justified.
+
+Typos, metadata changes and withdrawal of a premise get different treatment. Whitespace-only edits are ignored. Metadata never triggers. Withdrawal is flagged. Quotes narrow attention to the passages that matter. Telling a typo fix from a substantive change within the same passage is left to the author, who can clear it with a quick `Checked:`; changes are not classified semantically.
+
+### 8.2 Further proactive triggers
+
+Useful analysis includes:
+
+| Opportunity | Reason to resurface material |
+| --- | --- |
+| New dot resembles an older open question | Current writing may help answer unfinished work |
+| Branch develops beyond its earlier summary | The overview may no longer represent the investigation |
+| Fragments converge | A consolidated explanation may now be useful |
+| Investigations approach a shared issue | A cross-branch connection or synthesis may be worth exploring |
+| New neighbours appear around an isolated dot | An earlier observation has acquired relevant context |
+| Shared source connects notes | Related responses may have used different language |
+| A dormant investigation becomes relevant | There is a concrete reason to resume it |
+
+These are suggestions, not relationships or obligations. They appear only in authoring tools (§11.4).
+
+### 8.3 Explicit time-based intent
+
+Deferral dates are the supported time intention for reviews. Return dates for dots in general, review intervals and occasional resurfacing of open questions are open (§19).
+
+Age alone does not establish irrelevance. There is no universal expiration period.
+
+Dates are evaluated when tools run, using the current date: `bun dot status` and the `post-commit` report. The build never reads the clock, so static pages stay correct between pushes. Reminders during quiet periods, when no tool runs, are open (§19).
+
+### 8.4 Complete state on every build
+
+Each build reports the whole outstanding review picture, by construction: findings are derived from all of history, not from the newest diff (VERSION_CONTROL.md §11). The build summary lists new findings first, then counts of outstanding and deferred ones.
+
+### 8.5 Structural failures and editorial attention
+
+Structural failures fail the build: invalid trees, invalid frontmatter, missing targets, broken commit rules (VERSION_CONTROL.md §6–8; §15.3).
+
+Findings and open questions never block a build or a push. Unfinished writing stays publishable while attention stays visible.
+
+Optional analysis, such as semantic suggestions, is reported if it fails; it never fails the build.
+
+### 8.6 Attention surfaces
+
+The same findings appear at different points:
+
+- **`bun dot status`:** the complete queue, grouped by changed target, with deferred findings hidden until their date (`--all` shows them), plus open questions.
+- **After each commit:** one line with the findings the commit created and the number outstanding.
+- **Build log:** new findings, then outstanding counts.
+- **Dot pages:** a quiet indicator when a dot continues or assumes something that changed after its baseline. This is public, because it is derived from public history. Deferrals are not shown, because a static page cannot follow dates.
+- **Graph:** the affected relationship in context, once the graph exists (§12).
+
+There is no inbox route, notification channel or login.
+
+### 8.7 Local authoring
+
+Commit checks run on real commits (VERSION_CONTROL.md §14), so a partially staged file, an amend or a message typed with `-m` is checked exactly as committed.
+
+Discovery helps most before a commit. `bun dot network <id>` and the CLI’s commit commands show related material and nearby findings first. The `post-commit` hints cover plain `git commit`. Semantic analysis stays out of hooks. Editor integration is open (§19).
+
+## 9. Index and search
+
+### 9.1 Searchable material
+
+Search uses the content and structure of dots, not just current text.
+
+| Source | Indexed material |
+| --- | --- |
+| Current content | Titles, prose, kind, status, confidence, born, folder |
+| History | Earlier wording, reasons, revisits and checks |
+| Relationships | Typed relationships with direction, quoted passages, backlinks |
+| Moments | Shared developments and their explanations |
+| Notes | Source titles and URLs |
+
+Search results identify why they matched and distinguish authored relationships from suggestions and co-revision.
+
+### 9.2 Query language
+
+| Query | Result |
+| --- | --- |
+| `boredom` | Current titles and text |
+| `was:boredom` | Historical wording |
+| `why:phone` | Reasons recorded for meaningful changes |
+| `kind:question` | Kind filter |
+| `status:open` | Status filter |
+| `confidence:<40` | Confidence filter |
+| `born:2027` | Born-date filter |
+| `in:attention` | Folder scope |
+| `source:"The Shallows"` | Notes responding to a source |
+| `near:on-attention` | Dots one step away through any relationship, in either direction |
+| `continues:on-attention` | Dots that continue it |
+| `assumes:on-attention` | Dots that assume it |
+
+Queries combine, for example:
+
+```text
+near:on-attention was:scarce
+```
+
+`near:` labels each result with its relationship type and direction (references, continues, assumes or their inverses). Dots changed in the same moments are listed separately as “changed with”. Suggestions never appear in `near:`.
+
+### 9.3 Historical results
+
+Historical search returns dated wording with context. Removed words do not necessarily represent a rejected belief.
+
+A historical hit shows the relevant version and change, linking to a moment when one exists. Coverage includes versions from maintenance commits (§6.8).
+
+The system does not imply that rephrasing, moving text or correcting a quotation means the author abandoned the underlying position.
+
+### 9.4 Matching and ranking
+
+Lexical matching provides exact terms and named-source matches. Semantic retrieval can recover connections written with different vocabulary.
+
+Matching questions include:
+
+- Case-insensitive whole words and full-title matching.
+- Optional aliases.
+- Stemming.
+- Phrase and query parsing.
+- Lexical and semantic combination.
+- Folder proximity versus stronger cross-folder relevance.
+- Relationship type and provenance.
+- Source identity.
+- Historical coverage.
+
+Title matching alone misses many natural references, such as “attention” versus “On attention”.
+
+### 9.5 Execution
+
+Public search uses a Vercel function loading a build-generated index. It needs neither a database nor Git at request time.
+
+The CLI and local tools query in process.
+
+The index is built in `src/lib/index/` and written to `index.json`. Historical wording comes from the history module’s object reader.
+
+Building an index ahead of time does not limit the richness of its queries. Server execution is a delivery choice, not evidence of better discovery.
+
+## 10. Classification and discovery
+
+### 10.1 Responsibilities
+
+Automatic organisation has several distinct jobs:
+
+1. Retrieve relevant dots.
+2. Group material by subject.
+3. Suggest meaningful relationships.
+4. Find connections across investigations.
+5. Surface potential answers to old questions.
+6. Identify convergence or consolidation opportunities.
+7. Help assess consequences of a changed premise.
+
+Topic classification does not perform all of these by itself.
+
+### 10.2 Semantic candidates
+
+Embeddings are one way to find related writing with different wording. Lexical matching, source identity, authored relationships and history provide other signals.
+
+Similarity alone does not establish:
+
+- Agreement.
+- Contradiction.
+- Entailment.
+- Dependency.
+- Historical influence.
+- A coherent continuation.
+
+A suggested relationship needs an explanation and the passages involved. Expanding several graph steps from a poor initial match does not make it relevant.
+
+### 10.3 Topic grouping
+
+The grouping model needs to account for dots spanning several subjects and dots that fit no established group.
+
+Useful behaviour includes overlapping membership, leaving material ungrouped and letting the author rename, combine, split or ignore generated groups.
+
+Folder location can influence discovery without forcing semantic membership or moving files.
+
+Generated topic groups can change as the collection grows. Authored investigation names and deliberate curation do not silently change with them.
+
+### 10.4 Relationship suggestions
+
+A candidate can explain:
+
+> “This passage may challenge the assumption used in this earlier dot.”
+
+The evidence identifies the passages involved and why the specific relationship was suggested.
+
+Suggestions are never written into dot files. Accepting one means the author adds the relationship or link, which then becomes ordinary authored information.
+
+### 10.5 Investigation-level discovery
+
+Two investigations may share a deeper question despite different vocabulary.
+
+Comparing a central question and purpose alongside constituent dots can reveal that connection. Averaging all content into one undifferentiated collection may hide a small but important common issue.
+
+### 10.6 Computation and evaluation
+
+Semantic results can be cached and refreshed when relevant material changes. Expensive analysis never runs in a hook or slows a commit.
+
+Useful evaluation asks whether the system:
+
+- Recovers forgotten relevant writing.
+- Helps resume open investigations.
+- Explains suggestions convincingly.
+- Avoids repeatedly surfacing dismissed material.
+- Preserves distinctions between subject similarity and reasoning.
+
+An attractive cluster picture alone is not validation. Dimensionality reduction can create misleading apparent separations.
+
+## 11. The authoring network
+
+### 11.1 Local discovery
+
+The network is the author-facing discovery use of the index. It helps the writer notice related dots and inspect their context.
+
+The lexical workflow starts with an edited dot:
+
+1. Look for unlinked mentions in newly added text.
+2. For a new dot, also look for older dots that mention it.
+3. Inspect neighbours of caught dots: relationships, backlinks and co-revisions.
+4. Show relevant context and findings.
+5. Keep a short output during authoring, with fuller exploration on demand.
+
+For example, a dot mentioning attention might surface an unlinked attention dot, then its connection to direction and a shared revision involving phones.
+
+### 11.2 Widening scopes
+
+The network searches:
+
+1. Same folder.
+2. All dots.
+3. Note sources and other notes responding to the same source.
+
+These scopes prioritise likely context. They do not mean a weak same-folder match outranks every cross-folder connection.
+
+Shared sources can connect notes without shared words.
+
+### 11.3 Depth and repetition
+
+The network uses a two-step neighbourhood. It is shown by `bun dot network`, by the CLI’s commit commands before committing and by the `post-commit` hook after a plain `git commit`.
+
+That is a bounded local exploration design, not a claim that deeper connections are meaningless.
+
+Checking added text reduces repetition but does not guarantee a mention never reappears after another edit. It can also miss older text whose relevance changes later. Remembering dismissed suggestions needs stored feedback (§19).
+
+### 11.4 Authoring versus publishing
+
+Suggestions appear only in authoring tools and are never published. Accepted connections are ordinary relationships and links and are public like everything else in the repository. Review indicators are public (§8.6).
+
+The network can show how long since a dot was revisited as context, but that age does not establish a quality problem.
+
+## 12. Visual navigation
+
+### 12.1 Focused exploration
+
+The main visual task is to open around a dot or question and understand:
+
+- What it develops.
+- What developed from it.
+- What it assumes.
+- What remains unresolved.
+- What relevant material is not yet connected.
+
+Selecting a node should allow reading without losing the map context. Expanding a branch should preserve orientation.
+
+Focused navigation benefits from readable titles, excerpts and meaningful state. Small marks can still serve an overview at a different scale.
+
+### 12.2 Overview and focus
+
+| Scale | Purpose |
+| --- | --- |
+| Overview | Locate a topic or investigation |
+| Focus | Understand and continue a line of thought |
+
+An overview can aggregate by subject or inquiry. It need not give every dot equal visual prominence.
+
+An investigation can show branching and convergence rather than forcing a linear list.
+
+### 12.3 Relationship views
+
+Different views answer different questions:
+
+| View | Primary information |
+| --- | --- |
+| Related material | References and contextual neighbours |
+| Development | Continues relationships |
+| Dependencies | Assumes relationships |
+| Current structure | Present explanations and investigations |
+| Development history | Earlier versions and structural changes |
+| Attention | Open questions and findings |
+| Suggestions | Generated candidates, kept distinguishable from authored relationships, in authoring tools only |
+
+Displaying every relationship identically would discard the information the three types provide.
+
+Shared revision history remains “changed together”, not ancestry or dependency.
+
+### 12.4 Unfinished work
+
+The map can distinguish:
+
+- An open question.
+- A changed assumption awaiting review.
+- A potentially relevant continuation.
+- A dormant investigation.
+- A suggested connection.
+- A consolidation with expandable sources.
+
+It does not treat every leaf as unfinished or every isolated dot as a task.
+
+There is no single progress percentage for an investigation.
+
+### 12.5 Navigation actions
+
+Useful actions include tracing predecessors, following continuations, inspecting dependencies, expanding a branch, opening a question for writing and comparing a changed foundation.
+
+These describe navigation needs rather than final button names or gestures.
+
+### 12.6 Deferred field view
+
+A field of dots remains an alternative view. Its design constraint is stable positions derived from `born` and id, so adding new dots does not move old ones.
+
+Earlier field controls included revealing links on hover or selection and an all-links toggle. Co-revisions would remain separate from authored relationships.
+
+The field is not the chosen solution for focused tracing. A time-based position does not make line length a measurement of how long ideas took to connect.
+
+## 13. Pages and feeds
+
+### 13.1 Routes
+
+| Route | Content |
+| --- | --- |
+| `/` | Featured recent revision with recent moments below |
+| `/<id>` | Current dot, metadata, development history, relationships |
+| `/<id>/<path>` | An asset in the dot’s bundle |
+| `/-/timeline` | Meaningful moments, newest first, grouped by month |
+| `/-/moment/<sha>` | One moment’s reason and affected dots |
+| `/-/search` | Structured search |
+| `/feed.xml` | RSS |
+
+Every site page other than dot pages lives under `/-/` or has a `.` in its first path segment. Ids contain neither, so no dot can ever collide with a page, including pages added later (VERSION_CONTROL.md H2). GitLab uses `/-/` for the same purpose. Future pages, such as a graph, investigations or a plain index, go under `/-/`.
+
+### 13.2 Homepage
+
+The homepage features the most recent revise moment in detail, with old and new wording and reason, followed by recent moments of all editorial kinds.
+
+A revise moment can be a clarification or expansion as well as a changed position. Its framing must not claim a reversal the data does not establish.
+
+Alternative entry points remain deferred:
+
+- A field of dots.
+- A snapshot of held positions, open questions and abandoned positions.
+- A historical-search question.
+- An on-this-day view, which would need refreshing as the date changes.
+
+### 13.3 Dot page
+
+A dot page brings together:
+
+- Current content and assets.
+- Kind and status, with abandoned dots clearly marked.
+- Optional confidence.
+- Born and last-revisited dates.
+- Meaningful history and reasons.
+- Relationships: what it continues and assumes, with any quoted passages; what continues, assumes and references it; links in its body.
+- Review indicators (§8.6).
+
+Historical source is shown as diffs. Rendering older MDX as executable pages is not part of the design.
+
+### 13.4 Timeline and moment pages
+
+A moment is displayed once with its date, shared reason, affected dots, field transitions, source changes, changed assets and any dependencies checked or deferred.
+
+A dot’s history is the subset of moments including it. Multi-dot changes can show what changed together without implying an unrecorded relationship.
+
+Changes such as confidence removal keep their actual meaning rather than disappearing.
+
+Ids of dots taken off the site (§2.7) are shown as plain text, without links.
+
+### 13.5 RSS
+
+RSS carries every moment: new dots, revisions (including relationship changes) and revisits (including dependency checks). Consolidations and merges are new dots, so they appear too.
+
+| Item part | Value |
+| --- | --- |
+| GUID | Commit SHA |
+| Link | `/-/moment/<sha>` |
+| Publication date | Commit time |
+| Title | New, Revised or Revisited with the relevant dot titles |
+| Content | Reason, field changes and diff using `<del>` / `<ins>` |
+
+The feed holds the latest 50 moments; the timeline keeps the rest. This limit is not final.
+
+Feed generation uses build-time history. Rewriting published commits could make old developments appear new to readers; branch protection prevents this and existing moments do not change as commits are added (VERSION_CONTROL.md T8).
+
+## 14. Engine and compilation
+
+### 14.1 Stack
+
+| Layer | Design |
+| --- | --- |
+| Framework | Next.js 16 on Vercel |
+| Content | fumadocs-mdx 15, if it meets the requirements below |
+| Utilities | Selected fumadocs-core 16 helpers |
+| UI | Custom; no fumadocs-ui |
+| Validation | Zod 4 |
+| Frontmatter | One YAML 1.2 core-schema parser, through `parse` (VERSION_CONTROL.md §5) |
+| Content format | MDX with restricted computation |
+
+Fumadocs is used headlessly. Its docs-oriented sidebar, page tree and built-in search presentation do not define the site.
+
+Whatever compiles MDX must meet three requirements:
+
+1. Frontmatter comes from `parse` and is validated with the schema in §14.2. Nothing else parses or reinterprets it.
+2. A dot’s id is its file or bundle name and its URL is `/<id>` whatever folder it is in.
+3. Dates such as “last revisited” come from `history.json` by id. No hook in the MDX layer, such as fumadocs’ last-modified support, is used.
+
+If fumadocs-mdx cannot be configured this way, bodies are compiled with `@mdx-js/mdx` directly. The versions and APIs need verifying against the project before implementation (§19).
+
+### 14.2 Content schema
+
+```ts
+import { z } from "zod";
+
+const id = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
+const confidence = z.number().int().min(0).max(100).optional();
+const quote = z.string().min(1);
+const edge = z.union([
+  id,
+  z.strictObject({ id, quote: z.union([quote, z.array(quote).min(1)]).optional() }),
+]);
+
+const base = {
+  title: z.string().min(1),
+  born: date,
+  continues: z.array(edge).optional(),
+  assumes: z.array(edge).optional(),
+};
+
+export const frontmatter = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...base,
+    kind: z.literal("thought"),
+    confidence,
+    status: z.enum(["held", "abandoned"]).default("held"),
+  }),
+  z.strictObject({
+    ...base,
+    kind: z.literal("question"),
+    status: z.enum(["open", "resolved", "abandoned"]).default("open"),
+  }),
+  z.strictObject({
+    ...base,
+    kind: z.literal("note"),
+    confidence,
+    status: z.enum(["held", "abandoned"]).default("held"),
+    source: z.strictObject({ title: z.string().min(1), url: z.url().optional() }),
+  }),
+]);
+```
+
+The schema validates `parse(b).frontmatter` for every dot at `HEAD` and in the working tree during development. History depends only on `parse`, relationships and `status` (VERSION_CONTROL.md §18), so the rest of the schema can change, with current dots migrated in the same commit. Relationship shapes must stay as VERSION_CONTROL.md §5 defines them.
+
+### 14.3 Compiler and historical content
+
+The default MDX compiler is the starting choice.
+
+`compiler: "satteri"` is a possible optimisation if compilation is measured to be a bottleneck. Its availability and compatibility need verifying before use.
+
+Preserving historical source does not require recompiling historical components. Current component compatibility still needs deliberate maintenance.
+
+## 15. Build pipeline
+
+### 15.1 Content build
+
+1. **Guard:** require complete, SHA-1 Git history (VERSION_CONTROL.md §12.1).
+2. **History:** fold every commit, check every rule and extract moments, versions and findings (VERSION_CONTROL.md §8, §10–12).
+3. **Content:** validate frontmatter at `HEAD` with the schema, check body links and compile current MDX.
+4. **Index:** resolve links, backlinks, relationships and searchable and historical content.
+5. **Render:** build pages, assets, RSS and the search function and print the findings summary.
+
+Local development runs the same steps, so the same rules apply before deployment.
+
+### 15.2 Relationship and review analysis
+
+Relationship resolution and review analysis are part of the history step. They are deterministic and need no separate job, cache or reconciliation.
+
+Generated suggestions are a separate, optional step with their own cache. If it fails, the build reports the failure and carries on.
+
+### 15.3 Integrity checks
+
+The content build rejects:
+
+- Incomplete Git history.
+- Any non-overridden commit that breaks VERSION_CONTROL.md §6–8: invalid trees, rejected or invalid editorial messages, dots appearing outside `dot` commits or disappearing, editorial commits touching other files and invalid review trailers.
+- Site routes outside `/-/` (VERSION_CONTROL.md H2).
+- Invalid frontmatter at `HEAD`.
+- Body links to ids not present at `HEAD`.
+- Disallowed MDX imports, exports, computation or non-data props.
+
+Findings never fail the build (§8.5).
+
+### 15.4 Cache correctness
+
+Incremental processing must give the result of a complete analysis.
+
+The history caches are keyed by object SHA and parser version (VERSION_CONTROL.md §13). Findings are not cached; they are recomputed from history on every build. Cache keys for generated analysis must cover its inputs, detection rules and model versions (§19).
+
+## 16. Deployment and refresh
+
+### 16.1 Hosting
+
+The repository is public. Pushed content and commit history are accessible whatever the site displays.
+
+Vercel builds and serves the site on pushes to `main` and builds previews of other branches with the same checks. Pages are prerendered except for the search function.
+
+The deployment configuration provides:
+
+- Complete Git history (VERSION_CONTROL.md §15).
+- History caching under `.next/cache/dot/`.
+- A search index bundled with the function.
+- No request-time Git access.
+
+The build fails if history is incomplete. Getting full history on Vercel and its fallback, are described in VERSION_CONTROL.md §15.2; both still need verifying on a preview deployment.
+
+### 16.2 Refresh between pushes
+
+Pages never depend on the current date (§8.3, §8.6), so they stay correct until the next push.
+
+Time-based attention, such as deferral dates, is evaluated by local tools when they run. A scheduled job would only be needed for reminders during quiet periods when no tool runs, which is open (§19). GitHub Actions supports schedules, but its restrictions, including inactivity behaviour for public repositories, need checking if it is used.
+
+### 16.3 Audience
+
+Writer-only display does not mean private storage. Anything committed to a public repository can be read even if the website omits it.
+
+Everything derived from the repository, including relationships, review decisions and findings, is therefore public and the site may show it. Generated suggestions are produced by authoring tools and are not published.
+
+There is no authentication, private storage or access control.
+
+## 17. Performance
+
+### 17.1 History processing
+
+The main scaling constraint is how Git is read: one repository-wide pass and incremental ranges, never a process per file or commit.
+
+Synthetic measurements of the earlier `git log` approach, with about 3,650 dots and 12,000 commits:
+
+| Approach | Reported time |
+| --- | --- |
+| One Git log per file | About 27 minutes, extrapolated from 221 seconds over 500 files |
+| One repository pass with diffs | 2.0 seconds |
+| Filtered pass before word-diff processing | 0.8 seconds |
+| Dot-tagged pass with word diffs | 3.3 seconds |
+| Incremental last 20 commits | 0.04 seconds |
+
+They show what to avoid, not what the current design costs. The object-reading design (VERSION_CONTROL.md §12) has not been measured.
+
+### 17.2 Performance constraints
+
+- Do not invoke Git per dot or per commit.
+- Cache history, with a full pass as a valid fallback.
+- Do not recompile historical MDX versions.
+- Keep commit-time feedback fast: the `post-commit` report should take under a second with warm caches.
+- Keep semantic analysis out of hooks.
+- Measure index size before deciding its delivery boundary.
+- Measure compilation before changing compilers.
+
+MDX compilation is an expected possible bottleneck, not a measured one.
+
+### 17.3 Scale and persistence
+
+Static delivery fits read-oriented content. File-based storage does not remove the cost of full-history analysis, semantic processing or large graphs.
+
+Binary assets can dominate repository size. Reader-written state such as comments, reactions and view counts would need persistence beyond this design and is not part of it.
+
+## 18. Repository and authoring tools
+
+### 18.1 Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `dots/` | Dots: `<id>.mdx` files and `<id>/` bundles, in any folders |
+| `src/app/` | The dot route and `feed.xml` at the top level; every other route under `src/app/-/` |
+| `src/components/` | Site UI |
+| `src/mdx/` | Components available within content |
+| `src/lib/history/` | `parse`, Git reading, rules, moments, findings (VERSION_CONTROL.md) |
+| `src/lib/index/` | Index construction and query language |
+| `scripts/dot.ts` | Authoring CLI, including `check` for the hooks |
+| `scripts/network.ts` | Authoring discovery |
+| `scripts/build.ts`, `scripts/dev.ts` | Build and development orchestration |
+| `.husky/pre-commit` | Formatting for site code; excludes `dots/` (VERSION_CONTROL.md P5) |
+| `.husky/post-commit` | Rule problems, new findings and hints after each commit |
+| `.husky/post-rewrite` | The same report, once after a rebase |
+| `.husky/pre-push` | Blocks pushes that would fail the build |
+| `vcs/overrides.json` | Corrections for published commits |
+| `.gitattributes` | LF line endings for dot files |
+| `source.config.ts` | MDX configuration, if fumadocs-mdx is used |
+
+Paths for saved investigations, graph positions, suggestion feedback and semantic caches are open (§19).
+
+### 18.2 CLI
+
+| Command | Responsibility |
+| --- | --- |
+| `bun dot new [--question] [--continues <id>]` | Create a dot and commit it as `dot:` |
+| `bun dot revise <id>` | Commit a meaningful revision with a reason, offering `Checked:` for the dot’s findings |
+| `bun dot revisit <id>` | Record an empty revisit |
+| `bun dot review [<id>]` | Work through findings, grouped by changed dot or for one dependant: show the change, then record still holds, defer or open the dot to revise |
+| `bun dot status` | Outstanding findings by changed dot, due deferrals, open questions |
+| `bun dot find <query>` | Search and print ready-to-paste links |
+| `bun dot network <id>` | Inspect the discovery network |
+| `bun dot check` | Run the build’s history checks locally; used by the hooks |
+
+Every committing command validates the exact commit before making it (VERSION_CONTROL.md §14.1).
+
+`bun dot status` replaces the earlier `stale` command: it lists what needs attention for a reason, not by age. Last-revisited age remains available for browsing through `bun dot find`, as context rather than evidence. An orphan listing can support exploration, but an orphan is not an error.
+
+### 18.3 Authoring flow
+
+The author captures a dot freely, sees relevant material while writing, adds relationships and questions where useful and commits developments with their reasons. Later work extends a branch, consolidates fragments or reviews a changed foundation. Organisation accumulates where useful rather than being mandatory for every dot.
+
+Companion philosophy and introductory material should describe the same model: optional confidence, explicit dependencies, open questions and logical review rather than fading or time-gated content.
+
+## 19. Open decisions
+
+The body states what is decided. These areas remain open. None blocks a first E2E implementation.
+
+| Area | Decisions still required | See |
+| --- | --- | --- |
+| Investigations | Representation (saved view, record or dot), membership, lifecycle and dormancy, authored or generated purpose, comparison across investigations | §4.2, §4.4, §10.5 |
+| Hypotheticals | Recording provisional acceptance and presenting it | §4.3 |
+| Consolidation views | Whether consolidated sources are collapsed or de-emphasised | §5.3 |
+| Visual interface | Layout, arrow direction and styles, stability, pinning, zoom and expansion, cycle display, node design, editing from the graph | §12 |
+| Further pages | Graph, investigation and index pages under `/-/` | §13.1 |
+| Homepage | Featured-revision wording and selection, fallback with no revisions, relation to the graph | §13.2 |
+| Alternative entries | Field of dots, belief snapshot, search-led entry, on-this-day view | §12.6, §13.2 |
+| Sources | Identity, equivalent URLs, editions, sources without URLs, indexing source text | §2.4 |
+| Diff display | Readable diffs of component-heavy content and changed assets | §2.6, §13.4 |
+| Historical search | Indexing every version, duplicate matches, phrase handling, interface wording | §6.8, §9.3 |
+| Query language | Phrase grammar, aliases, stemming, any review operators | §9.2 |
+| Retrieval and ranking | Lexical and semantic combination, cross-folder relevance, thresholds, evidence, uncertainty | §9.4 |
+| Index delivery | Browser or server boundary, after measuring index size | §9.5 |
+| Groups | Overlap, hierarchy, naming, ungrouped dots, stable identity, author overrides and where they are stored | §10.3 |
+| Suggestions | Acceptance flow, where dismissals are stored, repeat suppression, reopening after changes, thresholds | §10.4, §11.3 |
+| Analysis execution | Model, library and provider; local or hosted; cost; cache keys; cadence; evaluation examples | §10.6, §15.4 |
+| Network | Depth beyond two steps, ongoing resurfacing, shared engine with the graph | §11.3 |
+| Time intentions | Return dates for dots, review intervals, resurfacing open questions, reminders during quiet periods | §8.3, §16.2 |
+| Feed | Final item limit | §13.5 |
+| Editor integration | Hints while writing, in an editor or watch mode | §8.7 |
+| Implementation verification | fumadocs-mdx against §14.1’s requirements, Next.js handling of `/-/`, the items in VERSION_CONTROL.md §19 | §14, §16 |
+| Performance | Real content, index and graph sizes; compilation and semantic costs; platform limits | §17 |
+
+No fixed roadmap is selected. A first slice (history, dot pages, timeline and the CLI) can be built now. The areas above are better decided with real writing in the repository.
+
+## 20. Excluded and deferred approaches
+
+| Approach | Standing and reason |
+| --- | --- |
+| Temporal fading | Excluded as the attention model. Age alone does not establish relevance, correctness or unfinished intent. |
+| Mandatory confidence | Excluded. A dot can be captured without a meaningful numeric assessment; review state is separate. |
+| Night-only and sealed content | Excluded. They add access-timing behaviour without solving tracing or review. In a public repository they cannot provide secrecy. |
+| Read-count disappearance | Not part of the design. It requires reader-state tracking and does not support durable reasoning. |
+| Decorative global graph | Excluded as the primary visual goal. The graph must help trace, inspect and resume specific work. |
+| Field of dots | Deferred alternative. Stable placement may support an overview, but it does not solve focused branch navigation. |
+| Automatic relationships from similarity | Excluded. Similarity does not establish dependency or development. |
+| Automatic transitive invalidation | Excluded. A changed premise needs scoped review, not a blanket declaration that every continuation is false. |
+| Universal stale-age rule | Excluded. Time-based attention expresses a chosen intention, such as a deferral date. |
+| Investigation completion percentages | Excluded. New questions can represent progress. |
+| Stateless “never ask twice” matching | Insufficient. Added-line matching cannot remember decisions; review decisions live in history instead. |
+| Raw commit order as thought ancestry | Insufficient. Repository snapshots include unrelated writing. |
+| Rewriting published history | Excluded. It changes identities and obscures provenance; overrides correct published commits instead. |
+| Executing historical MDX versions | Excluded. Source history should not depend on past component implementations. |
+| Per-file or per-commit Git processes | Excluded. Repeated history traversal scales poorly. |
+| Parsing `git log -p` output | Replaced by reading Git objects directly (VERSION_CONTROL.md §12). It missed moves in untagged commits and had no reliable framing. |
+| An `id` field separate from the filename | Replaced. Two names for one thing drift and YAML can read ids as numbers or dates. The name is the id. |
+| Deleting or renaming dots | Excluded. Ids are URLs and relationship targets. Dots are abandoned; removal from the site needs an override. |
+| A separate store for review records or findings | Excluded. Decisions are commit trailers and findings are derived, so nothing needs keeping in sync. |
+| Separate records for branch, merge, squash and rebase | Excluded. Relationships and ordinary moments carry the provenance. |
+| Relationship markup inside MDX | Excluded. Typed relationships are frontmatter; body links are references. |
+| Inline question syntax | Excluded. Questions are dots. |
+| Hooks that predict a commit (`commit-msg`) | Excluded. Git’s message clean-up and amend parents cannot be predicted reliably; checks run on real commits. |
+| Squash merges | Excluded. They rewrite editorial messages into rejected ones. |
+| Site routes beside dots at the top level | Excluded. Site pages live under `/-/`. |
+| Formatters rewriting dot files on commit | Excluded. Committed text is what the author wrote. |
+| Semantic classification of changes for review relevance | Not used. Whitespace normalisation, quotes and withdrawal are the signals; the author judges the rest. |
+| Pages that depend on the current date | Excluded. Static pages could not stay correct between builds; dates are evaluated by tools when they run. |
+| AI twin chat, portfolio or showcase-first presentation | Outside the purpose of a system centred on writing and its development. |
+
+With thought, Claude.
