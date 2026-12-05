@@ -48,7 +48,7 @@ These keep the build slow, steady and free of debt. When a new question comes up
 6. **Every step ends working.** At the end of every step, `bun run check` passes locally and in CI and, from Phase 7 on, the site deploys.
 7. **Decide open questions with real writing.** The items in ARCHITECTURE.md §19 are decided when real writing gives a reason, not in advance.
 8. **Add only what is needed.** A library, component or option is added when current work needs it, and every dependency is pinned to an exact version.
-9. **Nothing is tied to one repository.** Code and config never name the sandbox or the real repo; anything that needs to know comes from the environment. Writing (`dots/`) and overrides (`vcs/`) belong to the repository they were made in and never cross over. Go-live therefore carries only code, docs and config.
+9. **Nothing is tied to one repository.** Code and config never name the sandbox or the real repo; anything that needs to know comes from the environment. Writing (`dots/`), overrides (`vcs/`) and history belong to the repository they were made in and never cross over, not even as test data: tests build every repository they read. Go-live therefore carries only code, docs and config.
 
 ## The MVP
 
@@ -86,7 +86,7 @@ These turn the principles into checks that fail loudly rather than habits that f
 
 - **Exact versions.** `bunfig.toml` sets `[install] exact = true` and CI installs with `--frozen-lockfile`. At the start of each phase, run `bun outdated`, take the patch and minor updates and re-run `bun run check`. A new major version is a decision of its own, taken with a reason, never as part of this routine. The YAML parser and the `diff` package affect history: they change only deliberately, with `PARSER_VERSION` incremented (VERSION_CONTROL.md §13).
 - **The history engine stands alone.** Code in `src/lib/history/` never imports Next.js, React or anything in `src/app/`, and a lint rule enforces it. The CLI, the hooks and the build all use the engine the same way. It also runs on Node, because the site calls `parse` inside Next.js, so `src/lib/history/tsconfig.json` type-checks it against Node's types alone, without Bun's or the browser's. Importing the `bun` module would bring Bun's types back, so the lint rule rejects it too.
-- **Tests repeat anywhere.** The helper that builds test repositories ignores personal and system Git settings and sets its own identity, dates and branch name, with signing and hooks off. Tests use `bun test`: plain tests for pure functions and small fixture repositories for anything that reads Git. No property-testing library.
+- **Tests repeat anywhere.** The helper that builds test repositories ignores personal and system Git settings and sets its own identity, dates and branch name, with signing and hooks off. Tests use `bun test`: plain tests for pure functions and small fixture repositories for anything that reads Git. Seeded random histories, checked commit by commit against what Git itself reports, cover the combinations no one thought to write. No property-testing library.
 - **One shape for errors.** Every rule failure is one record: the rule, the commit, the dots involved and the likely fix. One function turns it into text for the CLI, the hooks and the build alike, so their messages cannot drift apart.
 - **No prompt without a flag.** Every question the CLI asks can also be answered with a flag, so every command can be tested without a person.
 - **A debug switch.** A flag prints how many Git processes ran and how long each stage took.
@@ -141,7 +141,7 @@ Done when:
 - [x] Every kind, relationship and commit type has been used at least once.
 - [x] The friction log has been read through, and each item is fixed in the spec or moved to a later phase.
 
-Don't rewrite pushed commits, mistakes included: they are real test data for Phases 3–5. Review commits (`Checked:` and `Defer:`) wait until Phase 5, when you can see the findings they answer.
+Don't rewrite pushed commits, mistakes included: from Phase 4 the sandbox's own build checks them, so they are real test data. Review commits (`Checked:` and `Defer:`) wait until Phase 5, when you can see the findings they answer.
 
 ## Phase 2: Answer the unknowns
 
@@ -174,7 +174,7 @@ Work, in `src/lib/history/`:
 
 - [x] The lint rule that keeps history code independent of Next.js and React.
 - [x] The test-repository helper (see [engineering ground rules](#engineering-ground-rules)).
-- [x] A frozen copy of the sandbox history, saved as a `git bundle` in `tests/fixtures/`. Refresh it deliberately, never automatically.
+- [x] Seeded random histories, built in memory and written with one `git fast-import`, in place of a copy of the sandbox history (Principle 9).
 - [x] `parse`, the one reader of dot files (§5), on `yaml` with the options in §19 and a test for each case §19 lists.
 - [x] The object reader: one `git cat-file --batch` process serves every read.
 - [x] Guards: the repository must use SHA-1 and not be shallow; a missing object fails with "incomplete history"; an empty repository gives an empty history (§12.1–12.2).
@@ -184,7 +184,7 @@ Work, in `src/lib/history/`:
 
 Done when:
 
-- [x] On the frozen sandbox copy, every dot and every version matches what Git itself reports for each commit, checked by a test using `git ls-tree`.
+- [x] On seeded random histories, every dot and every version matches what Git itself reports for each commit, checked by a test using `git ls-tree`.
 - [x] Tests cover moves, bundles, a file becoming a bundle, CRLF text, a shallow clone and an empty repository.
 - [x] A test confirms extraction starts the same number of Git processes however many commits there are.
 
@@ -433,3 +433,4 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **Two major updates are waiting.** At the start of Phase 3, `bun outdated` offered TypeScript 7 and `@types/node` 26. *TypeScript 7 is a new compiler; Next.js 16.5 supports it by running the command-line `tsc` (its docs, `config/typescript.md`). Moved to the start of Phase 4, tried on its own rather than mid-phase. `@types/node` follows the Node version the build runs on, which Phase 7 settles with `scripts/build.ts`.*
 - **TypeScript rejected named capture groups.** `tsconfig.json` targeted ES2017, where TypeScript 5.9 rejects the named groups in regular expressions that the linter asks for. *Fixed: it targets ES2022 (Phase 3). Next.js picks its output targets from Browserslist, not `tsconfig.json`, so only type-checking changed.*
 - **`cat-file --batch` flushes after every object.** On this repository the object reader kept pace with Git alone, about 80,000 small objects a second, well short of the 210,000 measured in Phase 2. `git cat-file --batch-command --buffer`, which flushes only when asked, was about 25% faster on the same reads. *Moved to Phase 5: measure it on the synthetic repository before changing the protocol in §12.1.*
+- **A copy of the sandbox history would have crossed into the real repo.** Phase 3 first saved the sandbox's history, dots included, as a test fixture. Go-live copies everything but `dots/` and `vcs/`, so the copy would have become a permanent part of the real repo's history, with another binary copy for every refresh. *Fixed: Principle 9 now covers history, test data included. Tests build every repository they read, seeded random histories replace the copy, and from Phase 4 the sandbox's own build reads its real history.*

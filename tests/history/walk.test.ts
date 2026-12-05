@@ -2,22 +2,20 @@
 // against Git's own `diff-tree` wherever Git can say the same thing.
 import { describe, expect, test } from "bun:test";
 import { extract } from "@/lib/history/extract";
-import type { Change } from "@/lib/history/facts";
 import { EMPTY_TREE } from "@/lib/history/facts";
 import type { Git } from "@/lib/history/git";
 import { openGit } from "@/lib/history/git";
 import { WHITESPACE } from "@/lib/history/text";
-import { SANDBOX_BUNDLE } from "../helpers/fixtures";
+import { extractFrom, factsAgreeWithGit } from "../helpers/oracle";
 import type { TestRepo } from "../helpers/repo";
-import { cloneRepo, createRepo } from "../helpers/repo";
+import { createRepo } from "../helpers/repo";
 
-const ZERO = "0".repeat(40);
 const BLOB = "100644";
 const TREE = "40000";
+const JS_WHITESPACE = /\s/u;
 
 const walk = async (git: Git) => (await extract(git)).chain;
-const chainOf = (repo: TestRepo) =>
-  walk(openGit({ cwd: repo.dir, env: repo.env }));
+const chainOf = async (repo: TestRepo) => (await extractFrom(repo)).chain;
 
 const factsOf = async (repo: TestRepo, sha = repo.sha()) => {
   const commit = (await chainOf(repo)).find((c) => c.sha === sha);
@@ -26,77 +24,6 @@ const factsOf = async (repo: TestRepo, sha = repo.sha()) => {
   }
   return commit.facts;
 };
-
-const RAW_LINE =
-  /^:(?<oldMode>\d+) (?<newMode>\d+) (?<oldSha>\w+) (?<newSha>\w+) \w+\t(?<path>.*)$/u;
-const LEADING_ZEROS = /^0+/u;
-const JS_WHITESPACE = /\s/u;
-
-const entry = (mode: string, sha: string) =>
-  sha === ZERO ? null : { mode: mode.replace(LEADING_ZEROS, ""), sha };
-
-/** Lies outside `dots/`: anything but the folder `dots` and what is in it. */
-const outside = ({ from, to, path }: Change) =>
-  path === "dots"
-    ? [from, to].some((e) => e && e.mode !== TREE)
-    : !path.startsWith("dots/");
-
-/** What Git reports as differing between a commit and its first parent. */
-function gitDiff(repo: TestRepo, sha: string) {
-  const [, parent] = repo
-    .git(["rev-list", "--parents", "-n", "1", sha])
-    .trim()
-    .split(" ");
-  const raw = repo.git([
-    "diff-tree",
-    "-r",
-    "-t",
-    "--raw",
-    "--no-abbrev",
-    "--no-renames",
-    "--root",
-    ...(parent ? [parent] : []),
-    sha,
-  ]);
-  // A path whose type changes is two lines; the facts give it one change.
-  const byPath = new Map<string, Change>();
-  for (const line of raw.split("\n")) {
-    const groups = RAW_LINE.exec(line)?.groups;
-    if (groups) {
-      const { newMode, newSha, oldMode, oldSha, path } = groups;
-      const change = byPath.get(path) ?? { from: null, path, to: null };
-      change.from = change.from ?? entry(oldMode, oldSha);
-      change.to = change.to ?? entry(newMode, newSha);
-      byPath.set(path, change);
-    }
-  }
-  const all = [...byPath.values()];
-  return {
-    changes: all
-      .filter((c) => c.path.startsWith("dots/"))
-      .sort((a, b) => (a.path < b.path ? -1 : Number(a.path > b.path))),
-    otherChanged: all.some(outside),
-  };
-}
-
-/** Every commit's changes and otherChanged agree with Git's. */
-async function agreesWithGit(repo: TestRepo) {
-  const chain = await chainOf(repo);
-  expect(chain.map((c) => c.sha)).toEqual(
-    repo
-      .git(["rev-list", "--first-parent", "--reverse", "HEAD"])
-      .trim()
-      .split("\n")
-  );
-  for (const { facts, sha } of chain) {
-    expect({ sha, ...gitDiff(repo, sha) }).toEqual({
-      changes: facts.changes,
-      otherChanged: facts.otherChanged,
-      sha,
-    });
-  }
-  return chain;
-}
 
 const dot = (title: string) => `---\ntitle: ${title}\n---\nText\n`;
 
@@ -121,7 +48,7 @@ describe("the walk", () => {
       ["dots/habits", null, TREE],
       ["dots/habits/b.mdx", null, BLOB],
     ]);
-    await agreesWithGit(repo);
+    await factsAgreeWithGit(repo);
   });
 
   test("gives commit facts: parents, time and the normalised message", async () => {
@@ -163,6 +90,39 @@ describe("the walk", () => {
     expect(facts.message).toBe("dot: caf\ufffd");
   });
 
+  test("reads a signed commit made in another time zone", async () => {
+    using repo = createRepo();
+    repo.write("dots/a.mdx", dot("A"));
+    const parent = repo.commit("dot: A\n\nDot: a\n");
+    // A signature continues over lines that start with a space, one of
+    // them blank but for that space.
+    const object = [
+      `tree ${repo.sha("HEAD^{tree}")}`,
+      `parent ${parent}`,
+      "author A <a@example.com> 1767225600 +1100",
+      "committer A <a@example.com> 1767225660 +1100",
+      "gpgsig -----BEGIN PGP SIGNATURE-----",
+      " ",
+      " iQEzBAABCAAdFiEE",
+      " -----END PGP SIGNATURE-----",
+      "",
+      "revisit: A",
+      "",
+      "Dot: a",
+      "",
+    ].join("\n");
+    const sha = repo
+      .git(["hash-object", "-t", "commit", "-w", "--stdin"], object)
+      .trim();
+    repo.git(["update-ref", "refs/heads/main", sha]);
+    expect(await factsOf(repo, sha)).toMatchObject({
+      committedAt: 1_767_225_660,
+      message: "revisit: A\n\nDot: a",
+      parents: [parent],
+      sameTree: true,
+    });
+  });
+
   test("sees an empty commit as the same tree", async () => {
     using repo = createRepo();
     repo.write("dots/a.mdx", dot("A"));
@@ -190,7 +150,7 @@ describe("the walk", () => {
     repo.move("dots/c.mdx", "dots/c/index.mdx");
     repo.write("dots/c/photo.png", "png");
     const bundled = repo.commit("revise: C\n\nAdd a photo.\n\nDot: c\n");
-    await agreesWithGit(repo);
+    await factsAgreeWithGit(repo);
 
     const paths = async (sha: string) =>
       (await factsOf(repo, sha)).changes.map((c) => c.path);
@@ -221,7 +181,7 @@ describe("the walk", () => {
     repo.remove("dots/x");
     repo.write("dots/x", "a file again\n");
     const toFile = repo.commit("chore: x is a file again\n");
-    await agreesWithGit(repo);
+    await factsAgreeWithGit(repo);
     const chain = await chainOf(repo);
     for (const sha of [toFolder, toFile]) {
       const changes = chain.find((c) => c.sha === sha)?.facts.changes ?? [];
@@ -270,7 +230,7 @@ describe("the walk", () => {
     repo.remove("dots/a");
     repo.write("dots/a.a.mdx", dot("a.a"));
     repo.commit("chore: remove the folder a\n");
-    await agreesWithGit(repo);
+    await factsAgreeWithGit(repo);
   });
 
   test("separates changes outside dots/, including a file named dots", async () => {
@@ -285,7 +245,7 @@ describe("the walk", () => {
     repo.remove("dots");
     repo.write("dots/a.mdx", dot("A"));
     const folder = repo.commit("dot: A\n\nDot: a\n");
-    await agreesWithGit(repo);
+    await factsAgreeWithGit(repo);
     expect(await factsOf(repo, site)).toMatchObject({
       changes: [],
       otherChanged: true,
@@ -335,7 +295,7 @@ describe("the walk", () => {
     const main = repo.commit("docs: readme\n");
     repo.git(["merge", "--quiet", "--no-ff", "--no-edit", "side"]);
     const merge = repo.sha();
-    const chain = await agreesWithGit(repo);
+    const chain = await factsAgreeWithGit(repo);
     expect(chain.map((c) => c.sha)).toEqual([base, main, merge]);
     expect(chain[2].facts.parents).toEqual([main, side]);
     expect(chain[2].facts.changes.map((c) => c.path)).toEqual(["dots/b.mdx"]);
@@ -368,13 +328,6 @@ describe("the walk", () => {
     expect(await walk(longGit)).toHaveLength(30);
     expect(longGit.processes).toEqual(shortGit.processes);
     expect(longGit.processes).toHaveLength(2);
-  });
-
-  test("agrees with Git on every commit of the frozen sandbox history", async () => {
-    using repo = cloneRepo(SANDBOX_BUNDLE);
-    const chain = await agreesWithGit(repo);
-    expect(chain[0].facts.parents).toEqual([]);
-    expect(chain.at(-1)?.sha).toBe(repo.sha());
   });
 });
 

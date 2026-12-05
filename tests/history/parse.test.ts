@@ -2,8 +2,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Parsed } from "@/lib/history/parse";
 import { parse } from "@/lib/history/parse";
-import { SANDBOX_BUNDLE } from "../helpers/fixtures";
-import { cloneRepo } from "../helpers/repo";
 
 const encoder = new TextEncoder();
 const read = (text: string) => parse(encoder.encode(text));
@@ -204,25 +202,4 @@ describe("parse rejects", () => {
     rejected(dot("? {a: 1}\n: 1\n"));
     rejected(dot("list:\n  - 1: a\n"));
   });
-});
-
-test("parse reads every dot text in the frozen sandbox history", () => {
-  using repo = cloneRepo(SANDBOX_BUNDLE);
-  const texts = repo
-    .git(["rev-list", "--objects", "main", "--", "dots"])
-    .trim()
-    .split("\n")
-    .map((line) => line.split(" "))
-    .filter(([, path]) => path?.endsWith(".mdx"));
-  expect(texts.length).toBeGreaterThanOrEqual(10);
-  for (const [sha, path] of texts) {
-    const bytes = new Uint8Array(
-      Buffer.from(repo.git(["cat-file", "blob", sha]), "utf8")
-    );
-    const result = parse(bytes);
-    expect({ path, problem: result.ok ? undefined : result.problem }).toEqual({
-      path,
-      problem: undefined,
-    });
-  }
 });
