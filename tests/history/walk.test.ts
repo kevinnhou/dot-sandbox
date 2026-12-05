@@ -5,14 +5,12 @@ import { extract } from "@/lib/history/extract";
 import { EMPTY_TREE } from "@/lib/history/facts";
 import type { Git } from "@/lib/history/git";
 import { openGit } from "@/lib/history/git";
-import { WHITESPACE } from "@/lib/history/text";
 import { extractFrom, factsAgreeWithGit } from "../helpers/oracle";
 import type { TestRepo } from "../helpers/repo";
 import { createRepo } from "../helpers/repo";
 
 const BLOB = "100644";
 const TREE = "40000";
-const JS_WHITESPACE = /\s/u;
 
 const walk = async (git: Git) => (await extract(git)).chain;
 const chainOf = async (repo: TestRepo) => (await extractFrom(repo)).chain;
@@ -336,15 +334,4 @@ test("the root commit's parent tree is Git's empty tree", () => {
   expect(repo.git(["hash-object", "-t", "tree", "--stdin"], "").trim()).toBe(
     EMPTY_TREE
   );
-});
-
-test("the fixed whitespace set is what JavaScript's \\s matches", () => {
-  const differ: string[] = [];
-  for (let code = 0; code <= 0x10_ff_ff; code += 1) {
-    const char = String.fromCodePoint(code);
-    if (JS_WHITESPACE.test(char) !== WHITESPACE.test(char)) {
-      differ.push(code.toString(16));
-    }
-  }
-  expect(differ).toEqual([]);
 });

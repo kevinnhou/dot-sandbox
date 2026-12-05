@@ -468,7 +468,7 @@ Git's part has been measured (§19). Full and incremental extraction, with parsi
 
 ## 13. Caching
 
-`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `yaml` or `diff` version.
+`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `yaml` or `diff` version. It counts those changes: each adds a reading that names the pinned versions, and a test fails if an installed version differs from the newest reading.
 
 There are two caches, both under `.next/cache/dot/`:
 

@@ -1,6 +1,7 @@
 // `parse`, the one reader of dot files (VERSION_CONTROL.md §5, principle 6).
 // It depends only on a blob's bytes. Changing anything here, or the pinned
-// `yaml` version, changes how history is read: increment PARSER_VERSION.
+// `yaml` version, changes how history is read: append a reading in
+// version.ts, which increments PARSER_VERSION.
 import type { DocumentOptions, Node, ParseOptions, SchemaOptions } from "yaml";
 import { isMap, isNode, isScalar, parseDocument, visit } from "yaml";
 

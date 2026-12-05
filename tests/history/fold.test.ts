@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import type { Extraction } from "@/lib/history/extract";
 import type { Folded } from "@/lib/history/fold";
 import { fold } from "@/lib/history/fold";
-import { PARSER_VERSION, READ_WITH } from "@/lib/history/version";
+import { READ_WITH } from "@/lib/history/version";
 import { byString, extractFrom, foldAgreesWithGit } from "../helpers/oracle";
 import { cloneRepo, createRepo } from "../helpers/repo";
 
@@ -150,10 +150,7 @@ describe("the fold", () => {
   });
 });
 
-test("PARSER_VERSION is incremented when the YAML parser changes", async () => {
+test("history is read with the installed YAML parser", async () => {
   const yaml = await import("yaml/package.json");
-  expect({ PARSER_VERSION, yaml: yaml.version }).toEqual({
-    PARSER_VERSION,
-    yaml: READ_WITH.yaml,
-  });
+  expect(yaml.version).toBe(READ_WITH.yaml);
 });
