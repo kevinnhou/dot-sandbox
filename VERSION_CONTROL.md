@@ -36,7 +36,7 @@ These explain why the rules look the way they do. A new problem should be solved
 3. **One name per dot.** The id is the file or folder name, the URL slug and the key used in edges and trailers. Nothing duplicates it (§5).
 4. **Dots are permanent.** Ids are never removed, renamed or reused. Retirement is a status (§8.1).
 5. **Authored decisions live in Git; everything else is derived.** Relationship edges live in dot frontmatter. Review decisions live in commit trailers. Findings, backlinks and indexes are recomputed from them on every build (§11).
-6. **One reader.** `parse` (§5) is the only definition of a dot file's frontmatter and body. Every component that reads dots uses it.
+6. **One reader.** `parse` (§5) is the only definition of a dot file's frontmatter and body. Every component that reads dots uses it. Rules compare source text as written, frontmatter and Markdown syntax included, never the rendered page.
 7. **Rules grow by addition.** The whole chain is re-checked on every build, so a change that would reject an accepted commit fails at once (§18).
 
 ## 4. Assumptions
@@ -104,7 +104,7 @@ Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text a
 
 **Changed dots.** `Δ(c)` is the set of ids `x` where `S(p)(x)` and `S(c)(x)` differ in path or object, treating an absent id as a distinct value.
 
-**Content change.** A dot's content differs between two commits when `norm` of its text differs or its assets differ.
+**Content change.** A dot's content differs between two commits when `norm` of its text, frontmatter included, differs or its assets differ.
 
 ## 6. Well-formedness
 
@@ -647,7 +647,7 @@ Checked in this repository on 2026-12-05:
 
 - P4: `.gitattributes` contains `dots/**/*.mdx text eol=lf` and `git check-attr` reports `eol: lf` for dot files at any depth, including a bundle's `index.mdx`.
 - P5: Biome ignores `dots/` (`biome.json`), whether given a path or walking the tree, and `.lintstagedrc.mjs` drops paths under `dots/` before running any task. With site code and dot files staged together, `pre-commit` formatted the site code and left the dot files byte-for-byte unchanged, including trailing spaces. With only dot files staged, it ran no task.
-- P1 and P2 on the `dot-sandbox` repository: GitHub reports `main` as protected, with rules against deletion, non-fast-forward updates and non-linear history, and a force push to `main` was declined ("push declined due to repository rule violations"). The author turned off squash merging and merge commits; reading those settings needs a signed-in account, so they were not checked independently.
+- P1 and P2 on the `dot-sandbox` repository: GitHub reports `main` as protected, with rules against deletion, non-fast-forward updates and non-linear history, and a force push to `main` was declined ("push declined due to repository rule violations"). The rules target `main` only: deleting another branch succeeded once they were narrowed from all branches. The author turned off squash merging and merge commits; reading those settings needs a signed-in account, so they were not checked independently.
 
 Not yet verified:
 

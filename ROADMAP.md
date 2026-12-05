@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 0.
-> **Next action:** narrow the sandbox's branch rules to `main` only, then delete the leftover `check/preview` branch. Everything else in the [repository setup checklist](#repository-setup-checklist) is done for the sandbox.
+> **Where I am:** Phase 2. Phases 0 and 1 are done.
+> **Next action:** the first Phase 2 experiment: does Vercel give the build full Git history?
 
 ## In short
 
@@ -112,34 +112,34 @@ Work:
 - [x] `bunfig.toml` pins every dependency exactly, and the version ranges already in `package.json` become exact versions.
 - [x] `bun run typecheck` runs `next typegen` first, so it passes on a fresh clone.
 - [x] Tests run with `bun test` through a `test` script that `bun run check` includes, with one placeholder test so there is something to run.
-- [ ] The [repository setup checklist](#repository-setup-checklist), done for the sandbox. It adds CI and connects Vercel.
+- [x] The [repository setup checklist](#repository-setup-checklist), done for the sandbox. It adds CI and connects Vercel.
 
 Done when:
 
 - [x] `bun run check` passes locally and in CI.
 - [x] Vercel deploys `main` and a preview of another branch.
-- [ ] Every item in the setup checklist is done and checked on the sandbox, with the result recorded in VERSION_CONTROL.md §19.
+- [x] Every item in the setup checklist is done and checked on the sandbox, with the result recorded in VERSION_CONTROL.md §19, except the Vercel full-history setting, which Phase 2 settles.
 
 ## Phase 1: Write the format by hand
 
 **Goal:** find out whether the file and commit formats feel right before any code depends on them. **Size:** a couple of weeks of writing, alongside Phase 2. Finish the checklist before Phase 3 starts; keep writing afterwards if you like.
 
-Write in the sandbox with hand-written commit messages (VERSION_CONTROL.md §7, ARCHITECTURE.md §6.2). Use plain Markdown only, with no MDX components: a component is site code and has to exist before any dot uses it (ARCHITECTURE.md §2.6). If a dot wants one, note it in the friction log.
+For the sandbox run, Claude wrote these dots on the author's behalf (2026-12-05). Write in the sandbox with hand-written commit messages (VERSION_CONTROL.md §7, ARCHITECTURE.md §6.2). Use plain Markdown only, with no MDX components: a component is site code and has to exist before any dot uses it (ARCHITECTURE.md §2.6). If a dot wants one, note it in the friction log.
 
 Work:
 
-- [ ] A thought, a question and a note with a source.
-- [ ] A bundle: a dot folder holding `index.mdx` and an image, referenced with plain Markdown for now.
-- [ ] A dot that `continues` another and one that `assumes` another with a quoted passage. Commit the dot being relied on first.
-- [ ] A `revise:` with a reason.
-- [ ] A dot moved into a folder, in a maintenance commit.
-- [ ] A dot retired with `status: abandoned`.
-- [ ] One deliberate mistake, pushed, such as a `revise:` with no reason. Phase 4 must catch it, and fixing it tests overrides.
+- [x] A thought, a question and a note with a source.
+- [x] A bundle: a dot folder holding `index.mdx` and an image, referenced with plain Markdown for now.
+- [x] A dot that `continues` another and one that `assumes` another with a quoted passage. Commit the dot being relied on first.
+- [x] A `revise:` with a reason.
+- [x] A dot moved into a folder, in a maintenance commit.
+- [x] A dot retired with `status: abandoned`.
+- [x] One deliberate mistake, pushed, such as a `revise:` with no reason. Phase 4 must catch it, and fixing it tests overrides.
 
 Done when:
 
-- [ ] Every kind, relationship and commit type has been used at least once.
-- [ ] The friction log has been read through, and each item is fixed in the spec or moved to a later phase.
+- [x] Every kind, relationship and commit type has been used at least once.
+- [x] The friction log has been read through, and each item is fixed in the spec or moved to a later phase.
 
 Don't rewrite pushed commits, mistakes included: they are real test data for Phases 3–5. Review commits (`Checked:` and `Defer:`) wait until Phase 5, when you can see the findings they answer.
 
@@ -291,7 +291,7 @@ Work:
 - [ ] MDX restrictions: no imports, exports or computation; props are plain data.
 - [ ] Body links must point to dots that exist at `HEAD`.
 - [ ] `/<id>` showing the title and body of a dot in any folder, and bundle assets at `/<id>/<path>`. "Last revisited" comes from `history.json`, never from an MDX hook.
-- [ ] Decide whether bundle images use plain Markdown or a component (ARCHITECTURE.md §2.6), and bring the sandbox dots in line.
+- [ ] Decide whether bundle images use plain Markdown or a component (ARCHITECTURE.md §2.6), and bring the sandbox dots in line. Either way, the build resolves a dot's relative asset paths to `/<id>/<path>`: on the page `/two-paths`, a browser would resolve `sketch.svg` to `/sketch.svg` (see the friction log).
 - [ ] Any component the friction log asked for, each committed before any dot uses it.
 
 Done when:
@@ -418,4 +418,8 @@ Local clone:
 
 Anything awkward noticed while writing or building. Each item is either fixed in the spec or moved into a phase.
 
-- None yet.
+- **Bundle images point at the wrong address.** `two-paths` shows its sketch with `![…](sketch.svg)`. Its page is `/two-paths`, without a trailing slash, so a browser would look for `/sketch.svg` instead of `/two-paths/sketch.svg`. *Moved to Phase 7: the build resolves relative asset paths against the dot's bundle.*
+- **Quotes match the source, not the page.** A quote is compared with the dot's source, so a passage containing Markdown such as `*emphasis*` or a link must be quoted with that syntax. *Fixed in the spec: rules compare source text as written (VERSION_CONTROL.md §3 principle 6, ARCHITECTURE.md §3.4).*
+- **Retiring a dot had no stated commit type.** It wasn't clear whether a frontmatter-only change such as `status: abandoned` counts as a revision. *Fixed in the spec: retire with a `revise:` whose reason says why, and frontmatter is part of a dot's content (ARCHITECTURE.md §2.7, VERSION_CONTROL.md §5).*
+- **Each writing commit repeats things by hand.** The id appears in the filename and the `Dot:` line, the title in the frontmatter and the subject, and a plain revisit needs `git commit --allow-empty`. Easy to mistype. *Moved to Phase 6: the CLI writes these.*
+- **Nothing caught the deliberate mistake.** `7f5ac83` is a `revise:` with no reason. *Expected; Phase 4 must reject it and fix it with an override.*

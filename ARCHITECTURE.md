@@ -241,7 +241,7 @@ Historical content is shown as source diffs and lists of changed assets, not rec
 
 ### 2.7 Retiring a dot
 
-Dots are permanent. To retire one, set `status: abandoned`. It keeps its URL, history and incoming links and pages show it as abandoned. Dots that assume it get a finding marked as withdrawn (§7).
+Dots are permanent. To retire one, set `status: abandoned` in a `revise:` commit whose reason says why, so the retirement appears in its history. It keeps its URL, history and incoming links and pages show it as abandoned. Dots that assume it get a finding marked as withdrawn (§7).
 
 Taking a dot off the site entirely is possible only through an override (VERSION_CONTROL.md §9.2), for material that should not be shown. Its URL then returns 404, its moments remain and pages show its id as plain text. Because the repository is public, removal from the site does not remove it from Git.
 
@@ -313,7 +313,7 @@ assumes:
     quote: "attention was the scarce thing"
 ```
 
-With quotes, review attention follows those passages. A finding appears when a quoted passage no longer appears in the target or the target is abandoned. Edits elsewhere stay quiet and moving the passage within the target is not a change. A quote must match the target when it is written (VERSION_CONTROL.md G6). Quotes can narrow a Continues entry in the same way.
+With quotes, review attention follows those passages. A finding appears when a quoted passage no longer appears in the target or the target is abandoned. Edits elsewhere stay quiet and moving the passage within the target is not a change. A quote must match the target when it is written (VERSION_CONTROL.md G6). It is copied from the target’s source, Markdown syntax included, because rules compare source text rather than the rendered page. Quotes can narrow a Continues entry in the same way.
 
 ### 3.5 Multiple meanings and direction
 
