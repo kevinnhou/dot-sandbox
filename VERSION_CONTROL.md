@@ -88,9 +88,10 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 1. The bytes are valid UTF-8.
 2. After replacing CRLF with LF, the text starts with `---\n` and contains a later line that is exactly `---`.
-3. The text between them parses as a YAML 1.2 mapping under the core schema, with no duplicate keys and no custom tags.
+3. The text between them parses as a YAML 1.2 mapping under the core schema, with no duplicate keys, no tags outside the core schema and no aliases.
+4. The mapping means exactly the JSON it becomes: every mapping key is a string, every number is finite and every whole number is within ±(2^53 − 1).
 
-Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text after the closing `---` line. Under the core schema `2026-10-15` is a string, not a date. Parse does not apply the content schema, so schema changes never change how old blobs parse.
+Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text after the closing `---` line. Under the core schema `2026-10-15` is a string, not a date. Tags outside the core schema include YAML 1.1's `!!timestamp`, `!!binary` and `!!set`. Aliases are excluded because one can expand exponentially and frontmatter has no need for them. Rule 4 stops parse silently changing a value: without it `.inf` and `.nan` become `null`, a long number loses digits and the keys `1` and `"1"` merge (§19). Parse does not apply the content schema, so schema changes never change how old blobs parse.
 
 **Edges.** A dot's frontmatter may contain `continues` and `assumes`. Each, when present, is a list whose entries are either an id or a mapping with key `id` (an id) and optional key `quote` (a non-empty string or a non-empty list of non-empty strings) and no other keys. An entry yields the edge `(type, target, quotes)`, where `quotes` is the set of its quote strings, empty for the short form. A dot's edges are well-shaped when both keys have this form and no `(type, target)` pair appears twice.
 
@@ -461,7 +462,7 @@ Actual timings have not been measured for this design (§19).
 
 ## 13. Caching
 
-`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `diff` version.
+`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `yaml` or `diff` version.
 
 There are two caches, both under `.next/cache/dot/`:
 
@@ -675,10 +676,18 @@ Checked against Next.js 16.4.6 on 2026-12-05, locally and on a Vercel preview de
 - fumadocs-mdx's loader reads every file's frontmatter with fumadocs-core's own reader, a regular expression and the `yaml` package, before any setting applies; a collection's schema only sees the result. It also merges in an `export const frontmatter` from the MDX and reads a `staticParams` key. That reader accepts files `parse` rejects: a custom tag (with a warning), a leading byte-order mark and frontmatter closed by a line `--- x` or `----`. Principle 6 therefore rules it out (ARCHITECTURE.md §14.1).
 - `@mdx-js/mdx` 3.1.1 compiled the body of every sandbox dot in a prerendered `[id]` page, and the build also passed with no dots. A remark plugin on its syntax tree rejected imports, exports, expressions, spread props and props that are not plain data, naming the file, line and column, and let plain-data props through. Another turned `sketch.svg` in `two-paths` into `/two-paths/sketch.svg`.
 
+Checked on 2026-12-05 in a scratch project, comparing `yaml` 2.9.1, `js-yaml` 5.5.0 and Bun 1.4.4's built-in `Bun.YAML` on frontmatter edge cases:
+
+- All three keep `2026-10-15` a string, read `yes` and `no` as strings and reject tab indentation and a `%YAML` directive.
+- `Bun.YAML` keeps the last of two duplicate keys, accepts custom tags, merges `<<` keys and expands an alias bomb. It is also unavailable in Next.js, which runs on Node.
+- `js-yaml` rejects duplicate keys, custom tags and YAML 1.1 tags, and `maxAliases: 0` rejects every alias. It has no alias limit by default, read `1e400` as a string where YAML 1.2 reads a number, throws exceptions rather than reporting problems as data and gives no way to tell the key `1` from `"1"` without its event API.
+- `yaml` has no dependencies, follows YAML 1.2 on `1e400`, returns a document whose errors, warnings and key types can be inspected, rejects duplicate keys and reports custom tags as warnings. Even with `version: "1.2"`, `schema: "core"`, `uniqueKeys: true` and `merge: false` it converts explicit YAML 1.1 tags unless `resolveKnownTags: false` is also set: `!!timestamp` became a date and `!!set` an empty object. With that option, `maxAliasCount: 0` and every warning treated as a failure, it rejects every case rules 3 and 4 reject. Parse uses `yaml` with these options.
+- All three turn `.inf` and `.nan` into `null` in JSON and lose digits from whole numbers beyond 2^53, and `yaml` and `Bun.YAML` merge the keys `1` and `"1"`. Hence rule 4.
+- Parse built this way read all 10 dot texts in the sandbox's history, at about 20 µs each.
+
 Not yet verified:
 
 - Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
-- The chosen YAML library's core-schema behaviour: dates stay strings and duplicate keys and custom tags fail.
 - P1 and P2 on the real repository, applied at go-live (ROADMAP.md Phase 10).
 
 ## 20. Design history
@@ -704,6 +713,7 @@ Not yet verified:
 | Guarantees assumed the rule code never changes | §18 | Rule changes are checked against all history and made by addition |
 | Ids could be `index` | `index` is reserved: never an id or an asset's name (§5, W3) | Vercel also serves anything stored as `<path>/index` at `<path>`, so a dot named `index` replaced the homepage (§19) |
 | H2 read the top level of `src/app/`, looking through route groups | H2 also looks through slots and checks what the dot route's folder serves | Verified against Next.js: a slot can add a URL and a route inside `[id]/` silently replaced a dot's asset (§19) |
+| Parse required a core-schema mapping with no duplicate keys or custom tags | Also no tags outside the core schema, no aliases and a mapping that means exactly its JSON (§5) | Tested YAML libraries converted YAML 1.1 tags, expanded aliases and changed values on the way to JSON (§19) |
 
 ### Earlier revision (from the first ARCHITECTURE.md design)
 

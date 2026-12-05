@@ -1064,7 +1064,7 @@ Feed generation uses build-time history. Rewriting published commits could make 
 | Utilities | Selected fumadocs-core 16 helpers |
 | UI | Custom; no fumadocs-ui |
 | Validation | Zod 4 |
-| Frontmatter | One YAML 1.2 core-schema parser, through `parse` (VERSION_CONTROL.md §5) |
+| Frontmatter | `yaml` 2 with the YAML 1.2 core schema, only through `parse` (VERSION_CONTROL.md §5) |
 | Content format | MDX with restricted computation |
 
 Fumadocs is used headlessly. Its docs-oriented sidebar, page tree and built-in search presentation do not define the site.
@@ -1329,6 +1329,7 @@ The build order up to a first release is in [ROADMAP.md](ROADMAP.md). The areas 
 | Stateless “never ask twice” matching | Insufficient. Added-line matching cannot remember decisions; review decisions live in history instead. |
 | Raw commit order as thought ancestry | Insufficient. Repository snapshots include unrelated writing. |
 | Rewriting published history | Excluded. It changes identities and obscures provenance; overrides correct published commits instead. |
+| Other YAML parsers (`js-yaml`, `Bun.YAML`) | Not used. Each accepted frontmatter that `parse` must reject (VERSION_CONTROL.md §19). |
 | fumadocs-mdx for compiling dots | Excluded. Its loader reads frontmatter with its own parser, so `parse` would not be the only reader (§14.1). |
 | Executing historical MDX versions | Excluded. Source history should not depend on past component implementations. |
 | Per-file or per-commit Git processes | Excluded. Repeated history traversal scales poorly. |

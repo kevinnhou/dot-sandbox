@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 2. Phases 0 and 1 are done.
-> **Next action:** the remaining Phase 2 experiments, in order: the YAML parser and Git reading speed. The Vercel history, cache, Next.js route and MDX experiments are done (VERSION_CONTROL.md §19).
+> **Next action:** the last Phase 2 experiment: Git reading speed. The Vercel history, cache, Next.js route, MDX and YAML experiments are done (VERSION_CONTROL.md §19).
 
 ## In short
 
@@ -155,7 +155,7 @@ Work:
 - [x] Vercel keeps `.next/cache/dot/` between builds.
 - [x] Next.js 16 serves a top-level `[id]` route beside the homepage and pages under `src/app/-/`, both with no dots and with some. Confirm how route groups, metadata files, `public/` and `/_next/` map to URLs (VERSION_CONTROL.md H2).
 - [x] fumadocs-mdx meets the three requirements in ARCHITECTURE.md §14.1; if not, bodies are compiled with `@mdx-js/mdx` directly. Confirm the versions in §14.1 exist and fit.
-- [ ] Choose the YAML library. Confirm that under its core schema dates stay strings and duplicate keys and custom tags fail.
+- [x] Choose the YAML library. Confirm that under its core schema dates stay strings and duplicate keys and custom tags fail.
 - [ ] Measure `git cat-file --batch` throughput on a throwaway synthetic repository of about 3,650 dots and 12,000 commits. Its generator is deleted with the branch; Phase 5 builds a proper one.
 
 If either Vercel history check fails, stop and re-plan hosting before Phase 3. The likely fallback is building in GitHub Actions and deploying the finished output to Vercel.
@@ -175,7 +175,7 @@ Work, in `src/lib/history/`:
 - [ ] The lint rule that keeps history code independent of Next.js and React.
 - [ ] The test-repository helper (see [engineering ground rules](#engineering-ground-rules)).
 - [ ] A frozen copy of the sandbox history, saved as a `git bundle` in `tests/fixtures/`. Refresh it deliberately, never automatically.
-- [ ] `parse`, the one reader of dot files (§5).
+- [ ] `parse`, the one reader of dot files (§5), on `yaml` with the options in §19 and a test for each case §19 lists.
 - [ ] The object reader: one `git cat-file --batch` process serves every read.
 - [ ] Guards: the repository must use SHA-1 and not be shallow; a missing object fails with "incomplete history"; an empty repository gives an empty history (§12.1–12.2).
 - [ ] Walk the first-parent chain and compute each commit's facts (§12.3).
