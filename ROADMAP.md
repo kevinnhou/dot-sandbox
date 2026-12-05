@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 4. Phases 0 to 3 are done.
-> **Next action:** Step 4.1: the commit rules (§8.1–8.3), with error records and their renderer.
+> **Next action:** Step 4.1: the route check for `HEAD` (§8.4, H2).
 
 ## In short
 
@@ -199,9 +199,9 @@ Done when:
 
 - [x] Well-formed trees (§6), kept up to date one change at a time and compared on every commit of the seeded random histories with a check from scratch. A repeated id is an error (W5); the fold still lets the dot with the first path stand for it, so one build reports every problem.
 - [x] Commit messages: normalisation, grammar, trailers and classification (§7). A rejected message says why, in plain words.
-- [ ] Rules for all commits, editorial commits and review trailers (§8.1–8.3).
+- [x] Rules for all commits, editorial commits and review trailers (§8.1–8.3). On the sandbox's 44 commits they find only Phase 1's deliberate mistake, `7f5ac83` (R4).
 - [ ] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve.
-- [ ] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)).
+- [x] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)). Every record's wording lives in `problems.ts`.
 
 **Step 4.2: Overrides and content at `HEAD`**
 

@@ -19,9 +19,13 @@ export interface DotChange {
 
 /** One commit, as the fold sees it. Valid only while the visit runs. */
 export interface Step {
+  /** S(p)(id): the dot an id had before this commit. */
+  before: (id: string) => Dot | undefined;
   /** Δ(c): the ids whose path or object differ from the parent's. */
   changed: ReadonlyMap<string, DotChange>;
   commit: ChainCommit;
+  /** Whether ever(p) holds an id: the snapshot of an earlier commit did. */
+  earlier: (id: string) => boolean;
   /** How the commit's tree breaks §6; empty when it is well-formed. */
   malformed: readonly Violation[];
   /**
@@ -65,8 +69,12 @@ export function fold(
         changed.set(id, { after, before });
       }
     }
+    const born = new Set<string>();
     for (const [id, { after }] of changed) {
       if (after) {
+        if (!ever.has(id)) {
+          born.add(id);
+        }
         ever.add(id);
         const seen = versions.get(id) ?? new Map<string, string>();
         if (!seen.has(after.object)) {
@@ -75,7 +83,15 @@ export function fold(
         versions.set(id, seen);
       }
     }
-    visit?.({ changed, commit, malformed: shape.current(), snapshot });
+    visit?.({
+      before: (id) =>
+        changed.has(id) ? changed.get(id)?.before : snapshot.get(id),
+      changed,
+      commit,
+      earlier: (id) => ever.has(id) && !born.has(id),
+      malformed: shape.current(),
+      snapshot,
+    });
   }
   return { ever, versions };
 }

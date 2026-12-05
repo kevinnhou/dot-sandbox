@@ -2,8 +2,14 @@
 // of the rule, the commit, the dots involved and the likely fix, and one
 // function turns them into text for the CLI, the hooks and the build alike.
 
-/** Each rule, with the section of VERSION_CONTROL.md that states it. */
+/**
+ * Each rule a record can name, in the order a commit's problems are listed,
+ * with the section of VERSION_CONTROL.md that states it. G3, "every commit
+ * is well-formed", is broken through W1–W8, so its records name those.
+ */
 export const RULES = {
+  G1: "§8.1",
+  G2: "§8.1",
   W1: "§6",
   W2: "§6",
   W3: "§6",
@@ -12,6 +18,23 @@ export const RULES = {
   W6: "§6",
   W7: "§6",
   W8: "§6",
+  G4: "§8.1",
+  G5: "§8.1",
+  G6: "§8.1",
+  E1: "§8.2",
+  E2: "§8.2",
+  D1: "§8.2",
+  D2: "§8.2",
+  R1: "§8.2",
+  R2: "§8.2",
+  R3: "§8.2",
+  R4: "§8.2",
+  V1: "§8.2",
+  V2: "§8.2",
+  K1: "§8.3",
+  K2: "§8.3",
+  K3: "§8.3",
+  K4: "§8.3",
 } as const;
 
 export type Rule = keyof typeof RULES;
@@ -207,6 +230,222 @@ export const malformed = {
   },
 };
 
+/** The rules every commit, and every writing commit, must keep (§8.1–8.3). */
+export const broken = {
+  /** G1: a merge commit. */
+  merge(): Violation {
+    return {
+      fix: "Rebase onto main instead of merging, so that history stays one line.",
+      ids: [],
+      problem: "This is a merge commit.",
+      rule: "G1",
+    };
+  },
+
+  /** G2: a message that looks like writing but does not follow §7. */
+  rejected(why: readonly string[]): Violation {
+    return {
+      fix: "Reword the message as `dot:`, `revise:` or `revisit:` with `Dot:` trailers, or, for maintenance, start it with a code type such as `chore:`.",
+      ids: [],
+      problem: `The message looks like a writing commit but is not one: ${why.join("; ")}.`,
+      rule: "G2",
+    };
+  },
+
+  /** G4: a dot that disappears. */
+  gone(id: string, path: string): Violation {
+    return {
+      fix: "Put it back under the same name. Dots are never deleted or renamed: retire one with `status: abandoned` in a `revise:`.",
+      ids: [id],
+      problem: `The dot ${code(id)}, at ${code(show(path))}, is gone.`,
+      rule: "G4",
+    };
+  },
+
+  /** G5: dots that appear outside their `dot` commit. */
+  born(ids: readonly string[]): Violation {
+    return {
+      fix: "Add each new dot in a commit of its own: `dot: <title>`, then `Dot: <id>`.",
+      ids,
+      problem: `${list(ids)} ${ids.length === 1 ? "appears" : "appear"} outside a \`dot:\` commit.`,
+      rule: "G5",
+    };
+  },
+
+  /** G6 and K3: a quote that is not in the text it quotes. */
+  quote(
+    rule: "G6" | "K3",
+    id: string,
+    target: string,
+    quote: string
+  ): Violation {
+    return {
+      fix:
+        rule === "G6"
+          ? `Copy the passage as ${code(target)}'s source has it, Markdown included. Spaces and line breaks may differ.`
+          : `Revise ${code(id)} to quote ${code(target)} as it is now, rather than checking it.`,
+      ids: [id, target],
+      problem: `${code(id)} quotes ${code(target)}, but its text does not contain “${quote}”.`,
+      rule,
+    };
+  },
+
+  /** E1: a dot named twice. */
+  namedTwice(id: string): Violation {
+    return {
+      fix: "Name each dot once.",
+      ids: [id],
+      problem: `\`Dot: ${id}\` appears more than once.`,
+      rule: "E1",
+    };
+  },
+
+  /** E2: a writing commit that changes files outside `dots/`. */
+  otherFiles(): Violation {
+    return {
+      fix: "Commit the changes outside dots/ separately, before this one.",
+      ids: [],
+      problem: "A writing commit also changes files outside dots/.",
+      rule: "E2",
+    };
+  },
+
+  /** D1: a `dot` commit for an id that already existed. */
+  notNew(id: string): Violation {
+    return {
+      fix: `Give the new dot an id never used before; to change ${code(id)}, use \`revise:\`.`,
+      ids: [id],
+      problem: `${code(id)} existed before this commit.`,
+      rule: "D1",
+    };
+  },
+
+  /** D1, R1 and V2: a named dot that is not where the rule needs it. */
+  absent(rule: "D1" | "R1" | "V2", id: string): Violation {
+    const fixes = {
+      D1: "Add its file, or correct the id.",
+      R1: "A new dot is added with `dot:`, not `revise:`.",
+      V2: "Correct the id.",
+    };
+    return {
+      fix: fixes[rule],
+      ids: [id],
+      problem: `${code(id)} is not a dot ${rule === "R1" ? "before this commit" : "in this commit"}.`,
+      rule,
+    };
+  },
+
+  /** D2 and R3: dots changed but not named. */
+  unnamed(rule: "D2" | "R3", ids: readonly string[]): Violation {
+    return {
+      fix: "Name every dot the commit changes with a `Dot:` trailer, or move the other changes to a commit of their own.",
+      ids,
+      problem: `This commit changes ${list(ids)} without naming ${ids.length === 1 ? "it" : "them"}.`,
+      rule,
+    };
+  },
+
+  /** D2 and R3: dots named but not changed. */
+  unchanged(rule: "D2" | "R3", ids: readonly string[]): Violation {
+    return {
+      fix: "Name only the dots the commit changes; to record looking at a dot again, use `revisit:`.",
+      ids,
+      problem: `This commit names ${list(ids)} but does not change ${ids.length === 1 ? "it" : "them"}.`,
+      rule,
+    };
+  },
+
+  /** R2: a revise whose dot's content stays the same. */
+  sameContent(id: string, how: "moved" | "spacing" | "untouched"): Violation {
+    const said = {
+      moved: `${code(id)}'s content is unchanged; it only moved.`,
+      spacing: `${code(id)}'s content is unchanged: only whitespace or line endings differ.`,
+      untouched: `${code(id)} is unchanged.`,
+    };
+    return {
+      fix:
+        how === "moved"
+          ? "A move alone is maintenance: start the message with a code type such as `chore:`."
+          : "Change what it says, or commit this as maintenance with a code type such as `chore:`.",
+      ids: [id],
+      problem: said[how],
+      rule: "R2",
+    };
+  },
+
+  /** R4: a revise without a reason. */
+  noReason(): Violation {
+    return {
+      fix: "Say why, in a paragraph between the subject and the trailers.",
+      ids: [],
+      problem: "This revise gives no reason.",
+      rule: "R4",
+    };
+  },
+
+  /** V1: a revisit that changes the tree. */
+  revisitChanges(): Violation {
+    return {
+      fix: "A revisit changes nothing: commit it with `--allow-empty`, and put changes in a `revise:`.",
+      ids: [],
+      problem: "This revisit changes files.",
+      rule: "V1",
+    };
+  },
+
+  /** K1: review trailers in a `dot` commit. */
+  reviewInDot(): Violation {
+    return {
+      fix: "Move `Checked:` and `Defer:` to a `revise:` or `revisit:` of the dot that relies on the other.",
+      ids: [],
+      problem: "A `dot:` commit has `Checked:` or `Defer:` trailers.",
+      rule: "K1",
+    };
+  },
+
+  /** K2: a target checked twice. */
+  checkedTwice(target: string): Violation {
+    return {
+      fix: "Name it once.",
+      ids: [target],
+      problem: `\`Checked: ${target}\` appears more than once.`,
+      rule: "K2",
+    };
+  },
+
+  /** K2 and K4: a review of a target no named dot relies on. */
+  notRelied(rule: "K2" | "K4", target: string): Violation {
+    const key = rule === "K2" ? "Checked" : "Defer";
+    return {
+      fix: `\`${key}:\` names a dot that a dot named in this commit continues or assumes. Correct the id, or name the dot that relies on ${code(target)}.`,
+      ids: [target],
+      problem: `No dot this commit names continues or assumes ${code(target)}.`,
+      rule,
+    };
+  },
+
+  /** K4: a deferral that is not a real date, or names a target twice. */
+  deferral(
+    target: string,
+    problem: "date" | "checked" | "twice",
+    until: string
+  ): Violation {
+    const problems = {
+      checked: [
+        `${code(target)} is both checked and deferred.`,
+        "Keep one of them.",
+      ],
+      date: [
+        `\`Defer: ${target} ${until}\` is not a real date.`,
+        "Give a date that exists.",
+      ],
+      twice: [`${code(target)} is deferred more than once.`, "Defer it once."],
+    };
+    const [said = "", fix = ""] = problems[problem];
+    return { fix, ids: [target], problem: said, rule: "K4" };
+  },
+};
+
 /** The problems as text, grouped by commit in the order given. */
 export function renderProblems(problems: readonly Problem[]): string {
   const byCommit = new Map<string, Problem[]>();
@@ -219,7 +458,7 @@ export function renderProblems(problems: readonly Problem[]): string {
   for (const [commit, group] of byCommit) {
     const lines = [`${commit.slice(0, SHORT_SHA)} ${group[0]?.subject ?? ""}`];
     for (const { fix, problem, rule } of group) {
-      lines.push(`  ${rule}  ${problem}`, `      Fix: ${fix}`);
+      lines.push(`  ${rule} (${RULES[rule]})  ${problem}`, `      Fix: ${fix}`);
     }
     blocks.push(lines.join("\n"));
   }

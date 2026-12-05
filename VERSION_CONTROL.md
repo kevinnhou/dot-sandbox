@@ -197,7 +197,7 @@ Every subject word outside `CodeTypes` is either a kind or rejected. Words for f
 
 ## 8. Commit rules
 
-Rules are evaluated for every commit on the chain except overridden ones (§9). A violation fails the build and names the commit, the rule and the ids involved. `p` is the first parent of `c`.
+Rules are evaluated for every commit on the chain except overridden ones (§9). A violation fails the build and names the commit, the rule and the ids involved; a commit that breaks G3 is reported through the W rules it breaks. `p` is the first parent of `c`.
 
 ### 8.1 All commits
 
