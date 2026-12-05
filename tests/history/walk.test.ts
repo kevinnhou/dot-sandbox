@@ -1,11 +1,12 @@
 // The walk and each commit's facts (VERSION_CONTROL.md §12.2–12.3), checked
 // against Git's own `diff-tree` wherever Git can say the same thing.
 import { describe, expect, test } from "bun:test";
+import { extract } from "@/lib/history/extract";
 import type { Change } from "@/lib/history/facts";
 import { EMPTY_TREE } from "@/lib/history/facts";
+import type { Git } from "@/lib/history/git";
 import { openGit } from "@/lib/history/git";
 import { WHITESPACE } from "@/lib/history/text";
-import { walk } from "@/lib/history/walk";
 import { SANDBOX_BUNDLE } from "../helpers/fixtures";
 import type { TestRepo } from "../helpers/repo";
 import { cloneRepo, createRepo } from "../helpers/repo";
@@ -14,6 +15,7 @@ const ZERO = "0".repeat(40);
 const BLOB = "100644";
 const TREE = "40000";
 
+const walk = async (git: Git) => (await extract(git)).chain;
 const chainOf = (repo: TestRepo) =>
   walk(openGit({ cwd: repo.dir, env: repo.env }));
 

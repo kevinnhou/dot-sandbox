@@ -18,6 +18,7 @@ export interface Difference {
 
 /** Git's mode for a subtree. */
 export const TREE_MODE = "40000";
+const SYMLINK_MODE = "120000";
 
 const NUL = 0x00;
 const SPACE = 0x20;
@@ -37,6 +38,14 @@ interface Span {
 
 export function isTree(entry: Entry): boolean {
   return entry.mode === TREE_MODE;
+}
+
+/**
+ * A file, executable or symlink: an entry whose object is a blob. A
+ * submodule's entry names a commit in another repository.
+ */
+export function isBlob(entry: Entry): boolean {
+  return entry.mode.startsWith("100") || entry.mode === SYMLINK_MODE;
 }
 
 /**

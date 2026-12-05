@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 3. Phases 0, 1 and 2 are done.
-> **Next action:** the first half of the fold, the eighth Phase 3 work item.
+> **Where I am:** Phase 4. Phases 0 to 3 are done.
+> **Next action:** start Phase 4: run `bun outdated`, try TypeScript 7 on its own (see the friction log), then Step 4.1, starting with well-formed trees.
 
 ## In short
 
@@ -179,14 +179,14 @@ Work, in `src/lib/history/`:
 - [x] The object reader: one `git cat-file --batch` process serves every read.
 - [x] Guards: the repository must use SHA-1 and not be shallow; a missing object fails with "incomplete history"; an empty repository gives an empty history (§12.1–12.2).
 - [x] Walk the first-parent chain and compute each commit's facts (§12.3). Tree comparison skips unchanged entries without decoding them: with every dot directly in `dots/`, decoding took most of a full walk (§19).
-- [ ] The first half of the fold: files, dots, bundles, snapshots, ids and every version of every dot (§12.4).
-- [ ] `PARSER_VERSION`.
+- [x] The first half of the fold: files, dots, bundles, snapshots, ids and every version of every dot (§12.4).
+- [x] `PARSER_VERSION`.
 
 Done when:
 
-- [ ] On the frozen sandbox copy, every dot and every version matches what Git itself reports for each commit, checked by a test using `git ls-tree`.
-- [ ] Tests cover moves, bundles, a file becoming a bundle, CRLF text, a shallow clone and an empty repository.
-- [ ] A test confirms extraction starts the same number of Git processes however many commits there are.
+- [x] On the frozen sandbox copy, every dot and every version matches what Git itself reports for each commit, checked by a test using `git ls-tree`.
+- [x] Tests cover moves, bundles, a file becoming a bundle, CRLF text, a shallow clone and an empty repository.
+- [x] A test confirms extraction starts the same number of Git processes however many commits there are.
 
 ## Phase 4: Enforce the rules
 

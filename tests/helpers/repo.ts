@@ -81,7 +81,7 @@ export interface TestRepo {
   move: (from: string, to: string) => void;
   /** Removes a file or folder from the working tree. */
   remove: (path: string) => void;
-  /** The SHA a revision names. */
+  /** The SHA a revision names, such as `HEAD~1` or `HEAD:dots/a.mdx`. */
   sha: (revision?: string) => string;
   /** Writes a file in the working tree, creating its folders. */
   write: (path: string, content: string | Uint8Array) => void;
@@ -207,7 +207,7 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
       return git(["rev-parse", "HEAD"]).trim();
     },
     sha(revision = "HEAD") {
-      return git(["rev-parse", "--verify", `${revision}^{commit}`]).trim();
+      return git(["rev-parse", "--verify", revision]).trim();
     },
     [Symbol.dispose]() {
       rmSync(root, { force: true, recursive: true });
