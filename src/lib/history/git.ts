@@ -1,0 +1,228 @@
+// Every Git process the history engine starts goes through here, so they can
+// be counted: extraction starts the same number however long the history is
+// (VERSION_CONTROL.md §12.1).
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn } from "node:child_process";
+
+export interface GitOptions {
+  /** The repository's working tree, or any folder inside it. */
+  cwd: string;
+  /** The environment for every Git process. Default: this process's. */
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface RunResult {
+  code: number;
+  stderr: string;
+  stdout: string;
+}
+
+export type ObjectType = "blob" | "commit" | "tag" | "tree";
+
+export interface GitObject {
+  data: Uint8Array;
+  type: ObjectType;
+}
+
+export interface ObjectReader {
+  /** Stops the process once every read has been answered. */
+  close: () => Promise<void>;
+  /** An object by its full SHA, or `undefined` when the repository lacks it. */
+  read: (sha: string) => Promise<GitObject | undefined>;
+}
+
+export interface Git {
+  /** One `git cat-file --batch` process, which serves every object read. */
+  objects: () => ObjectReader;
+  /** Each Git process started so far, as its arguments, in order. */
+  readonly processes: readonly string[];
+  /** Runs a Git command to completion. */
+  run: (args: string[]) => Promise<RunResult>;
+}
+
+/** Git failed in a way that is not a fact about the history. */
+export class GitError extends Error {
+  override name = "GitError";
+}
+
+const SHA1 = /^[0-9a-f]{40}$/u;
+const DIGITS = /^\d+$/u;
+const NEWLINE = 0x0a;
+
+export function openGit({ cwd, env = process.env }: GitOptions): Git {
+  const processes: string[] = [];
+
+  const start = (args: string[]): ChildProcessWithoutNullStreams => {
+    processes.push(args.join(" "));
+    return spawn("git", args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+  };
+
+  const run = (args: string[]) =>
+    new Promise<RunResult>((resolve, reject) => {
+      const child = start(args);
+      const stdout: Buffer[] = [];
+      const stderr: Buffer[] = [];
+      child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+      child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+      child.on("error", (error) =>
+        reject(new GitError(`git ${args.join(" ")}: ${error.message}`))
+      );
+      child.on("close", (code) =>
+        resolve({
+          code: code ?? -1,
+          stderr: Buffer.concat(stderr).toString(),
+          stdout: Buffer.concat(stdout).toString(),
+        })
+      );
+      child.stdin.end();
+    });
+
+  return {
+    objects: () => openObjectReader(start(["cat-file", "--batch"])),
+    processes,
+    run,
+  };
+}
+
+interface Waiting {
+  reject: (error: Error) => void;
+  resolve: (object: GitObject | undefined) => void;
+  sha: string;
+}
+
+/**
+ * Reads `cat-file --batch` answers: `<sha> <type> <size>\n<content>\n` or
+ * `<sha> missing\n`, in the order asked (VERSION_CONTROL.md A4).
+ */
+function openObjectReader(child: ChildProcessWithoutNullStreams): ObjectReader {
+  const waiting: Waiting[] = [];
+  let header = "";
+  let body:
+    | { data: Buffer; filled: number; sha: string; type: ObjectType }
+    | undefined;
+  let afterBody = false;
+  let failure: Error | undefined;
+  let closing = false;
+  let stderr = "";
+
+  const fail = (error: Error) => {
+    failure ??= error;
+    for (const w of waiting.splice(0)) {
+      w.reject(failure);
+    }
+  };
+
+  const answer = (sha: string, object: GitObject | undefined) => {
+    const w = waiting.shift();
+    if (w?.sha !== sha) {
+      fail(new GitError(`git cat-file answered ${sha} out of turn`));
+      child.kill();
+      return;
+    }
+    w.resolve(object);
+  };
+
+  const onHeader = (line: string) => {
+    const [sha = "", type = "", size = ""] = line.split(" ");
+    if (type === "missing") {
+      answer(sha, undefined);
+      return;
+    }
+    if (!(isObjectType(type) && DIGITS.test(size))) {
+      fail(new GitError(`git cat-file gave an unexpected answer: ${line}`));
+      child.kill();
+      return;
+    }
+    const data = Buffer.allocUnsafe(Number(size));
+    if (data.length === 0) {
+      answer(sha, { data, type });
+      afterBody = true;
+      return;
+    }
+    body = { data, filled: 0, sha, type };
+  };
+
+  child.stdout.on("data", (chunk: Buffer) => {
+    let pos = 0;
+    while (pos < chunk.length && !failure) {
+      if (body) {
+        const n = Math.min(body.data.length - body.filled, chunk.length - pos);
+        chunk.copy(body.data, body.filled, pos, pos + n);
+        body.filled += n;
+        pos += n;
+        if (body.filled === body.data.length) {
+          const { data, sha, type } = body;
+          body = undefined;
+          afterBody = true;
+          answer(sha, { data, type });
+        }
+      } else if (afterBody) {
+        // The newline that ends every object's content.
+        afterBody = false;
+        pos += 1;
+      } else {
+        const end = chunk.indexOf(NEWLINE, pos);
+        if (end === -1) {
+          header += chunk.toString("latin1", pos);
+          pos = chunk.length;
+        } else {
+          const line = header + chunk.toString("latin1", pos, end);
+          header = "";
+          pos = end + 1;
+          onHeader(line);
+        }
+      }
+    }
+  });
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+  // Writing to a process that has exited; `close` below reports why.
+  child.stdin.on("error", () => undefined);
+  child.on("error", (error) =>
+    fail(new GitError(`git cat-file --batch: ${error.message}`))
+  );
+  const exited = new Promise<void>((resolve) => {
+    child.on("close", (code) => {
+      if (waiting.length > 0 || !closing) {
+        fail(
+          new GitError(
+            `git cat-file --batch stopped (exit code ${code}): ${stderr.trim()}`
+          )
+        );
+      }
+      resolve();
+    });
+  });
+
+  return {
+    close: () => {
+      if (!closing) {
+        closing = true;
+        child.stdin.end();
+      }
+      return exited;
+    },
+    read: (sha) => {
+      if (failure) {
+        return Promise.reject(failure);
+      }
+      if (closing) {
+        return Promise.reject(new GitError("the object reader is closed"));
+      }
+      if (!SHA1.test(sha)) {
+        return Promise.reject(new GitError(`not a full SHA-1: ${sha}`));
+      }
+      return new Promise((resolve, reject) => {
+        waiting.push({ reject, resolve, sha });
+        child.stdin.write(`${sha}\n`);
+      });
+    },
+  };
+}
+
+function isObjectType(type: string): type is ObjectType {
+  return (
+    type === "blob" || type === "commit" || type === "tag" || type === "tree"
+  );
+}

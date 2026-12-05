@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 3. Phases 0, 1 and 2 are done.
-> **Next action:** the object reader, the fifth Phase 3 work item.
+> **Next action:** the guards, the sixth Phase 3 work item.
 
 ## In short
 
@@ -176,7 +176,7 @@ Work, in `src/lib/history/`:
 - [x] The test-repository helper (see [engineering ground rules](#engineering-ground-rules)).
 - [x] A frozen copy of the sandbox history, saved as a `git bundle` in `tests/fixtures/`. Refresh it deliberately, never automatically.
 - [x] `parse`, the one reader of dot files (§5), on `yaml` with the options in §19 and a test for each case §19 lists.
-- [ ] The object reader: one `git cat-file --batch` process serves every read.
+- [x] The object reader: one `git cat-file --batch` process serves every read.
 - [ ] Guards: the repository must use SHA-1 and not be shallow; a missing object fails with "incomplete history"; an empty repository gives an empty history (§12.1–12.2).
 - [ ] Walk the first-parent chain and compute each commit's facts (§12.3). Tree comparison skips unchanged entries without decoding them: with every dot directly in `dots/`, decoding took most of a full walk (§19).
 - [ ] The first half of the fold: files, dots, bundles, snapshots, ids and every version of every dot (§12.4).
@@ -431,3 +431,4 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **Stale dev types break `typecheck` after switching branches.** `next dev` writes route types to `.next/dev/types/`, which `tsconfig.json` includes and `next typegen` does not refresh. Back on `main` after the MDX experiment, they still named the spike's routes and `bun run check` failed until the folder was deleted. *Moved to Phase 7, with `scripts/dev.ts`.*
 - **Biome now formats Markdown.** Ultracite 8.3 turns on Biome 2.6's Markdown formatter, which pads every table in the specs to equal column widths and rewrites `*emphasis*` as `_emphasis_`. Editing one cell would then re-pad the whole table. *Fixed: `biome.json` turns Markdown formatting off, so the docs stay as written (Phase 3).*
 - **Two major updates are waiting.** At the start of Phase 3, `bun outdated` offered TypeScript 7 and `@types/node` 26. *TypeScript 7 is a new compiler; Next.js 16.5 supports it by running the command-line `tsc` (its docs, `config/typescript.md`). Moved to the start of Phase 4, tried on its own rather than mid-phase. `@types/node` follows the Node version the build runs on, which Phase 7 settles with `scripts/build.ts`.*
+- **`cat-file --batch` flushes after every object.** On this repository the object reader kept pace with Git alone, about 80,000 small objects a second, well short of the 210,000 measured in Phase 2. `git cat-file --batch-command --buffer`, which flushes only when asked, was about 25% faster on the same reads. *Moved to Phase 5: measure it on the synthetic repository before changing the protocol in §12.1.*
