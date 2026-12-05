@@ -11,7 +11,7 @@
     "prepare": "husky",
     "start": "next start",
     "test": "bun test",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p src/lib/history"
   },
   "dependencies": {
     "next": "16.5.0",
