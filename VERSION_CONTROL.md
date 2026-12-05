@@ -144,17 +144,17 @@ A message that is not valid UTF-8 is non-editorial if `near` (§7.4) does not ho
 
 ```text
 message    = subject [ LF LF body ]
-subject    = kind ": " text           ; text starts with a non-space character
+subject    = kind ": " text           ; text starts with a character that is not whitespace
 kind       = "dot" | "revise" | "revisit"
 body       = [ reason LF LF ] trailers
 reason     = every paragraph before the final one
 trailers   = trailer *( LF trailer )  ; the final paragraph
 trailer    = key ": " value
 key        = 1*( ALPHA | DIGIT | "-" )
-value      = one or more characters, starting with a non-space character
+value      = one or more characters, starting with one that is not whitespace
 ```
 
-The reason is the text between the subject's blank line and the trailer block or the empty string.
+Paragraphs are separated by exactly one empty line, so a message with two empty lines in a row does not match. The reason is the text between the subject's blank line and the trailer block or the empty string.
 
 This grammar is the definition. Git's own trailer parser is not used, because it accepts forms such as `Dot:id` without a space (§19).
 
@@ -181,7 +181,7 @@ A message's subject word is the lowercased `w` when the subject matches `/^\s*([
 
 - The message matches the grammar in §7.2.
 - The trailer block contains at least one `Dot` trailer and every key in it is listed in §7.3.
-- Every line matching `/^\s*(dot|checked|defer)\s*:/i` is a trailer of that exact key inside the trailer block, with a value of the form in §7.3.
+- Every line after the subject matching `/^\s*(dot|checked|defer)\s*:/i` is a trailer of that exact key inside the trailer block, with a value of the form in §7.3. The subject is left out because a `dot:` subject always matches.
 
 Each commit is classified as exactly one of:
 

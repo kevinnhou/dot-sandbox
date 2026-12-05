@@ -37,12 +37,14 @@ describe("whitespace", () => {
 
 describe("norm", () => {
   test("turns each run of whitespace into one space, with none at the ends", () => {
-    expect(norm(" \t one\r\n\r\ntwo 　three \n")).toBe("one two three");
+    expect(norm(" \t one\r\n\r\ntwo\u00a0\u3000three \n")).toBe(
+      "one two three"
+    );
   });
 
   test("gives the empty string for whitespace alone", () => {
     expect(norm("")).toBe("");
-    expect(norm(" \n\t﻿")).toBe("");
+    expect(norm(" \n\t\ufeff")).toBe("");
   });
 
   test("keeps Markdown as written", () => {
@@ -79,5 +81,5 @@ describe("ids", () => {
 });
 
 test("case folding changes only the letters A to Z", () => {
-  expect(foldCase("Habits/ÉTÉ-KK")).toBe("habits/ÉtÉ-kK");
+  expect(foldCase("Habits/ÉTÉ-K\u212a")).toBe("habits/ÉtÉ-k\u212a");
 });
