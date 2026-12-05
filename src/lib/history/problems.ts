@@ -35,6 +35,7 @@ export const RULES = {
   K2: "§8.3",
   K3: "§8.3",
   K4: "§8.3",
+  H2: "§8.4",
 } as const;
 
 export type Rule = keyof typeof RULES;
@@ -443,6 +444,32 @@ export const broken = {
     };
     const [said = "", fix = ""] = problems[problem];
     return { fix, ids: [target], problem: said, rule: "K4" };
+  },
+};
+
+/** The rules for what the site serves at HEAD (§8.4). */
+export const unsafe = {
+  /** H2: a site address whose first segment could be an id. */
+  route(path: string, name: string): Violation {
+    const fix = path.startsWith("public/")
+      ? "Move it into `public/-/`, or give it a name with a `.`."
+      : "Move it under `src/app/-/`; a site-wide image can be a static file such as `icon.svg`.";
+    return {
+      fix,
+      ids: [name],
+      problem: `${code(path)} serves \`/${name}\`, an address a dot could have.`,
+      rule: "H2",
+    };
+  },
+
+  /** H2: something in the dot route that serves an address among the assets. */
+  dotRoute(path: string): Violation {
+    return {
+      fix: "Keep only the page and `[...path]/` in the dot route; serve anything else under `/-/`.",
+      ids: [],
+      problem: `${code(path)} serves an address among every dot's assets.`,
+      rule: "H2",
+    };
   },
 };
 

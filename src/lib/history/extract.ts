@@ -4,6 +4,8 @@ import type { Git, ObjectReader } from "./git";
 import type { Reading } from "./reading";
 import { readText } from "./reading";
 import { findHead, requireObject } from "./repository";
+import type { Site } from "./site";
+import { readSite } from "./site";
 import { isBlob } from "./tree";
 import type { ChainCommit } from "./walk";
 import { walkChain } from "./walk";
@@ -11,6 +13,8 @@ import { walkChain } from "./walk";
 export interface Extraction {
   /** The first-parent chain of HEAD, oldest first; empty if HEAD is unborn. */
   chain: ChainCommit[];
+  /** What the site serves at HEAD (H2); absent if HEAD is unborn. */
+  site?: Site;
   /** The reading of every `.mdx` blob that appears on the chain, by blob SHA. */
   texts: ReadonlyMap<string, Reading>;
 }
@@ -25,7 +29,11 @@ export async function extract(git: Git): Promise<Extraction> {
   const objects = git.objects();
   try {
     const chain = await walkChain(objects, head);
-    return { chain, texts: await readTexts(objects, chain) };
+    const [texts, site] = await Promise.all([
+      readTexts(objects, chain),
+      readSite(objects, head),
+    ]);
+    return { chain, site, texts };
   } finally {
     await objects.close();
   }

@@ -248,7 +248,7 @@ The reason is optional for `dot` and `revisit`.
 ### 8.4 HEAD
 
 - **H1.** `HEAD` is well-formed, even if it is overridden.
-- **H2.** No URL the site serves, other than dot pages and their assets, has a first path segment that matches the id pattern. The homepage `/` has no first segment, pages live under `/-/`, files such as `/feed.xml` and `/favicon.ico` contain `.` and Next.js serves its own files under `/_next/`; none of these can be an id. The check reads what `src/app/` and `public/` serve, as verified against Next.js (§19). An entry of `public/` serves its own name. A folder in `src/app/` serves its own name, except that a route group `(name)/` or a slot `@name/` adds no segment, so its entries are read in its place, and a private folder `_name/` serves nothing. A metadata file serves its own name, except that a generated image such as `icon.tsx`, `apple-icon.tsx` or `opengraph-image.tsx` drops its extension (`/icon`). Other files, such as `layout.tsx` or `globals.css`, serve nothing. The check fails if a top-level entry serves a name that matches the id pattern, or if anything in the dot route `[id]/` other than its page and its asset route `[...path]/` serves a URL, because that URL would sit among the dot's assets. Next.js reports none of these collisions itself: it silently serves one of the two or fails with an internal error (§19). No dot can therefore collide with a site route, now or later.
+- **H2.** No URL the site serves, other than dot pages and their assets, has a first path segment that matches the id pattern. Like every rule, it reads Git objects: `src/app/` and `public/` as `HEAD` holds them. The homepage `/` has no first segment, pages live under `/-/`, files such as `/feed.xml` and `/favicon.ico` contain `.` and Next.js serves its own files under `/_next/`; none of these can be an id. The check reads what `src/app/` and `public/` serve, as verified against Next.js (§19). An entry of `public/` serves its own name. A folder in `src/app/` serves its own name, except that a route group `(name)/` or a slot `@name/` adds no segment, so its entries are read in its place, and a private folder `_name/` serves nothing. A metadata file serves its own name, except that a generated image such as `icon.tsx`, `apple-icon.tsx` or `opengraph-image.tsx` drops its extension (`/icon`; in a route group or slot Next.js adds a suffix, `/icon-<hash>`, which is just as id-like) and a generated `sitemap.ts` can also serve the folder `/sitemap/`. Which files are metadata files, numbered ones such as `icon1.png` included, follows Next.js's own list with its default page extensions (`.js`, `.jsx`, `.ts`, `.tsx`), and a test compares the two. A route handler serves its folder's address. Other files, such as `layout.tsx` or `globals.css`, serve nothing. The check fails if a top-level entry serves a name that matches the id pattern, or if anything in the dot route `[id]/` other than its page and its asset route `[...path]/` serves a URL, because that URL would sit among the dot's assets. Next.js reports none of these collisions itself: it silently serves one of the two or fails with an internal error (§19). No dot can therefore collide with a site route, now or later.
 - **H3.** The overrides file satisfies O1–O4 (§9).
 
 The content schema is checked against `HEAD` in the content build (ARCHITECTURE.md §14.2), not here.
@@ -468,7 +468,7 @@ The fold is pure: its output depends only on the chain's objects, the overrides 
 
 ### 12.5 Cost
 
-Object reads are bounded by the number of new commits plus the number of differing tree entries along the chain. Each blob is parsed at most once per `PARSER_VERSION`. The fold is linear in the number of commits plus dot changes plus edge changes.
+Object reads are bounded by the number of new commits plus the number of differing tree entries along the chain, plus the folders of `src/app/` and the top of `public/` at `HEAD` (H2). Each blob is parsed at most once per `PARSER_VERSION`. The fold is linear in the number of commits plus dot changes plus edge changes.
 
 Git's part has been measured (§19). Full and incremental extraction, with parsing, the fold and caches, have not.
 
@@ -709,6 +709,11 @@ Measured on 2026-12-05 on the author's laptop with Bun 1.4.4 and Git 2.54.0, on 
 - Walking the chain alone took about 0.2 s. The reads for the whole chain, about 12,000 commits, 42,000 trees and 9,000 blobs, took about 1.4 s with folders.
 - With every dot directly in `dots/`, that tree is 160 KB at every commit, so the walk read 876 MB of trees and took about 7 s. Git delivered those bytes in under 0.4 s when asked in batches; 4.6 s went on decoding tree entries in JavaScript.
 - The reads for the last 20 commits, including starting the processes and the three `rev-parse` checks, took 45 ms with folders and 70 ms with every dot in `dots/`.
+
+Read in the source and documentation of Next.js 16.5.0 on 2026-12-05, for H2:
+
+- Next.js decides which files are metadata with `isMetadataRouteFile` (`lib/metadata/is-metadata-route.js`): icons, Apple icons, Open Graph and Twitter images, each optionally numbered with one digit (`icon1.png`), anywhere; `robots`, `manifest` and `favicon.ico` only at the top of the app; `sitemap` anywhere. A test compares H2's list with it.
+- A metadata file in a route group or slot gets a hash suffix, `/opengraph-image-<6 characters>`, except a sitemap (`getMetadataRouteSuffix` in `lib/metadata/get-metadata-route.js`). A generated image or sitemap that exports `generateImageMetadata` or `generateSitemaps` serves a folder of them, such as `/sitemap/1.xml` (`normalizeMetadataPageToRoute`, and the sitemap documentation).
 
 Not yet verified:
 

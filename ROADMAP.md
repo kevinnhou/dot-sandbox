@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 4. Phases 0 to 3 are done.
-> **Next action:** Step 4.1: the route check for `HEAD` (§8.4, H2).
+> **Next action:** Step 4.2: overrides (§9), starting with reading `vcs/overrides.json` from `HEAD`.
 
 ## In short
 
@@ -200,12 +200,12 @@ Done when:
 - [x] Well-formed trees (§6), kept up to date one change at a time and compared on every commit of the seeded random histories with a check from scratch. A repeated id is an error (W5); the fold still lets the dot with the first path stand for it, so one build reports every problem.
 - [x] Commit messages: normalisation, grammar, trailers and classification (§7). A rejected message says why, in plain words.
 - [x] Rules for all commits, editorial commits and review trailers (§8.1–8.3). On the sandbox's 44 commits they find only Phase 1's deliberate mistake, `7f5ac83` (R4).
-- [ ] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve.
+- [x] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve. A test compares its list of Next.js's metadata files with Next.js's own. H1 and H3 differ from the other rules only once overrides exist, so they are built and tested with overrides in Step 4.2.
 - [x] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)). Every record's wording lives in `problems.ts`.
 
 **Step 4.2: Overrides and content at `HEAD`**
 
-- [ ] Overrides (§9), including a missing file meaning none, holding the snapshot at an overridden commit that is not well-formed (§12.4) and a fixture test of taking a dot off the site (§9.2).
+- [ ] Overrides (§9), including a missing file meaning none, holding the snapshot at an overridden commit that is not well-formed (§12.4) and a fixture test of taking a dot off the site (§9.2). With them, H1 (an overridden `HEAD` must still be well-formed) and H3 (the overrides file satisfies O1–O4).
 - [ ] The content schema checked at `HEAD` (ARCHITECTURE.md §14.2), so hand-written dots are checked long before pages exist. Fix any sandbox dot it rejects with a `revise:`.
 
 **Step 4.3: The gates**

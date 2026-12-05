@@ -1375,6 +1375,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Everything committed is public. There is no authentication, private content or access control. | The repository is public. | §16.3 |
 | The site is static and rebuilt on every push. Pages never depend on the current date; tools evaluate dates when they run. | Static pages could not stay correct between builds. | §16, VERSION_CONTROL.md §11.3 |
 | Site pages live under `/-/`, and no other site route can look like an id. | No page can ever take a dot's address. | §13.1, VERSION_CONTROL.md H2 |
+| Site routes come only from `src/app/` and `public/`, with Next.js's default page extensions. The route check reads nothing else: not a `pages/` folder, a root `app/`, rewrites in `next.config.ts` or a proxy. | Those are code or configuration, which a check of names cannot read; the site uses none of them. | VERSION_CONTROL.md H2 |
 | Past versions are shown as source diffs and changed assets, never recompiled. | History must not depend on past component code. | §2.6 |
 | Readers cannot write anything: no comments, reactions or view counts. | That would need storage beyond the design. | §17.3 |
 | History code runs on Node as well as Bun, and is type-checked with Node's types alone. | The site calls `parse` inside Next.js. | ROADMAP.md, engineering ground rules |
