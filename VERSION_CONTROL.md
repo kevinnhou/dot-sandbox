@@ -97,6 +97,8 @@ Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text a
 
 **Withdrawn.** A dot is withdrawn when its frontmatter has `status` equal to `"abandoned"`.
 
+**Whitespace.** The characters JavaScript's `\s` matched in 2026: U+0009–U+000D, U+0020, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF. The set is listed rather than left to the runtime, so an update to Unicode cannot change how history is read. Wherever a rule says whitespace or a pattern uses `\s`, it means this set.
+
 **Normalised text.** `norm(s)` replaces CRLF with LF, replaces every maximal run of whitespace with one space and trims leading and trailing whitespace.
 
 **Snapshot.** For a well-formed commit `c` (§6), `S(c)` maps each id to its dot in `tree(c)`. For an overridden commit that is not well-formed, `S(c) = S(p)` (§9.1). The empty tree is well-formed and its snapshot is empty. `edges(x, c)` and "withdrawn at `c`" are read from `S(c)(x)`.
@@ -407,7 +409,7 @@ Extraction uses a constant number of Git processes:
 2. If `HEAD` does not resolve, `rev-parse` exits 1, which it also does when `HEAD`'s branch exists but is damaged. `git symbolic-ref --quiet --no-recurse HEAD` names the branch and `git show-ref --exists <branch>` (Git 2.43) must exit 2, meaning the branch does not exist: `HEAD` is unborn and the chain is empty. Anything else fails, so a damaged repository never reads as an empty one.
 3. One `git cat-file --batch` process serves every object read.
 
-No other Git command runs during extraction: no `git log`, no text diff output to parse and no process per file or per commit.
+No other Git command runs during extraction: no `git log`, no text diff output to parse and no process per file or per commit. Every process runs with `GIT_NO_REPLACE_OBJECTS=1`, so objects are read as stored: a replace ref exists only in the clone that made it and would otherwise make that clone's verdict differ from the build's (T9).
 
 ### 12.2 Walk
 
@@ -424,15 +426,18 @@ type Entry = { mode: string; sha: string };
 
 type Facts = {
   parents: string[];
-  committedAt: number;
-  message: string; // normalised (§7.1)
+  committedAt: number; // committer time, in seconds since the Unix epoch
+  message: string; // normalised (§7.1); its lossy decoding if not valid UTF-8
+  messageIsUtf8: boolean;
   sameTree: boolean; // tree(c) = parent tree
   changes: Array<{ path: string; from: Entry | null; to: Entry | null }>; // every differing entry under dots/, trees included
   otherChanged: boolean;
 };
 ```
 
-The tree comparison descends only into subtrees whose SHAs differ. Outside `dots/`, any differing entry sets `otherChanged` without descending further. Inside `dots/`, every differing entry is recorded, directories included, so a bundle's new tree SHA is known without another read.
+The tree comparison descends only into subtrees whose SHAs differ. Outside `dots/`, any differing entry sets `otherChanged` without descending further. Inside `dots/`, every differing entry is recorded, directories included, so a bundle's new tree SHA is known without another read. Entries whose bytes are identical in both trees are skipped without being decoded.
+
+Each path appears at most once in `changes`. A path whose entry changes type, such as a file replaced by a folder of the same name, is one change with both sides. A name that is not valid UTF-8 is kept as U+0000 followed by its bytes read as Latin-1: no tree entry name contains U+0000, so it cannot collide with a valid name and W2 can find it. A file named `dots` lies outside `dots/`.
 
 Rename detection is not used. Identity comes from names, not from matching content.
 

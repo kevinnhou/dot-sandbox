@@ -51,10 +51,18 @@ const NEWLINE = 0x0a;
 
 export function openGit({ cwd, env = process.env }: GitOptions): Git {
   const processes: string[] = [];
+  // Objects are read as stored. A replace ref, which exists only in the
+  // clone that made it, must not change what one machine sees
+  // (VERSION_CONTROL.md §12.1, T9).
+  const gitEnv = { ...env, GIT_NO_REPLACE_OBJECTS: "1" };
 
   const start = (args: string[]): ChildProcessWithoutNullStreams => {
     processes.push(args.join(" "));
-    return spawn("git", args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+    return spawn("git", args, {
+      cwd,
+      env: gitEnv,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
   };
 
   const run = (args: string[]) =>

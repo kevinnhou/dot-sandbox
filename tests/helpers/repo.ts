@@ -76,7 +76,7 @@ export interface TestRepo {
   /** The environment every Git command for this repository runs with. */
   readonly env: NodeJS.ProcessEnv;
   /** Runs Git in the working tree and returns its output; throws if it fails. */
-  git: (args: string[], input?: string) => string;
+  git: (args: string[], input?: string | Uint8Array) => string;
   /** Moves a file or folder in the working tree, creating the new folders. */
   move: (from: string, to: string) => void;
   /** Removes a file or folder from the working tree. */
@@ -141,7 +141,7 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
 
   const run = (
     args: string[],
-    input?: string,
+    input?: string | Uint8Array,
     extraEnv?: Record<string, string>
   ) =>
     spawnSync("git", args, {
@@ -152,7 +152,7 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
 
   const git = (
     args: string[],
-    input?: string,
+    input?: string | Uint8Array,
     extraEnv?: Record<string, string>
   ) => {
     const result = run(args, input, extraEnv);

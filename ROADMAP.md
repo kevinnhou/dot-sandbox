@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 3. Phases 0, 1 and 2 are done.
-> **Next action:** walk the first-parent chain and compute each commit's facts, the seventh Phase 3 work item.
+> **Next action:** the first half of the fold, the eighth Phase 3 work item.
 
 ## In short
 
@@ -178,7 +178,7 @@ Work, in `src/lib/history/`:
 - [x] `parse`, the one reader of dot files (§5), on `yaml` with the options in §19 and a test for each case §19 lists.
 - [x] The object reader: one `git cat-file --batch` process serves every read.
 - [x] Guards: the repository must use SHA-1 and not be shallow; a missing object fails with "incomplete history"; an empty repository gives an empty history (§12.1–12.2).
-- [ ] Walk the first-parent chain and compute each commit's facts (§12.3). Tree comparison skips unchanged entries without decoding them: with every dot directly in `dots/`, decoding took most of a full walk (§19).
+- [x] Walk the first-parent chain and compute each commit's facts (§12.3). Tree comparison skips unchanged entries without decoding them: with every dot directly in `dots/`, decoding took most of a full walk (§19).
 - [ ] The first half of the fold: files, dots, bundles, snapshots, ids and every version of every dot (§12.4).
 - [ ] `PARSER_VERSION`.
 
