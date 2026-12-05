@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 0.
-> **Next action:** work through the [repository setup checklist](#repository-setup-checklist) for the sandbox.
+> **Next action:** finish the [repository setup checklist](#repository-setup-checklist) for the sandbox. CI and Vercel are set up; the GitHub branch settings are not.
 
 ## In short
 
@@ -109,9 +109,9 @@ Work:
 - [x] `.gitattributes` stores dot files with LF line endings (VERSION_CONTROL.md P4).
 - [x] Biome and the pre-commit hook skip `dots/` (VERSION_CONTROL.md P5).
 - [x] The editor keeps trailing spaces in `.mdx` files, where two trailing spaces are a line break: `.editorconfig` and `.vscode/settings.json` treat `.mdx` like `.md`.
-- [ ] `bunfig.toml` pins every dependency exactly, and the version ranges already in `package.json` become exact versions.
-- [ ] `bun run typecheck` runs `next typegen` first, so it passes on a fresh clone.
-- [ ] Tests run with `bun test` through a `test` script that `bun run check` includes, with one placeholder test so there is something to run.
+- [x] `bunfig.toml` pins every dependency exactly, and the version ranges already in `package.json` become exact versions.
+- [x] `bun run typecheck` runs `next typegen` first, so it passes on a fresh clone.
+- [x] Tests run with `bun test` through a `test` script that `bun run check` includes, with one placeholder test so there is something to run.
 - [ ] The [repository setup checklist](#repository-setup-checklist), done for the sandbox. It adds CI and connects Vercel.
 
 Done when:
