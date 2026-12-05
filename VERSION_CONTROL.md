@@ -647,6 +647,7 @@ Checked in this repository on 2026-12-05:
 
 - P4: `.gitattributes` contains `dots/**/*.mdx text eol=lf` and `git check-attr` reports `eol: lf` for dot files at any depth, including a bundle's `index.mdx`.
 - P5: Biome ignores `dots/` (`biome.json`), whether given a path or walking the tree, and `.lintstagedrc.mjs` drops paths under `dots/` before running any task. With site code and dot files staged together, `pre-commit` formatted the site code and left the dot files byte-for-byte unchanged, including trailing spaces. With only dot files staged, it ran no task.
+- P1 and P2 on the `dot-sandbox` repository: GitHub reports `main` as protected, with rules against deletion, non-fast-forward updates and non-linear history, and a force push to `main` was declined ("push declined due to repository rule violations"). The author turned off squash merging and merge commits; reading those settings needs a signed-in account, so they were not checked independently.
 
 Not yet verified:
 
@@ -656,7 +657,7 @@ Not yet verified:
 - Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
 - The chosen YAML library's core-schema behaviour: dates stay strings and duplicate keys and custom tags fail.
 - H2's route enumeration against the Next.js version in use, including route groups, metadata files, a top-level segment named `-` and Next.js's own files under `/_next/`.
-- P1 and P2, including disabled squash and merge commits, in the GitHub settings.
+- P1 and P2 on the real repository, applied at go-live (ROADMAP.md Phase 10).
 
 ## 20. Design history
 

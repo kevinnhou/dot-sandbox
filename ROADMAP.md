@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 0.
-> **Next action:** finish the [repository setup checklist](#repository-setup-checklist) for the sandbox. CI and Vercel are set up; the GitHub branch settings are not.
+> **Next action:** narrow the sandbox's branch rules to `main` only, then delete the leftover `check/preview` branch. Everything else in the [repository setup checklist](#repository-setup-checklist) is done for the sandbox.
 
 ## In short
 
@@ -116,8 +116,8 @@ Work:
 
 Done when:
 
-- [ ] `bun run check` passes locally and in CI.
-- [ ] Vercel deploys `main` and a preview of another branch.
+- [x] `bun run check` passes locally and in CI.
+- [x] Vercel deploys `main` and a preview of another branch.
 - [ ] Every item in the setup checklist is done and checked on the sandbox, with the result recorded in VERSION_CONTROL.md §19.
 
 ## Phase 1: Write the format by hand
@@ -392,6 +392,7 @@ Used in Phase 0 for the sandbox and in Phase 10 for the real repo, so the two ca
 GitHub:
 
 - [ ] `main` is protected: no force pushes, no deletion and linear history required (VERSION_CONTROL.md P1, P2).
+- [ ] Those rules target `main` only, so other branches, such as spikes and previews, can still be rebased and deleted.
 - [ ] Squash merging and merge commits are off. Rebase merging stays on only because GitHub needs one method; it is not used.
 - [ ] Check: a force push to `main` is rejected.
 
