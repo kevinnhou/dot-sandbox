@@ -7,7 +7,7 @@
 
     ".editorconfig": true,
     ".gitignore": true,
-    ".lintstagedrc.json": true,
+    ".lintstagedrc.mjs": true,
     "biome.json": true,
     "bun.lock": true,
     "next-env.d.ts": true,

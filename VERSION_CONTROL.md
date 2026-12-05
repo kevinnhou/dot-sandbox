@@ -643,6 +643,11 @@ Checked against Git 2.54.0 in a scratch repository on 2026-12-03:
 - `post-commit` runs after `commit`, `commit --amend`, `cherry-pick`, `revert`, `merge --squash` followed by `commit` and once per commit replayed by `rebase`. During a rebase the `rebase-merge` directory exists. `post-rewrite` runs once after a rebase with argument `rebase` and after an amend with argument `amend` (A8).
 - `pre-push` receives the ref lines on stdin and a non-zero exit leaves the remote unchanged (A8).
 
+Checked in this repository on 2026-12-05:
+
+- P4: `.gitattributes` contains `dots/**/*.mdx text eol=lf` and `git check-attr` reports `eol: lf` for dot files at any depth, including a bundle's `index.mdx`.
+- P5: Biome ignores `dots/` (`biome.json`), whether given a path or walking the tree, and `.lintstagedrc.mjs` drops paths under `dots/` before running any task. With site code and dot files staged together, `pre-commit` formatted the site code and left the dot files byte-for-byte unchanged, including trailing spaces. With only dot files staged, it ran no task.
+
 Not yet verified:
 
 - `VERCEL_DEEP_CLONE=true` on a Vercel preview deployment.
@@ -652,8 +657,6 @@ Not yet verified:
 - The chosen YAML library's core-schema behaviour: dates stay strings and duplicate keys and custom tags fail.
 - H2's route enumeration against the Next.js version in use, including route groups, metadata files and a top-level segment named `-`.
 - P1 and P2, including disabled squash and merge commits, in the GitHub settings.
-- P4: `.gitattributes` does not exist yet (2026-12-03).
-- P5: `.lintstagedrc.json` currently runs the formatter on all `.md` and `.mdx` files, which would include `dots/`.
 
 ## 20. Design history
 

@@ -1,0 +1,3 @@
+# Dot files are stored with LF line endings, whatever the author's platform
+# (VERSION_CONTROL.md P4).
+dots/**/*.mdx text eol=lf
