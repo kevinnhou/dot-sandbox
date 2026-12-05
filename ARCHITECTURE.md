@@ -1181,7 +1181,7 @@ The deployment configuration provides:
 - A search index bundled with the function.
 - No request-time Git access.
 
-The build fails if history is incomplete. Getting full history on Vercel and its fallback, are described in VERSION_CONTROL.md §15.2; both still need verifying on a preview deployment.
+The build fails if history is incomplete. Getting full history on Vercel and its fallback are described in VERSION_CONTROL.md §15.2; both were confirmed on preview deployments (VERSION_CONTROL.md §19).
 
 ### 16.2 Refresh between pushes
 

@@ -517,7 +517,7 @@ The build needs every commit and tree on the chain of the deployed commit. §12.
 
 Vercel clones about ten commits by default. Two ways to get full history, in order of preference:
 
-1. Set `VERCEL_DEEP_CLONE=true`. This is documented by third parties, not by Vercel; it must be confirmed on a preview deployment before relying on it.
+1. Set `VERCEL_DEEP_CLONE=true` for production and preview deployments. It is documented by third parties, not by Vercel, so the build does not rely on it alone: step 2 still runs whenever the clone is shallow.
 2. If the clone is still shallow, run `git fetch --unshallow https://github.com/<owner>/<repo>.git` before extraction. This works without credentials because the repository is public. The owner and repository come from the build environment, never from the code, so the same code builds any copy of the repository.
 
 Preview deployments of other branches run the same checks on those branches' chains.
@@ -649,11 +649,15 @@ Checked in this repository on 2026-12-05:
 - P5: Biome ignores `dots/` (`biome.json`), whether given a path or walking the tree, and `.lintstagedrc.mjs` drops paths under `dots/` before running any task. With site code and dot files staged together, `pre-commit` formatted the site code and left the dot files byte-for-byte unchanged, including trailing spaces. With only dot files staged, it ran no task.
 - P1 and P2 on the `dot-sandbox` repository: GitHub reports `main` as protected, with rules against deletion, non-fast-forward updates and non-linear history, and a force push to `main` was declined ("push declined due to repository rule violations"). The rules target `main` only: deleting another branch succeeded once they were narrowed from all branches. The author turned off squash merging and merge commits; reading those settings needs a signed-in account, so they were not checked independently.
 
+Checked on Vercel preview deployments of `dot-sandbox` on 2026-12-05, with a probe that reported what the build saw:
+
+- By default the build's clone is shallow and holds the last 10 commits.
+- `git fetch --unshallow https://github.com/<owner>/<repo>.git`, with the owner and repository taken from `VERCEL_GIT_REPO_OWNER` and `VERCEL_GIT_REPO_SLUG`, needed no credentials and made the clone complete: 21 commits back to the root, for a commit on a branch other than `main`.
+- With `VERCEL_DEEP_CLONE=true` the clone was complete before any fetch: 22 commits back to the root.
+- A file written to `.next/cache/dot/` by one build was present in the next build of the same branch.
+
 Not yet verified:
 
-- `VERCEL_DEEP_CLONE=true` on a Vercel preview deployment.
-- `git fetch --unshallow` from the public URL inside a Vercel build.
-- Persistence of `.next/cache/dot/` between Vercel builds.
 - Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
 - The chosen YAML library's core-schema behaviour: dates stay strings and duplicate keys and custom tags fail.
 - H2's route enumeration against the Next.js version in use, including route groups, metadata files, a top-level segment named `-` and Next.js's own files under `/_next/`.

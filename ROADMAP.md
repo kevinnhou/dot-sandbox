@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 2. Phases 0 and 1 are done.
-> **Next action:** the first Phase 2 experiment: does Vercel give the build full Git history?
+> **Next action:** the next Phase 2 experiment: Next.js routes. The Vercel history and cache experiments are done (VERSION_CONTROL.md §19).
 
 ## In short
 
@@ -118,7 +118,7 @@ Done when:
 
 - [x] `bun run check` passes locally and in CI.
 - [x] Vercel deploys `main` and a preview of another branch.
-- [x] Every item in the setup checklist is done and checked on the sandbox, with the result recorded in VERSION_CONTROL.md §19, except the Vercel full-history setting, which Phase 2 settles.
+- [x] Every item in the setup checklist is done and checked on the sandbox, with the result recorded in VERSION_CONTROL.md §19.
 
 ## Phase 1: Write the format by hand
 
@@ -151,8 +151,8 @@ Each item is a small experiment on a `spike/<topic>` branch that is never merged
 
 Work:
 
-- [ ] Vercel gives the build full Git history with `VERCEL_DEEP_CLONE=true`, or the `git fetch --unshallow` fallback works with the owner and repository read from Vercel's environment (VERSION_CONTROL.md §15.2).
-- [ ] Vercel keeps `.next/cache/dot/` between builds.
+- [x] Vercel gives the build full Git history with `VERCEL_DEEP_CLONE=true`, or the `git fetch --unshallow` fallback works with the owner and repository read from Vercel's environment (VERSION_CONTROL.md §15.2).
+- [x] Vercel keeps `.next/cache/dot/` between builds.
 - [ ] Next.js 16 serves a top-level `[id]` route beside the homepage and pages under `src/app/-/`, both with no dots and with some. Confirm how route groups, metadata files, `public/` and `/_next/` map to URLs (VERSION_CONTROL.md H2).
 - [ ] fumadocs-mdx meets the three requirements in ARCHITECTURE.md §14.1; if not, bodies are compiled with `@mdx-js/mdx` directly. Confirm the versions in §14.1 exist and fit.
 - [ ] Choose the YAML library. Confirm that under its core schema dates stay strings and duplicate keys and custom tags fail.
@@ -406,7 +406,7 @@ GitHub Actions, in `.github/workflows/check.yml`:
 Vercel:
 
 - [ ] Project connected to the repository, with `main` as the production branch and previews for other branches.
-- [ ] Full history, set up the way Phase 2 found works, for example `VERCEL_DEEP_CLONE=true`.
+- [ ] Full history: the environment variable `VERCEL_DEEP_CLONE=true` for Production and Preview. The build's unshallow fallback covers any build where it doesn't take effect (VERSION_CONTROL.md §15.2).
 - [ ] Build cache on, so `.next/cache/dot/` persists.
 - [ ] Email on failed builds.
 
