@@ -1060,7 +1060,7 @@ Feed generation uses build-time history. Rewriting published commits could make 
 | --- | --- |
 | Framework | Next.js 16 on Vercel |
 | Rendering | Every page prerendered at build time; Cache Components off |
-| Content | fumadocs-mdx 15, if it meets the requirements below |
+| Content | `@mdx-js/mdx` 3, compiling bodies that `parse` has split from their frontmatter |
 | Utilities | Selected fumadocs-core 16 helpers |
 | UI | Custom; no fumadocs-ui |
 | Validation | Zod 4 |
@@ -1075,9 +1075,9 @@ Whatever compiles MDX must meet three requirements:
 
 1. Frontmatter comes from `parse` and is validated with the schema in §14.2. Nothing else parses or reinterprets it.
 2. A dot’s id is its file or bundle name and its URL is `/<id>` whatever folder it is in.
-3. Dates such as “last revisited” come from `history.json` by id. No hook in the MDX layer, such as fumadocs’ last-modified support, is used.
+3. Dates such as “last revisited” come from `history.json` by id. No hook in the MDX layer, such as a last-modified plugin, is used.
 
-If fumadocs-mdx cannot be configured this way, bodies are compiled with `@mdx-js/mdx` directly. The versions and APIs need verifying against the project before implementation (§19).
+Bodies are therefore compiled with `@mdx-js/mdx` directly. `parse` splits off the frontmatter, and the dot page finds the dot by id and compiles its body at build time. fumadocs-mdx was the first choice but fails requirement 1: its loader reads every file’s frontmatter with its own parser before any setting applies, and that parser accepts files `parse` rejects, such as one with a custom YAML tag or a leading byte-order mark (VERSION_CONTROL.md §19). Remark plugins on the compiler’s syntax tree enforce the content rules in §2.6 and resolve a bundle’s relative asset paths to `/<id>/<path>`.
 
 ### 14.2 Content schema
 
@@ -1126,9 +1126,7 @@ The schema validates `parse(b).frontmatter` for every dot at `HEAD` and in the w
 
 ### 14.3 Compiler and historical content
 
-The default MDX compiler is the starting choice.
-
-`compiler: "satteri"` is a possible optimisation if compilation is measured to be a bottleneck. Its availability and compatibility need verifying before use.
+`@mdx-js/mdx` is the compiler. A faster one, such as satteri, is considered only if compilation is measured to be a bottleneck.
 
 Preserving historical source does not require recompiling historical components. Current component compatibility still needs deliberate maintenance.
 
@@ -1257,7 +1255,6 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `.husky/pre-push` | Blocks pushes that would fail the build |
 | `vcs/overrides.json` | Corrections for published commits; absent when there are none |
 | `.gitattributes` | LF line endings for dot files |
-| `source.config.ts` | MDX configuration, if fumadocs-mdx is used |
 
 Paths for saved investigations, graph positions, suggestion feedback and semantic caches are open (§19).
 
@@ -1310,7 +1307,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Time intentions | Return dates for dots, review intervals, resurfacing open questions, reminders during quiet periods | §8.3, §16.2 |
 | Feed | Final item limit | §13.5 |
 | Editor integration | Hints while writing, in an editor or watch mode | §8.7 |
-| Implementation verification | fumadocs-mdx against §14.1’s requirements and the items in VERSION_CONTROL.md §19 | §14, §16 |
+| Implementation verification | The items in VERSION_CONTROL.md §19 | §14, §16 |
 | Performance | Real content, index and graph sizes; compilation and semantic costs; platform limits | §17 |
 
 The build order up to a first release is in [ROADMAP.md](ROADMAP.md). The areas above are better decided with real writing in the repository.
@@ -1332,6 +1329,7 @@ The build order up to a first release is in [ROADMAP.md](ROADMAP.md). The areas 
 | Stateless “never ask twice” matching | Insufficient. Added-line matching cannot remember decisions; review decisions live in history instead. |
 | Raw commit order as thought ancestry | Insufficient. Repository snapshots include unrelated writing. |
 | Rewriting published history | Excluded. It changes identities and obscures provenance; overrides correct published commits instead. |
+| fumadocs-mdx for compiling dots | Excluded. Its loader reads frontmatter with its own parser, so `parse` would not be the only reader (§14.1). |
 | Executing historical MDX versions | Excluded. Source history should not depend on past component implementations. |
 | Per-file or per-commit Git processes | Excluded. Repeated history traversal scales poorly. |
 | Parsing `git log -p` output | Replaced by reading Git objects directly (VERSION_CONTROL.md §12). It missed moves in untagged commits and had no reliable framing. |

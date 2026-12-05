@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 2. Phases 0 and 1 are done.
-> **Next action:** the remaining Phase 2 experiments, in order: fumadocs-mdx, the YAML parser and Git reading speed. The Vercel history, cache and Next.js route experiments are done (VERSION_CONTROL.md §19).
+> **Next action:** the remaining Phase 2 experiments, in order: the YAML parser and Git reading speed. The Vercel history, cache, Next.js route and MDX experiments are done (VERSION_CONTROL.md §19).
 
 ## In short
 
@@ -154,7 +154,7 @@ Work:
 - [x] Vercel gives the build full Git history with `VERCEL_DEEP_CLONE=true`, or the `git fetch --unshallow` fallback works with the owner and repository read from Vercel's environment (VERSION_CONTROL.md §15.2).
 - [x] Vercel keeps `.next/cache/dot/` between builds.
 - [x] Next.js 16 serves a top-level `[id]` route beside the homepage and pages under `src/app/-/`, both with no dots and with some. Confirm how route groups, metadata files, `public/` and `/_next/` map to URLs (VERSION_CONTROL.md H2).
-- [ ] fumadocs-mdx meets the three requirements in ARCHITECTURE.md §14.1; if not, bodies are compiled with `@mdx-js/mdx` directly. Confirm the versions in §14.1 exist and fit.
+- [x] fumadocs-mdx meets the three requirements in ARCHITECTURE.md §14.1; if not, bodies are compiled with `@mdx-js/mdx` directly. Confirm the versions in §14.1 exist and fit.
 - [ ] Choose the YAML library. Confirm that under its core schema dates stay strings and duplicate keys and custom tags fail.
 - [ ] Measure `git cat-file --batch` throughput on a throwaway synthetic repository of about 3,650 dots and 12,000 commits. Its generator is deleted with the branch; Phase 5 builds a proper one.
 
@@ -286,8 +286,9 @@ Work:
 - [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The `build` and `dev` scripts use them.
 - [ ] The build log prints the findings summary.
 - [ ] The unshallow fallback from Phase 2, with the owner and repository taken from the build environment.
-- [ ] The MDX pipeline chosen in Phase 2, with frontmatter coming only from `parse`.
-- [ ] In development the content schema also checks the working tree, and a dot that is not committed yet still renders.
+- [ ] Bodies compiled with `@mdx-js/mdx` after `parse` splits off the frontmatter (ARCHITECTURE.md §14.1). Error positions count from the top of the dot's file, not from the start of its body.
+- [ ] In development the content schema also checks the working tree, and a dot that is not committed yet still renders, on its first request (see the friction log).
+- [ ] Decide whether `next dev` may write `AGENTS.md` to the repository root (see the friction log).
 - [ ] MDX restrictions: no imports, exports or computation; props are plain data.
 - [ ] Body links must point to dots that exist at `HEAD`.
 - [ ] Turn off Cache Components and Partial Prefetching in `next.config.ts`. Every dynamic route sets `dynamicParams = false` and every route handler is prerendered (ARCHITECTURE.md §14.1).
@@ -425,3 +426,6 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **Retiring a dot had no stated commit type.** It wasn't clear whether a frontmatter-only change such as `status: abandoned` counts as a revision. *Fixed in the spec: retire with a `revise:` whose reason says why, and frontmatter is part of a dot's content (ARCHITECTURE.md §2.7, VERSION_CONTROL.md §5).*
 - **Each writing commit repeats things by hand.** The id appears in the filename and the `Dot:` line, the title in the frontmatter and the subject, and a plain revisit needs `git commit --allow-empty`. Easy to mistype. *Moved to Phase 6: the CLI writes these.*
 - **Nothing caught the deliberate mistake.** `7f5ac83` is a `revise:` with no reason. *Expected; Phase 4 must reject it and fix it with an override.*
+- **A new dot is a 404 at first in `next dev`.** In the Phase 2 MDX experiment, a dot created while the dev server was running was a 404 on its first request and rendered from the second. *Moved to Phase 7.*
+- **`next dev` writes `AGENTS.md`.** Next.js 16.4 adds an `AGENTS.md` for AI coding tools to the repository root whenever the dev server starts. *Moved to Phase 7: commit it, or set `agentRules: false` in `next.config.ts`.*
+- **Stale dev types break `typecheck` after switching branches.** `next dev` writes route types to `.next/dev/types/`, which `tsconfig.json` includes and `next typegen` does not refresh. Back on `main` after the MDX experiment, they still named the spike's routes and `bun run check` failed until the folder was deleted. *Moved to Phase 7, with `scripts/dev.ts`.*

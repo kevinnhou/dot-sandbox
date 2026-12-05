@@ -669,6 +669,12 @@ Checked against Next.js 16.4.6 on 2026-12-05, with `next build` and `next start`
 - On Vercel, anything stored as `<path>/index` is also served at `<path>`. `/index` served the homepage, and with a dot named `index` both `/` and `/index` served the dot instead. A bundle file `sub/index` was also served at `/<id>/sub`, and a file named `index` at the top of a bundle competed with the dot's page for `/<id>`; the page won. A file named `index.txt` was served only at its own name. Under `next start`, `/index` was a 404 and nothing was served twice. Hence the reserved name (§5).
 - With `cacheComponents` on, a build with no dots fails ("When using Cache Components, all `generateStaticParams` functions must return at least one result"). `dynamicParams` is unavailable, so an unknown id is rendered on request: its first request answers 200 with the not-found page and later ones 404. The asset route was rendered on request rather than prerendered. With it off and `dynamicParams = false`, the build passes with no dots, unknown ids and moments are 404s at once and every page and asset is prerendered. A route handler without parameters, such as `feed.xml`, needs `dynamic = "force-static"` to be prerendered (ARCHITECTURE.md §14.1).
 
+Checked against Next.js 16.4.6 on 2026-12-05, locally and on a Vercel preview deployment of `dot-sandbox`:
+
+- fumadocs-mdx 15.6.6 and fumadocs-core 16.19.11 are the current releases and install beside Next.js 16.4.6, React 19.3.0 and Zod 4.
+- fumadocs-mdx's loader reads every file's frontmatter with fumadocs-core's own reader, a regular expression and the `yaml` package, before any setting applies; a collection's schema only sees the result. It also merges in an `export const frontmatter` from the MDX and reads a `staticParams` key. That reader accepts files `parse` rejects: a custom tag (with a warning), a leading byte-order mark and frontmatter closed by a line `--- x` or `----`. Principle 6 therefore rules it out (ARCHITECTURE.md §14.1).
+- `@mdx-js/mdx` 3.1.1 compiled the body of every sandbox dot in a prerendered `[id]` page, and the build also passed with no dots. A remark plugin on its syntax tree rejected imports, exports, expressions, spread props and props that are not plain data, naming the file, line and column, and let plain-data props through. Another turned `sketch.svg` in `two-paths` into `/two-paths/sketch.svg`.
+
 Not yet verified:
 
 - Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
