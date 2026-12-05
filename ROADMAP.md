@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 4. Phases 0 to 3 are done.
-> **Next action:** start Phase 4: run `bun outdated`, try TypeScript 7 on its own (see the friction log), then Step 4.1, starting with well-formed trees.
+> **Next action:** Step 4.1, starting with well-formed trees.
 
 ## In short
 
@@ -193,7 +193,7 @@ Done when:
 
 **Goal:** every rule checked on every commit, locally and in CI. **Size:** large, in three steps. **Spec:** VERSION_CONTROL.md §6–9, §14.
 
-- [ ] First, TypeScript 7 tried on its own: adopted, or the reason to wait added to the friction log.
+- [x] First, TypeScript 7 tried on its own: adopted, or the reason to wait added to the friction log.
 
 **Step 4.1: The rules**
 
@@ -437,6 +437,7 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **Stale dev types break `typecheck` after switching branches.** `next dev` writes route types to `.next/dev/types/`, which `tsconfig.json` includes and `next typegen` does not refresh. Back on `main` after the MDX experiment, they still named the spike's routes and `bun run check` failed until the folder was deleted. *Moved to Phase 7, with `scripts/dev.ts`.*
 - **Biome now formats Markdown.** Ultracite 8.3 turns on Biome 2.6's Markdown formatter, which pads every table in the specs to equal column widths and rewrites `*emphasis*` as `_emphasis_`. Editing one cell would then re-pad the whole table. *Fixed: `biome.json` turns Markdown formatting off, so the docs stay as written (Phase 3).*
 - **Two major updates are waiting.** At the start of Phase 3, `bun outdated` offered TypeScript 7 and `@types/node` 26. *TypeScript 7 is a new compiler; Next.js 16.5 supports it by running the command-line `tsc` (its docs, `config/typescript.md`). Moved to the start of Phase 4, tried on its own rather than mid-phase. `@types/node` follows the Node version the build runs on, which Phase 7 settles with `scripts/build.ts`.*
+- **TypeScript 7 waits.** Tried at the start of Phase 4, 7.0.2 passed `bun run check` locally and in CI, and type-checked in 0.7 s instead of 1.6 s. It needed one change: TypeScript 6 and later no longer load every installed `@types` package, so `tsconfig.json` has to name Bun's types. *Waiting: TypeScript 7 has no editor server in `node_modules/typescript/lib`, where `.vscode/settings.json` points the editor, so the editor would fall back to its own TypeScript and lose Next.js's plugin, all to save under a second. The TypeScript version never changes what history holds, so adopting it later costs nothing. Try again when the editor supports it or type-checking gets slow.*
 - **TypeScript rejected named capture groups.** `tsconfig.json` targeted ES2017, where TypeScript 5.9 rejects the named groups in regular expressions that the linter asks for. *Fixed: it targets ES2022 (Phase 3). Next.js picks its output targets from Browserslist, not `tsconfig.json`, so only type-checking changed.*
 - **`cat-file --batch` flushes after every object.** On this repository the object reader kept pace with Git alone, about 80,000 small objects a second, well short of the 210,000 measured in Phase 2. `git cat-file --batch-command --buffer`, which flushes only when asked, was about 25% faster on the same reads. *Moved to Phase 5: measure it on the synthetic repository before changing the protocol in §12.1.*
 - **A copy of the sandbox history would have crossed into the real repo.** Phase 3 first saved the sandbox's history, dots included, as a test fixture. Go-live copies everything but `dots/` and `vcs/`, so the copy would have become a permanent part of the real repo's history, with another binary copy for every refresh. *Fixed: Principle 9 now covers history, test data included. Tests build every repository they read, seeded random histories replace the copy, and from Phase 4 the sandbox's own build reads its real history.*
