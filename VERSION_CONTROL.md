@@ -403,10 +403,9 @@ Recording outcomes:
 
 Extraction uses a constant number of Git processes:
 
-1. `git rev-parse --show-object-format` must print `sha1` (P3).
-2. `git rev-parse --is-shallow-repository` must print `false`.
-3. `git rev-parse --verify HEAD` gives the starting commit. An unborn `HEAD` gives an empty chain.
-4. One `git cat-file --batch` process serves every object read.
+1. `git rev-parse --show-object-format --is-shallow-repository --verify --quiet HEAD` answers three questions at once. The object format must be `sha1` (P3), the repository must not be shallow, and the third line is the starting commit.
+2. If `HEAD` does not resolve, `rev-parse` exits 1, which it also does when `HEAD`'s branch exists but is damaged. `git symbolic-ref --quiet --no-recurse HEAD` names the branch and `git show-ref --exists <branch>` (Git 2.43) must exit 2, meaning the branch does not exist: `HEAD` is unborn and the chain is empty. Anything else fails, so a damaged repository never reads as an empty one.
+3. One `git cat-file --batch` process serves every object read.
 
 No other Git command runs during extraction: no `git log`, no text diff output to parse and no process per file or per commit.
 
@@ -414,7 +413,7 @@ No other Git command runs during extraction: no `git log`, no text diff output t
 
 Starting at `HEAD`, read each commit object and follow its first parent until reaching a root commit. Commits already in the fact cache (§13) supply their parent from the cache and are not read again.
 
-If `cat-file` reports any commit or tree on the chain as missing, extraction fails with "incomplete history". By A5 this catches a shallow clone even if step 2 were skipped.
+If `cat-file` reports any commit or tree on the chain as missing, extraction fails with "incomplete history". By A5 this catches a shallow clone even if the shallow check in §12.1 were skipped.
 
 ### 12.3 Facts
 
@@ -645,6 +644,11 @@ Checked against Git 2.54.0 in a scratch repository on 2026-12-03:
 - For `git commit -a` and `git commit <paths>`, hooks see `GIT_INDEX_FILE` and `git write-tree` in a hook equals the final tree.
 - `post-commit` runs after `commit`, `commit --amend`, `cherry-pick`, `revert`, `merge --squash` followed by `commit` and once per commit replayed by `rebase`. During a rebase the `rebase-merge` directory exists. `post-rewrite` runs once after a rebase with argument `rebase` and after an amend with argument `amend` (A8).
 - `pre-push` receives the ref lines on stdin and a non-zero exit leaves the remote unchanged (A8).
+
+Checked against Git 2.54.0 in scratch repositories on 2026-12-05, for §12.1:
+
+- `git rev-parse --show-object-format --is-shallow-repository --verify --quiet HEAD` prints all three answers. With an unborn `HEAD` it prints the first two and exits 1. With `HEAD` naming a commit that is not in the repository, it prints that SHA and exits 0, so `cat-file` then reports it missing.
+- With `HEAD`'s branch file damaged it also prints the first two answers and exits 1, as for an unborn `HEAD`. `git symbolic-ref HEAD` then fails, while `--no-recurse` still names the branch. `git show-ref --exists <branch>` exits 2 for a branch that does not exist, including an orphan branch beside others, and 1 for the damaged one.
 
 Checked in this repository on 2026-12-05:
 
