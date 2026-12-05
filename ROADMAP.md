@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 2. Phases 0 and 1 are done.
-> **Next action:** the next Phase 2 experiment: Next.js routes. The Vercel history and cache experiments are done (VERSION_CONTROL.md §19).
+> **Next action:** the remaining Phase 2 experiments, in order: Next.js routes, fumadocs-mdx, the YAML parser and Git reading speed. The Vercel history and cache experiments are done (VERSION_CONTROL.md §19).
 
 ## In short
 
