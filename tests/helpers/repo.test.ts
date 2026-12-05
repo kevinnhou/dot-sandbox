@@ -36,6 +36,24 @@ describe("test repositories", () => {
     expect(new Set(scopes)).toEqual(new Set(["command", "local"]));
   });
 
+  test("keep names that differ only in letter case apart", () => {
+    using repo = createRepo();
+    repo.git(
+      ["fast-import", "--quiet"],
+      [
+        "commit refs/heads/main",
+        "committer A <a@example.com> 0 +0000",
+        "data 0",
+        "M 100644 inline a",
+        "data 0",
+        "M 100644 inline A",
+        "data 0",
+        "",
+      ].join("\n")
+    );
+    expect(repo.git(["ls-tree", "--name-only", "main"])).toBe("A\na\n");
+  });
+
   test("ignore the caller's Git variables", () => {
     process.env.GIT_DIR = "/nonexistent/.git";
     process.env.GIT_INDEX_FILE = "/nonexistent/index";

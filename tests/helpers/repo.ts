@@ -1,8 +1,8 @@
 // Builds small Git repositories for tests. Every repository is made the same
 // way on any machine: personal and system Git settings are ignored, and the
-// identity, dates, branch name and line endings are fixed, with signing and
-// hooks off (ROADMAP.md, engineering ground rules). The same steps therefore
-// give the same commit SHAs everywhere.
+// identity, dates, branch name, line endings and letter case are fixed, with
+// signing and hooks off (ROADMAP.md, engineering ground rules). The same
+// steps therefore give the same commit SHAs everywhere.
 import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
@@ -24,6 +24,9 @@ const settings: Record<string, string> = {
   "commit.gpgSign": "false",
   "core.autocrlf": "false",
   "core.hooksPath": "/dev/null",
+  // `git init` turns this on where the file system ignores case, as macOS
+  // does, and fast-import then merges `a.mdx` and `A.mdx` into one file.
+  "core.ignoreCase": "false",
   "core.quotePath": "false",
   "gc.auto": "0",
   "init.defaultBranch": "main",
@@ -77,6 +80,8 @@ export interface TestRepo {
   readonly env: NodeJS.ProcessEnv;
   /** Runs Git in the working tree and returns its output; throws if it fails. */
   git: (args: string[], input?: string | Uint8Array) => string;
+  /** Runs Git like `git`, returning its output as bytes. */
+  gitBytes: (args: string[], input?: string | Uint8Array) => Buffer;
   /** Moves a file or folder in the working tree, creating the new folders. */
   move: (from: string, to: string) => void;
   /** Removes a file or folder from the working tree. */
@@ -156,7 +161,7 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
       input: input ?? "",
     });
 
-  const git = (
+  const gitBytes = (
     args: string[],
     input?: string | Uint8Array,
     extraEnv?: Record<string, string>
@@ -167,8 +172,13 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
         `git ${args.join(" ")} failed (${result.status}): ${result.stderr.toString()}`
       );
     }
-    return result.stdout.toString();
+    return result.stdout;
   };
+  const git = (
+    args: string[],
+    input?: string | Uint8Array,
+    extraEnv?: Record<string, string>
+  ) => gitBytes(args, input, extraEnv).toString();
 
   const nextCommitTime = () => {
     const head = run(["log", "-1", "--format=%ct", "HEAD"]);
@@ -185,6 +195,7 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
     dir,
     env,
     git: (args, input) => git(args, input),
+    gitBytes: (args, input) => gitBytes(args, input),
     write(file, content) {
       mkdirSync(dirname(path(file)), { recursive: true });
       writeFileSync(path(file), content);

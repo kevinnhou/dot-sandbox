@@ -1,20 +1,27 @@
 // Seeded random histories: dots written, moved and removed, bundles
-// appearing and dissolving, files and folders swapping names and ids
-// repeating, in combinations no one would think to write. The same seed
-// gives the same history on any machine.
+// appearing and dissolving, files and folders swapping names, ids repeating,
+// names differing only in case, files changing mode and edges appearing,
+// breaking and forming loops, in combinations no one would think to write.
+// The same seed gives the same history on any machine.
 import { createHash } from "node:crypto";
+import type { File, ImportedCommit } from "./import";
+import { importHistory } from "./import";
 import type { TestRepo } from "./repo";
-import { COMMIT_INTERVAL, createRepo, FIRST_COMMIT_TIME } from "./repo";
 
-const FOLDERS = ["dots", "dots/a", "dots/a/b", "dots/c"];
-const NAMES = ["a", "b", "c", "index"];
-const ASSETS = ["p.png", "x/q.svg"];
+const FOLDERS = ["dots", "dots/a", "dots/a/b", "dots/c", "dots/A"];
+const NAMES = ["a", "b", "c", "index", "A"];
+const ASSETS = ["p.png", "x/q.svg", "index"];
 const TEXTS = [
   "---\ntitle: One\n---\nOne\n",
   "---\ntitle: Two\n---\nTwo\n",
   "---\r\ntitle: One\r\n---\r\nOne\r\n",
   "No frontmatter\n",
+  "---\ntitle: Three\ncontinues: [a, b, c]\n---\nThree\n",
+  "---\ntitle: Four\ncontinues: [b, c]\n---\nFour\n",
+  "---\ntitle: Five\nassumes:\n  - id: a\n    quote: One\n---\nFive\n",
+  "---\ntitle: Six\ncontinues: c\n---\nSix\n",
 ];
+const MODES = ["100644", "100755", "120000"];
 
 /** Numbers in [0, 1), the same for the same seed on any machine. */
 function generator(seed: number): () => number {
@@ -25,9 +32,6 @@ function generator(seed: number): () => number {
     return digest.readUInt32BE(0) / 2 ** 32;
   };
 }
-
-/** `data` in Git's fast-import format: a byte count, then the bytes. */
-const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
 
 /**
  * A repository of `commits` random commits after a first one. The files
@@ -40,6 +44,8 @@ export function randomHistory(seed: number, commits: number): TestRepo {
 
   /** Every file, by path: the tree of the commit being made. */
   const files = new Map<string, string>([["README.md", "Start\n"]]);
+  /** Files whose mode is not 100644. */
+  const modes = new Map<string, string>();
   const within = (path: string) =>
     [...files.keys()].filter((f) => f === path || f.startsWith(`${path}/`));
   const isFolder = (path: string) => within(path).some((f) => f !== path);
@@ -71,6 +77,7 @@ export function randomHistory(seed: number, commits: number): TestRepo {
   const remove = (path: string) => {
     for (const file of within(path)) {
       files.delete(file);
+      modes.delete(file);
     }
   };
 
@@ -106,8 +113,14 @@ export function randomHistory(seed: number, commits: number): TestRepo {
         !`${to}/`.startsWith(`${from}/`)
       ) {
         for (const file of within(from)) {
-          files.set(`${to}${file.slice(from.length)}`, files.get(file) ?? "");
+          const moved = `${to}${file.slice(from.length)}`;
+          files.set(moved, files.get(file) ?? "");
           files.delete(file);
+          const mode = modes.get(file);
+          modes.delete(file);
+          if (mode) {
+            modes.set(moved, mode);
+          }
         }
       }
     },
@@ -121,25 +134,34 @@ export function randomHistory(seed: number, commits: number): TestRepo {
       }
     },
     () => files.set("README.md", `${next()}\n`),
+    () => {
+      // A file becomes executable or a symbolic link, or ordinary again.
+      const path = pick(paths().filter((p) => files.has(p)));
+      const mode = pick(MODES);
+      if (path && mode === "100644") {
+        modes.delete(path);
+      } else if (path) {
+        modes.set(path, mode);
+      }
+    },
   ];
 
-  let stream = "";
+  const commitsMade: ImportedCommit[] = [];
   for (let i = 0; i <= commits; i += 1) {
     if (i > 0) {
       for (let n = 1 + Math.floor(next() * 3); n > 0; n -= 1) {
         pick(operations)();
       }
     }
-    const time = FIRST_COMMIT_TIME + i * COMMIT_INTERVAL;
-    stream += "commit refs/heads/main\n";
-    stream += `committer Test Author <author@example.com> ${time} +0000\n`;
-    stream += data(i === 0 ? "chore: start\n" : `chore: step ${i}\n`);
-    stream += "deleteall\n";
+    const tree: Record<string, File> = {};
     for (const [path, content] of files) {
-      stream += `M 100644 inline ${path}\n${data(content)}`;
+      const mode = modes.get(path);
+      tree[path] = mode ? { content, mode } : content;
     }
+    commitsMade.push({
+      files: tree,
+      message: i === 0 ? "chore: start\n" : `chore: step ${i}\n`,
+    });
   }
-  const repo = createRepo();
-  repo.git(["fast-import", "--quiet"], stream);
-  return repo;
+  return importHistory(commitsMade);
 }

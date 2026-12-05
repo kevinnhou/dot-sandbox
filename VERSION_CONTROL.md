@@ -95,13 +95,15 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text after the closing `---` line. Under the core schema `2026-10-15` is a string, not a date. Tags outside the core schema include YAML 1.1's `!!timestamp`, `!!binary` and `!!set`. Aliases are excluded because one can expand exponentially and frontmatter has no need for them. Rule 4 stops parse silently changing a value: without it `.inf` and `.nan` become `null`, a long number loses digits and the keys `1` and `"1"` merge (§19). Parse does not apply the content schema, so schema changes never change how old blobs parse.
 
-**Edges.** A dot's frontmatter may contain `continues` and `assumes`. Each, when present, is a list whose entries are either an id or a mapping with key `id` (an id) and optional key `quote` (a non-empty string or a non-empty list of non-empty strings) and no other keys. An entry yields the edge `(type, target, quotes)`, where `quotes` is the set of its quote strings, empty for the short form. A dot's edges are well-shaped when both keys have this form and no `(type, target)` pair appears twice.
+**Edges.** A dot's frontmatter may contain `continues` and `assumes`. Each, when present, is a list whose entries are either an id (a string that matches the id pattern) or a mapping with key `id` (an id) and optional key `quote` (a quote or a non-empty list of quotes) and no other keys. A quote is a string whose normalised text is not empty: one of whitespace alone would match any text. An entry yields the edge `(type, target, quotes)`, where `quotes` is the set of its quote strings, empty for the short form. A dot's edges are well-shaped when both keys have this form and no `(type, target)` pair appears twice.
 
 **Withdrawn.** A dot is withdrawn when its frontmatter has `status` equal to `"abandoned"`.
 
 **Whitespace.** The characters JavaScript's `\s` matched in 2026: U+0009–U+000D, U+0020, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF. The set is listed rather than left to the runtime, so an update to Unicode cannot change how history is read. Wherever a rule says whitespace or a pattern uses `\s`, it means this set.
 
 **Normalised text.** `norm(s)` replaces CRLF with LF, replaces every maximal run of whitespace with one space and trims leading and trailing whitespace.
+
+**Letter case.** Comparing case-insensitively folds only the letters A–Z to a–z, so that, like whitespace, it cannot change with a Unicode update. Patterns written with `/i` ignore case the same way.
 
 **Snapshot.** For a well-formed commit `c` (§6), `S(c)` maps each id to its dot in `tree(c)`. For an overridden commit that is not well-formed, `S(c) = S(p)` (§9.1). The empty tree is well-formed and its snapshot is empty. `edges(x, c)` and "withdrawn at `c`" are read from `S(c)(x)`.
 
@@ -124,7 +126,7 @@ A tree is well-formed when:
 - **W5.** No two dots have the same id.
 - **W6.** Every dot's text parses (is not `⊥`) and its edges are well-shaped.
 - **W7.** Every edge's target is the id of a dot in the same tree and no dot has an edge to itself.
-- **W8.** The `continues` edges form no cycle.
+- **W8.** The `continues` edges form no cycle of two or more dots. W7 already rules out a dot that continues itself.
 
 A commit is well-formed when its tree is.
 
@@ -443,20 +445,22 @@ Each path appears at most once in `changes`. A path whose entry changes type, su
 
 Rename detection is not used. Identity comes from names, not from matching content.
 
-Every blob that appears as a `to` entry with a `.mdx` name is parsed once and the result, with its edges and whether it is withdrawn, is stored in the blob cache. By induction along the chain, every text blob in `tree(c_j)` was parsed at or before `c_j`.
+Every blob that appears as a `to` entry with a `.mdx` name is parsed once and the result, with its edges, a digest of its normalised text for comparing content (§5) and whether it is withdrawn, is stored in the blob cache. By induction along the chain, every text blob in `tree(c_j)` was parsed at or before `c_j`.
 
 ### 12.4 Fold
 
 Process the chain from `c_0` to `c_n`, keeping:
 
 - `entries`: path → entry under `dots/`, equal to `tree(c)` restricted to `dots/` after each step.
-- The dots derived from it, the snapshot and counts of W1–W8 violations, updated per change.
+- The dots derived from it, the snapshot and the W1–W8 violations, each kept with the entry, dot, id or edge it is about and re-checked only when a change can affect it.
 - `ever`, `versions` and the first commit for each `(id, version)` pair.
 - For each edge instance: its start, its latest check, its latest deferral and `rel` at those commits.
 
 For each commit: record the state before, apply `changes`, record the state after, classify the message (§7.4) with overrides applied (§9), evaluate the rules (§8), emit a moment if one is due and update the review state (§11).
 
 The fold applies every commit's changes, including non-editorial, rejected and overridden ones, so `entries` always equals the real tree.
+
+A commit that is neither well-formed nor overridden fails the build, and its snapshot is undefined (§5). The fold carries on regardless, letting the dot with the first path stand for an id that more than one dot has, so that one build reports every problem.
 
 The snapshot is kept apart from the dots in the tree. It follows them except where §9.1 holds it at `S(p)`, and an id whose dot changes while it is held is brought up to date when it next follows them. Δ, `ever` and `versions` are all read from the snapshot, so a held stretch hides no change from them.
 
@@ -476,7 +480,7 @@ There are two caches, both under `.next/cache/dot/`:
 
 | Cache | Key | Value |
 | --- | --- | --- |
-| Blob | `(PARSER_VERSION, blob sha)` | `parse(b)`, its edges and whether it is withdrawn |
+| Blob | `(PARSER_VERSION, blob sha)` | `parse(b)`, its edges, the digest of its normalised text and whether it is withdrawn |
 | Fact | `(PARSER_VERSION, commit sha)` | `Facts` |
 
 Rules, overrides and review state are not cached. The fold runs in full on every build, so changing a rule or an override never requires invalidating a cache.

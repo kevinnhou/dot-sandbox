@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 4. Phases 0 to 3 are done.
-> **Next action:** Step 4.1, starting with well-formed trees.
+> **Next action:** Step 4.1: commit messages (§7).
 
 ## In short
 
@@ -197,7 +197,7 @@ Done when:
 
 **Step 4.1: The rules**
 
-- [ ] Well-formed trees (§6). W5 makes a repeated id an error; until then the fold lets the dot with the first path stand for it.
+- [x] Well-formed trees (§6), kept up to date one change at a time and compared on every commit of the seeded random histories with a check from scratch. A repeated id is an error (W5); the fold still lets the dot with the first path stand for it, so one build reports every problem.
 - [ ] Commit messages: normalisation, grammar, trailers and classification (§7).
 - [ ] Rules for all commits, editorial commits and review trailers (§8.1–8.3).
 - [ ] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve.
@@ -441,3 +441,4 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **TypeScript rejected named capture groups.** `tsconfig.json` targeted ES2017, where TypeScript 5.9 rejects the named groups in regular expressions that the linter asks for. *Fixed: it targets ES2022 (Phase 3). Next.js picks its output targets from Browserslist, not `tsconfig.json`, so only type-checking changed.*
 - **`cat-file --batch` flushes after every object.** On this repository the object reader kept pace with Git alone, about 80,000 small objects a second, well short of the 210,000 measured in Phase 2. `git cat-file --batch-command --buffer`, which flushes only when asked, was about 25% faster on the same reads. *Moved to Phase 5: measure it on the synthetic repository before changing the protocol in §12.1.*
 - **A copy of the sandbox history would have crossed into the real repo.** Phase 3 first saved the sandbox's history, dots included, as a test fixture. Go-live copies everything but `dots/` and `vcs/`, so the copy would have become a permanent part of the real repo's history, with another binary copy for every refresh. *Fixed: Principle 9 now covers history, test data included. Tests build every repository they read, seeded random histories replace the copy, and from Phase 4 the sandbox's own build reads its real history.*
+- **Test repositories depended on the file system's letter case.** On macOS, `git init` turns on `core.ignoreCase`, and `git fast-import` then merged `a.mdx` and `A.mdx` into one file, so a seeded history differed between this laptop and CI. *Fixed: the test helper turns it off (Phase 4).*

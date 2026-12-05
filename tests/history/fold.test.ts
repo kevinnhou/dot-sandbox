@@ -98,25 +98,29 @@ describe("the fold", () => {
     );
     expect(texts).toHaveLength(2);
     expect(texts[0]).toEqual(texts[1]);
-    expect(texts[0]).toEqual({
+    expect(texts[0]?.parsed).toEqual({
       body: "Text\n",
       frontmatter: { title: "A" },
       ok: true,
     });
   });
 
-  test("tracks ids that more than one dot has", async () => {
+  test("lets the first path stand for an id that more than one dot has", async () => {
     using repo = createRepo();
     repo.write("dots/a.mdx", text("A"));
     repo.write("dots/habits/a.mdx", text("Another A"));
     repo.commit("chore: two dots named a\n");
     repo.remove("dots/a.mdx");
     repo.commit("chore: one again\n");
-    const duplicates: string[][] = [];
-    const extraction = await extractFrom(repo);
-    fold(extraction, (step) => duplicates.push([...step.duplicates]));
-    expect(duplicates).toEqual([["a"], []]);
-    await foldAgreesWithGit(repo);
+    const { steps } = await foldAgreesWithGit(repo);
+    expect(steps.map((s) => s.snapshot.get("a")?.path)).toEqual([
+      "dots/a.mdx",
+      "dots/habits/a.mdx",
+    ]);
+    expect(steps.map((s) => s.malformed.map((v) => v.rule))).toEqual([
+      ["W5"],
+      [],
+    ]);
   });
 
   test("gives an empty history for an empty repository", async () => {
@@ -145,8 +149,8 @@ describe("the fold", () => {
     repo.write("dots/b.mdx", "no frontmatter\n");
     repo.commit("chore: two texts\n");
     const { texts } = await extractFrom(repo);
-    expect(texts.get(repo.sha("HEAD:dots/a.mdx"))?.ok).toBe(true);
-    expect(texts.get(repo.sha("HEAD:dots/b.mdx"))?.ok).toBe(false);
+    expect(texts.get(repo.sha("HEAD:dots/a.mdx"))?.parsed.ok).toBe(true);
+    expect(texts.get(repo.sha("HEAD:dots/b.mdx"))?.parsed.ok).toBe(false);
   });
 });
 

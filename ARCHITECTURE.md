@@ -1340,7 +1340,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Ids use lowercase ASCII letters, digits and single hyphens, start with a letter and are never `index`. | An id is a URL and must never read as a number, a date, a file or the homepage. | VERSION_CONTROL.md §5 |
 | Dots are never renamed or deleted. Renaming removes one id and adds another, which the rules reject. A dot is retired with `status: abandoned`; taking one off the site needs an override, and its id is never reused. | Ids are URLs and relationship targets. | §2.7, VERSION_CONTROL.md G4, G5, §9.2 |
 | A dot is its name, never its content. Moving it keeps the dot; copying its text to a new name makes a new dot. | Names are exact, and nothing guesses identity from matching content. | VERSION_CONTROL.md §12.3 |
-| Under `dots/`, only folders and ordinary files: no symlinks, executables or submodules. Paths are UTF-8 and differ by more than letter case. | Every checkout on every system sees the same files. | VERSION_CONTROL.md W1, W2 |
+| Under `dots/`, only folders and ordinary files: no symlinks, executables or submodules. Paths are UTF-8 and differ by more than the case of the letters A–Z. Names that differ only in the case of other letters, such as `É` and `é`, or in how an accented letter is encoded, are not caught and can still clash on macOS and Windows. | Every checkout on every system sees the same files. Case is compared for A–Z alone so that a Unicode update cannot change a verdict. | VERSION_CONTROL.md W1, W2, §5 |
 | A bundle holds at least one asset, no `.mdx` file but its `index.mdx` and nothing named `index`. | Each content has one form, and Vercel also serves `<path>/index` at `<path>`. | VERSION_CONTROL.md W3, §5 |
 
 **Content**
@@ -1352,7 +1352,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Numbers are finite, and whole numbers lie within ±(2^53 − 1). | JSON would turn the rest into `null` or lose digits. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
-| Rules compare source text as written, so a quote includes any Markdown syntax in the passage. | The source is what was committed; rendering can change. | VERSION_CONTROL.md principle 6 |
+| Rules compare source text as written, so a quote includes any Markdown syntax in the passage. A quote of whitespace alone is not a quote. | The source is what was committed; rendering can change. A quote that normalises to nothing would match any text. | VERSION_CONTROL.md principle 6, §5 |
 | Whitespace is a fixed list of characters. | A Unicode update must not change how history is read. | VERSION_CONTROL.md §5 |
 
 **Commits and history**
