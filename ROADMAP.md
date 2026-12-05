@@ -1,0 +1,420 @@
+# [dot] Roadmap
+
+How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
+
+> **Where I am:** Phase 0.
+> **Next action:** work through the [repository setup checklist](#repository-setup-checklist) for the sandbox.
+
+## In short
+
+- The first release (the MVP) is **going live**: moving from the `dot-sandbox` repo to the real `kevinnhou/dot` and writing for real.
+- **Why the line is there:** once writing is real, every commit is permanent. The build re-checks all of history forever and published commits are never rewritten. So before go-live comes everything that decides what goes into history, enough of what reads it to prove those decisions in daily use and what a reader needs on day one. The rest, such as search and the graph, only reads history, so it can be added later at no cost.
+- There are eleven phases, 0 to 10. The large ones are split into steps, and every step ends with everything working.
+- Each phase has a list of work and a "done when" list. A phase is finished only when every "done when" box is ticked.
+- There are no dates. Phases end when they are done, and any of them can be paused.
+- Phase 1 (writing by hand) runs alongside Phase 2. Everything else is one phase at a time.
+- Work is pushed straight to `main`. A hook blocks bad pushes; CI and Vercel re-check every push.
+
+## Contents
+
+- [Principles](#principles)
+- [The MVP](#the-mvp)
+- [Working rules](#working-rules)
+- [How to use this file](#how-to-use-this-file)
+- [Phase 0: Groundwork](#phase-0-groundwork)
+- [Phase 1: Write the format by hand](#phase-1-write-the-format-by-hand)
+- [Phase 2: Answer the unknowns](#phase-2-answer-the-unknowns)
+- [Phase 3: Read history](#phase-3-read-history)
+- [Phase 4: Enforce the rules](#phase-4-enforce-the-rules)
+- [Phase 5: Moments, findings and speed](#phase-5-moments-findings-and-speed)
+- [Phase 6: The CLI](#phase-6-the-cli)
+- [Phase 7: First pages live](#phase-7-first-pages-live)
+- [Phase 8: The MVP site](#phase-8-the-mvp-site)
+- [Phase 9: Rehearsal](#phase-9-rehearsal)
+- [Phase 10: Go live](#phase-10-go-live)
+- [After the MVP](#after-the-mvp)
+- [Repository setup checklist](#repository-setup-checklist)
+- [Friction log](#friction-log)
+
+## Principles
+
+These keep the build slow, steady and free of debt. When a new question comes up, answer it at this level before making a special case.
+
+1. **History first, display later.** Before go-live, build three things: everything that decides what goes into history, enough of what reads it to prove those decisions in daily use and what a reader needs on day one. Everything else waits.
+2. **Use it before you freeze it.** A format is only proven once you have used the tools that read it. That is why findings, the CLI and the timeline are in the MVP, and why review commits are first written by hand (Phase 5) before the CLI fixes their format in code. A format change found this way is only cheap before go-live.
+3. **The spec is the test plan.** Every rule and every guarantee in VERSION_CONTROL.md gets a test named after it. A coverage test fails the check if one is missing.
+4. **The docs stay the source of truth.** When building shows a spec is wrong, the spec changes in the same commit as the code, not later.
+5. **Experiments are thrown away.** Unknowns are answered with small experiments on branches that are never merged. The answer goes into the docs and the code is deleted. Anything worth keeping is rebuilt properly in the phase that needs it.
+6. **Every step ends working.** At the end of every step, `bun run check` passes locally and in CI and, from Phase 7 on, the site deploys.
+7. **Decide open questions with real writing.** The items in ARCHITECTURE.md §19 are decided when real writing gives a reason, not in advance.
+8. **Add only what is needed.** A library, component or option is added when current work needs it, and every dependency is pinned to an exact version.
+9. **Nothing is tied to one repository.** Code and config never name the sandbox or the real repo; anything that needs to know comes from the environment. Writing (`dots/`) and overrides (`vcs/`) belong to the repository they were made in and never cross over. Go-live therefore carries only code, docs and config.
+
+## The MVP
+
+**In:**
+
+- **History engine:** reading Git, every rule, overrides, moments, findings and caches.
+- **Local checks:** `bun dot check` and the `post-commit`, `post-rewrite` and `pre-push` hooks.
+- **CLI:** `new`, `revise`, `revisit`, `review`, `status` and a basic `find`.
+- **Site:** dot pages with their assets, the timeline, moment pages, the homepage, RSS and review indicators.
+- **Deployment:** Vercel with full Git history, build caching and branch previews, plus CI.
+- **The real repo:** set up with the [repository setup checklist](#repository-setup-checklist).
+
+**Out, until after go-live:** the search page and query language, the authoring network, historical search, the graph, investigations, semantic discovery, reminders and editor integration.
+
+These only read history, so adding them later changes nothing already written. A basic `bun dot find` is in, because writing links needs a quick way to look up ids.
+
+## Working rules
+
+### How changes reach `main`
+
+- Push straight to `main`. From Phase 4 the `pre-push` hook blocks a push that would fail the build, and CI and Vercel re-check every push.
+- For a preview of bigger site work, use a branch. Publish it by rebasing it onto `main` locally and pushing. Don't use GitHub's merge buttons: GitHub's rebase merge gives every commit a new ID, so the commits you checked would not be the ones published (VERSION_CONTROL.md P2).
+- If `main` ever fails a check, the live site stays as it was. Fix it with a new commit, or with an override for a commit that breaks a rule (VERSION_CONTROL.md §9). Never rewrite history or force-push.
+
+### Before every push
+
+- `bun run check` passes.
+- New behaviour has tests.
+- If the change alters something the specs describe, the spec changed in the same commit.
+- Finished roadmap boxes are ticked in the same commit as the work.
+
+### Engineering ground rules
+
+These turn the principles into checks that fail loudly rather than habits that fade.
+
+- **Exact versions.** `bunfig.toml` sets `[install] exact = true` and CI installs with `--frozen-lockfile`. At the start of each phase, run `bun outdated`, update and re-run `bun run check`. The YAML parser and the `diff` package affect history: they change only deliberately, with `PARSER_VERSION` incremented (VERSION_CONTROL.md §13).
+- **The history engine stands alone.** Code in `src/lib/history/` never imports Next.js, React or anything in `src/app/`, and a lint rule enforces it. The CLI, the hooks and the build all use the engine the same way.
+- **Tests repeat anywhere.** The helper that builds test repositories ignores personal and system Git settings and sets its own identity, dates and branch name, with signing and hooks off. Tests use `bun test`: plain tests for pure functions and small fixture repositories for anything that reads Git. No property-testing library.
+- **One shape for errors.** Every rule failure is one record: the rule, the commit, the dots involved and the likely fix. One function turns it into text for the CLI, the hooks and the build alike, so their messages cannot drift apart.
+- **No prompt without a flag.** Every question the CLI asks can also be answered with a flag, so every command can be tested without a person.
+- **A debug switch.** A flag prints how many Git processes ran and how long each stage took.
+
+## How to use this file
+
+- The "Where I am" lines at the top give the current phase and the next action. Update them whenever either changes: they are the way back in after a break.
+- Work on one phase at a time, except Phase 1, which runs alongside Phase 2. Pausing is fine, because every step ends working.
+- A phase is finished when every "done when" box is ticked. If a phase drags, split it further; don't skip its "done when".
+- Anything awkward noticed along the way goes in the [friction log](#friction-log).
+
+## Phase 0: Groundwork
+
+**Goal:** a clean, checked base, deployed. **Size:** small.
+
+Work:
+
+- [x] Sandbox remote set up; this folder cannot push to the real repo.
+- [x] Specs committed.
+- [x] `.gitattributes` stores dot files with LF line endings (VERSION_CONTROL.md P4).
+- [x] Biome and the pre-commit hook skip `dots/` (VERSION_CONTROL.md P5).
+- [ ] The editor keeps trailing spaces in `.mdx` files, where two trailing spaces are a line break: `.editorconfig` and `.vscode/settings.json` treat `.mdx` like `.md`.
+- [ ] `bunfig.toml` pins every dependency exactly, and the version ranges already in `package.json` become exact versions.
+- [ ] `bun run typecheck` runs `next typegen` first, so it passes on a fresh clone.
+- [ ] Tests run with `bun test` through a `test` script that `bun run check` includes, with one placeholder test so there is something to run.
+- [ ] The [repository setup checklist](#repository-setup-checklist), done for the sandbox. It adds CI and connects Vercel.
+
+Done when:
+
+- [ ] `bun run check` passes locally and in CI.
+- [ ] Vercel deploys `main` and a preview of another branch.
+- [ ] Every item in the setup checklist is done and checked on the sandbox, with the result recorded in VERSION_CONTROL.md §19.
+
+## Phase 1: Write the format by hand
+
+**Goal:** find out whether the file and commit formats feel right before any code depends on them. **Size:** a couple of weeks of writing, alongside Phase 2. Finish the checklist before Phase 3 starts; keep writing afterwards if you like.
+
+Write in the sandbox with hand-written commit messages (VERSION_CONTROL.md §7, ARCHITECTURE.md §6.2). Use plain Markdown only, with no MDX components: a component is site code and has to exist before any dot uses it (ARCHITECTURE.md §2.6). If a dot wants one, note it in the friction log.
+
+Work:
+
+- [ ] A thought, a question and a note with a source.
+- [ ] A bundle: a dot folder holding `index.mdx` and an image, referenced with plain Markdown for now.
+- [ ] A dot that `continues` another and one that `assumes` another with a quoted passage. Commit the dot being relied on first.
+- [ ] A `revise:` with a reason.
+- [ ] A dot moved into a folder, in a maintenance commit.
+- [ ] A dot retired with `status: abandoned`.
+- [ ] One deliberate mistake, pushed, such as a `revise:` with no reason. Phase 4 must catch it, and fixing it tests overrides.
+
+Done when:
+
+- [ ] Every kind, relationship and commit type has been used at least once.
+- [ ] The friction log has been read through, and each item is fixed in the spec or moved to a later phase.
+
+Don't rewrite pushed commits, mistakes included: they are real test data for Phases 3–5. Review commits (`Checked:` and `Defer:`) wait until Phase 5, when you can see the findings they answer.
+
+## Phase 2: Answer the unknowns
+
+**Goal:** answer every open technical question before building on it. **Size:** medium.
+
+Each item is a small experiment on a `spike/<topic>` branch that is never merged, deployed as a Vercel preview where it needs one. Record each answer, with its date, in VERSION_CONTROL.md §19, and each choice, with its reason, in the spec section it affects. Then delete the branch, locally and on GitHub.
+
+Work:
+
+- [ ] Vercel gives the build full Git history with `VERCEL_DEEP_CLONE=true`, or the `git fetch --unshallow` fallback works with the owner and repository read from Vercel's environment (VERSION_CONTROL.md §15.2).
+- [ ] Vercel keeps `.next/cache/dot/` between builds.
+- [ ] Next.js 16 serves a top-level `[id]` route beside the homepage and pages under `src/app/-/`, both with no dots and with some. Confirm how route groups, metadata files, `public/` and `/_next/` map to URLs (VERSION_CONTROL.md H2).
+- [ ] fumadocs-mdx meets the three requirements in ARCHITECTURE.md §14.1; if not, bodies are compiled with `@mdx-js/mdx` directly. Confirm the versions in §14.1 exist and fit.
+- [ ] Choose the YAML library. Confirm that under its core schema dates stay strings and duplicate keys and custom tags fail.
+- [ ] Measure `git cat-file --batch` throughput on a throwaway synthetic repository of about 3,650 dots and 12,000 commits. Its generator is deleted with the branch; Phase 5 builds a proper one.
+
+If either Vercel history check fails, stop and re-plan hosting before Phase 3. The likely fallback is building in GitHub Actions and deploying the finished output to Vercel.
+
+Done when:
+
+- [ ] Every "Not yet verified" item in VERSION_CONTROL.md §19 and the "Implementation verification" row in ARCHITECTURE.md §19 has its answer recorded, except the repository settings (Phase 0) and extraction timings (Phase 5).
+- [ ] Any "no" has changed the spec.
+- [ ] Every spike branch is deleted.
+
+## Phase 3: Read history
+
+**Goal:** read every dot at every commit, straight from Git objects. **Size:** medium. **Spec:** VERSION_CONTROL.md §4–6, §12.
+
+Work, in `src/lib/history/`:
+
+- [ ] The lint rule that keeps history code independent of Next.js and React.
+- [ ] The test-repository helper (see [engineering ground rules](#engineering-ground-rules)).
+- [ ] A frozen copy of the sandbox history, saved as a `git bundle` in `tests/fixtures/`. Refresh it deliberately, never automatically.
+- [ ] `parse`, the one reader of dot files (§5).
+- [ ] The object reader: one `git cat-file --batch` process serves every read.
+- [ ] Guards: the repository must use SHA-1 and not be shallow; a missing object fails with "incomplete history"; an empty repository gives an empty history (§12.1–12.2).
+- [ ] Walk the first-parent chain and compute each commit's facts (§12.3).
+- [ ] The first half of the fold: files, dots, bundles, snapshots, ids and every version of every dot (§12.4).
+- [ ] `PARSER_VERSION`.
+
+Done when:
+
+- [ ] On the frozen sandbox copy, every dot and every version matches what Git itself reports for each commit, checked by a test using `git ls-tree`.
+- [ ] Tests cover moves, bundles, a file becoming a bundle, CRLF text, a shallow clone and an empty repository.
+- [ ] A test confirms extraction starts the same number of Git processes however many commits there are.
+
+## Phase 4: Enforce the rules
+
+**Goal:** every rule checked on every commit, locally and in CI. **Size:** large, in three steps. **Spec:** VERSION_CONTROL.md §6–9, §14.
+
+**Step 4.1: The rules**
+
+- [ ] Well-formed trees (§6).
+- [ ] Commit messages: normalisation, grammar, trailers and classification (§7).
+- [ ] Rules for all commits, editorial commits and review trailers (§8.1–8.3).
+- [ ] Rules for `HEAD` (§8.4), including the route check over the top-level entries of `src/app/` and `public/`.
+- [ ] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)).
+
+**Step 4.2: Overrides and content at `HEAD`**
+
+- [ ] Overrides (§9), including a missing file meaning none and a fixture test of taking a dot off the site (§9.2).
+- [ ] The content schema checked at `HEAD` (ARCHITECTURE.md §14.2), so hand-written dots are checked long before pages exist. Fix any sandbox dot it rejects with a `revise:`.
+
+**Step 4.3: The gates**
+
+- [ ] `scripts/dot.ts` with `bun dot check`, and a `dot` script in `package.json`.
+- [ ] `bun run check` runs `bun dot check` on the whole chain, so CI enforces the rules from now on.
+- [ ] Hooks: `pre-push` blocks; `post-commit` and `post-rewrite` report rule problems. Findings join the report in Phase 5.
+- [ ] The coverage test: it reads every rule id from VERSION_CONTROL.md and fails if any rule has no test named after it.
+
+Done when:
+
+- [ ] Every rule has at least one test that accepts and one that rejects.
+- [ ] The sandbox's history passes, with Phase 1's deliberate mistake fixed by an override.
+- [ ] `pre-push` blocks a bad commit.
+- [ ] `post-commit` reports a bad commit after `commit`, `commit --amend`, `cherry-pick` and `revert`. During a rebase it stays quiet and `post-rewrite` reports once.
+- [ ] A bad commit pushed with `--no-verify` fails CI.
+
+## Phase 5: Moments, findings and speed
+
+**Goal:** the public history and the review queue, fast enough for every commit, with review commits tried by hand. **Size:** large, in four steps. **Spec:** VERSION_CONTROL.md §10–13, §17.
+
+**Step 5.1: Moments**
+
+- [ ] Moments: field changes, word diffs with the pinned `diff` package, asset changes and versions (§10).
+- [ ] `history.json` written to `.generated/`, which is gitignored.
+
+**Step 5.2: Findings**
+
+- [ ] Findings: baselines, what each dependant relies on, `since`, withdrawal and deferrals (§11).
+- [ ] `bun dot check` prints a findings summary: new findings first, then the numbers outstanding and deferred.
+- [ ] `post-commit` also reports new findings, the number outstanding and dot edits that will not appear as moments.
+
+**Step 5.3: Speed**
+
+- [ ] Blob and fact caches under `.next/cache/dot/` (§13).
+- [ ] A synthetic-repository generator in `scripts/`: a plain script whose history passes every rule.
+- [ ] Full and incremental extraction timed on it, on this laptop. Timings are recorded, not pass-or-fail, except one: `post-commit` must finish in under a second with warm caches (ARCHITECTURE.md §17.2).
+
+**Step 5.4: Reviews by hand**
+
+In the sandbox, with hand-written messages, before the CLI fixes their format in code:
+
+- [ ] Change a dot that another assumes and see the finding.
+- [ ] A `revisit:` with `Checked:`, and another with `Defer:`.
+- [ ] Change a quoted passage so the quote no longer matches.
+- [ ] Abandon a dot that another assumes and see its finding marked withdrawn.
+
+Done when:
+
+- [ ] Every outcome in the §11.3 table has a test.
+- [ ] Every guarantee in §17 has a test named after it, and the coverage test checks guarantees as well as rules. The CLI half of local agreement (T9) is added in Phase 6.
+- [ ] Timings are recorded in VERSION_CONTROL.md §19 and `post-commit` meets its target.
+- [ ] The friction log has been read through again.
+
+## Phase 6: The CLI
+
+**Goal:** daily writing without typing commit messages by hand. **Size:** medium. **Spec:** ARCHITECTURE.md §18.2, VERSION_CONTROL.md §14.1.
+
+Work:
+
+- [ ] `bun dot new [--question] [--continues <id>]`: proposes an id from the title and refuses any id ever used.
+- [ ] `bun dot revise <id>`: asks for the reason and offers `Checked:` for the dot's findings.
+- [ ] `bun dot revisit <id>`.
+- [ ] `bun dot review [<id>]`: findings grouped by changed dot, or every finding for one dependant; for each, still holds, defer or open the dot to revise.
+- [ ] `bun dot status`: findings, due deferrals and open questions; `--all` includes deferred findings.
+- [ ] `bun dot find <query>`: a basic search of titles and current text that prints ready-to-paste links. The full query language comes after the MVP.
+- [ ] Every committing command checks the exact commit first and commits the checked message verbatim.
+
+Done when:
+
+- [ ] Every command is tested against fixture repositories, using flags rather than prompts.
+- [ ] For every committing command and for `pre-push`, the verdict equals the build's on the same fixture, including partly staged files, `commit -a` and amends.
+- [ ] A week of writing in the sandbox without typing a commit message by hand.
+
+## Phase 7: First pages live
+
+**Goal:** every dot on a public page, deployed from the sandbox on every push. **Size:** medium. **Spec:** ARCHITECTURE.md §2.6, §8.4, §14–16; VERSION_CONTROL.md §15.
+
+Work:
+
+- [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The `build` and `dev` scripts use them.
+- [ ] The build log prints the findings summary.
+- [ ] The unshallow fallback from Phase 2, with the owner and repository taken from the build environment.
+- [ ] The MDX pipeline chosen in Phase 2, with frontmatter coming only from `parse`.
+- [ ] In development the content schema also checks the working tree, and a dot that is not committed yet still renders.
+- [ ] MDX restrictions: no imports, exports or computation; props are plain data.
+- [ ] Body links must point to dots that exist at `HEAD`.
+- [ ] `/<id>` showing the title and body of a dot in any folder, and bundle assets at `/<id>/<path>`. "Last revisited" comes from `history.json`, never from an MDX hook.
+- [ ] Decide whether bundle images use plain Markdown or a component (ARCHITECTURE.md §2.6), and bring the sandbox dots in line.
+- [ ] Any component the friction log asked for, each committed before any dot uses it.
+
+Done when:
+
+- [ ] Every sandbox dot renders at `/<id>`.
+- [ ] The site builds with no dots at all.
+- [ ] Invalid frontmatter, a broken link and disallowed MDX each fail the build with a clear message, locally and on Vercel.
+- [ ] A preview with deep cloning switched off still gets full history through the fallback, and a shallow clone with the fallback disabled fails clearly.
+
+From here on, every step ends deployed.
+
+## Phase 8: The MVP site
+
+**Goal:** every page the first release needs, in one calm visual language. **Size:** large, in three steps, each deployed. **Spec:** ARCHITECTURE.md §1.1, §8.6, §13.
+
+**Step 8.1: Design and the dot page**
+
+- [ ] Design before pages: type, spacing, colour, light and dark, decided once and used everywhere.
+- [ ] The full dot page: kind and status, confidence, born and last-revisited dates, history with reasons and diffs, relationships in both directions and review indicators (§13.3).
+- [ ] Ids of dots taken off the site shown as plain text.
+
+**Step 8.2: Timeline and moments**
+
+- [ ] `/-/timeline` and `/-/moment/<sha>` (§13.4).
+
+**Step 8.3: Homepage and feed**
+
+- [ ] The homepage. Decide the featured-revision wording and what shows before any revisions exist (§13.2).
+- [ ] `/feed.xml`. Decide the item limit (§13.5).
+
+Throughout, MDX components are added only when a dot needs one, each committed before the dots that use it.
+
+Done when:
+
+- [ ] Every route in §13.1 except search exists.
+- [ ] The feed works in a feed reader.
+- [ ] Every page type is checked at 375 and 1280 pixels wide, in light and dark, with no sideways scrolling.
+- [ ] Keyboard navigation works, text contrast is readable in both themes and headings are in order.
+- [ ] No page sends JavaScript to the browser unless it needs to.
+
+## Phase 9: Rehearsal
+
+**Goal:** prove the whole system in daily use, then freeze the format. **Size:** at least three weeks of writing.
+
+Work:
+
+- [ ] Write in the sandbox as if it were real, using only the CLI and the site: at least 15 new dots and 3 revisions.
+- [ ] At least one full rebase: change a dot others assume and review every dependant (ARCHITECTURE.md §5.4).
+- [ ] At least one deferral that comes due and is then dealt with.
+- [ ] Clear the friction log.
+- [ ] Read both specs against the code and fix anything that has drifted.
+- [ ] Tag the rehearsed commit `rehearsed`.
+
+Done when:
+
+- [ ] Nothing in the friction log concerns the file format, frontmatter, commit format, bundle layout or what components mean.
+- [ ] You would be happy for those to be permanent.
+
+The numbers are a floor, not a target; change them if they don't fit how you write.
+
+## Phase 10: Go live
+
+**Goal:** the real repo, written in for real. **Size:** small. Follow the steps in order.
+
+- [ ] Clone `kevinnhou/dot` fresh into a new folder and work from there. The sandbox folder cannot push to the real repo, by design.
+- [ ] Copy the code, docs and config from the `rehearsed` tag, leaving out `dots/` and `vcs/` (Principle 9).
+- [ ] Compare the copy with the tag: nothing may differ except the missing `dots/` and `vcs/`. Commit it as a few clean commits.
+- [ ] `bun install`, then `bun run check` and a full build, which must pass with no dots.
+- [ ] Work through the [repository setup checklist](#repository-setup-checklist) for the real repo.
+- [ ] Push, and confirm the live site deploys with full history and no dots.
+- [ ] Re-commit any sandbox writing worth keeping as fresh `dot:` commits, in dependency order, because a quote is checked against its target when it is written. `born` keeps the original date; revision history stays in the sandbox.
+- [ ] Make a backup: a mirror clone somewhere other than GitHub and this laptop. Refresh it regularly, for example monthly.
+- [ ] Archive the sandbox.
+
+Done when:
+
+- [ ] The first real dot is live on the site.
+
+## After the MVP
+
+None of this is scheduled. Each feature starts by deciding its open questions from ARCHITECTURE.md §19 and writing the answers into the spec, then gets its own work list, "done when" list and tests. Anything that adds to history does so by addition (VERSION_CONTROL.md §18).
+
+| Feature | Start when | Open decisions to settle first |
+| --- | --- | --- |
+| Search: `index.json`, the query language, `/-/search`, the full `bun dot find` | Looking things up with the basic `find` gets slow | Query language, retrieval and ranking, index delivery |
+| Authoring network: `bun dot network` and `post-commit` hints | You notice connections between dots going missed | Network, suggestions |
+| Historical search: `was:` and `why:` | There is enough revision history worth searching | Historical search |
+| Graph and visual navigation | There are enough relationships that lists stop showing their shape | Visual interface, further pages |
+| Investigations and hypotheticals | Several lines of inquiry are running at once | Investigations, hypotheticals |
+| Semantic discovery and topic groups | Word-matching misses things you know are related | Groups, suggestions, analysis execution |
+| Reminders and time intentions | Deferrals pass unnoticed | Time intentions |
+| Editor integration | Switching to the terminal while writing gets in the way | Editor integration |
+
+## Repository setup checklist
+
+Used in Phase 0 for the sandbox and in Phase 10 for the real repo, so the two cannot drift apart. Any new setting goes here first.
+
+GitHub:
+
+- [ ] `main` is protected: no force pushes, no deletion and linear history required (VERSION_CONTROL.md P1, P2).
+- [ ] Squash merging and merge commits are off. Rebase merging stays on only because GitHub needs one method; it is not used.
+- [ ] Check: a force push to `main` is rejected.
+
+GitHub Actions, in `.github/workflows/check.yml`:
+
+- [ ] Runs `bun run check` on every push to any branch. It does not run on pull requests: they are not used, and GitHub would test a temporary merge commit that the rules reject.
+- [ ] Checks out the pushed commit with full history (`fetch-depth: 0`).
+- [ ] Installs with `bun install --frozen-lockfile`.
+- [ ] Has read-only permissions (`permissions: contents: read`), no secrets and no `pull_request_target`.
+
+Vercel:
+
+- [ ] Project connected to the repository, with `main` as the production branch and previews for other branches.
+- [ ] Full history, set up the way Phase 2 found works, for example `VERCEL_DEEP_CLONE=true`.
+- [ ] Build cache on, so `.next/cache/dot/` persists.
+- [ ] Email on failed builds.
+
+Local clone:
+
+- [ ] `bun install`, which installs the Git hooks.
+
+## Friction log
+
+Anything awkward noticed while writing or building. Each item is either fixed in the spec or moved into a phase.
+
+- None yet.

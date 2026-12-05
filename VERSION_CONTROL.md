@@ -59,7 +59,7 @@ A1–A6 were checked against Git 2.50.1 and A8 against Git 2.54.0 (§19).
 These are configured outside the code.
 
 - **P1.** `main` is protected against force pushes and deletion.
-- **P2.** `main` requires linear history. Pull requests are rebase-merged; squash merging and merge commits are disabled in the repository settings. A squash merge composes one message from several commits, which turns their trailers into a rejected commit.
+- **P2.** `main` requires linear history. Squash merging and merge commits are disabled in the repository settings. A squash merge composes one message from several commits, which turns their trailers into a rejected commit. Work reaches `main` by pushing; a branch is published by rebasing it onto `main` locally and pushing, which keeps the SHAs that `pre-push` checked. GitHub's own rebase merge gives every commit a new SHA and committer, so it is not used.
 - **P3.** The repository uses SHA-1 objects (`git rev-parse --show-object-format` prints `sha1`).
 - **P4.** `.gitattributes` contains `dots/**/*.mdx text eol=lf`, so dot text is stored with LF line endings.
 - **P5.** No tool rewrites files under `dots/` as a side effect of committing. Formatters and `lint-staged` exclude `dots/`. Dot files change only when the author changes them or runs a tool that says it will.
@@ -72,7 +72,7 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 **Parent tree.** `tree(p)` for the first parent `p` of `c` or the empty tree when `c` is a root commit.
 
-**Id pattern.** `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`: lowercase letters, digits and single hyphens, starting with a letter. An id never contains `.` and never equals `-`.
+**Id pattern.** `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`: lowercase letters, digits and single hyphens, starting with a letter. An id is therefore never empty, never equals `-`, never starts with `_` and never contains `.`.
 
 **Bundle.** A directory strictly below `dots/` that contains an entry named `index.mdx`. Its id is the directory's name and its object is the directory's tree. Its text is its `index.mdx`; every other file in it is an asset.
 
@@ -239,7 +239,7 @@ The reason is optional for `dot` and `revisit`.
 ### 8.4 HEAD
 
 - **H1.** `HEAD` is well-formed, even if it is overridden.
-- **H2.** Every URL the site serves, other than dot pages and their assets, starts with `/-/` or has a first path segment containing `.`. The check enumerates the top-level entries of `src/app/` and `public/`, looking through route groups such as `(site)/` and counting metadata files such as `icon.tsx` by the URL they serve. Ids never contain `.` and never equal `-`, so no dot can collide with a site route, now or later.
+- **H2.** No URL the site serves, other than dot pages and their assets, has a first path segment that matches the id pattern. The homepage `/` has no first segment, pages live under `/-/`, files such as `/feed.xml` and `/favicon.ico` contain `.` and Next.js serves its own files under `/_next/`; none of these can be an id. The check enumerates the top-level entries of `src/app/` and `public/`, looking through route groups such as `(site)/` and counting metadata files such as `icon.tsx` by the URL they serve, and fails if any first segment matches the id pattern. No dot can therefore collide with a site route, now or later.
 - **H3.** The overrides file satisfies O1–O4 (§9).
 
 The content schema is checked against `HEAD` in the content build (ARCHITECTURE.md §14.2), not here.
@@ -250,7 +250,7 @@ The content schema is checked against `HEAD` in the content build (ARCHITECTURE.
 
 Published commits are never rewritten (P1). A commit that breaks a rule after it is pushed, for example through a web edit that skipped the local checks, is corrected with an override.
 
-Overrides live in `vcs/overrides.json` and are read from `HEAD` only:
+Overrides live in `vcs/overrides.json` and are read from `HEAD` only. A missing file means there are no overrides, so the file exists only once one is needed:
 
 ```json
 [
@@ -518,7 +518,7 @@ The build needs every commit and tree on the chain of the deployed commit. §12.
 Vercel clones about ten commits by default. Two ways to get full history, in order of preference:
 
 1. Set `VERCEL_DEEP_CLONE=true`. This is documented by third parties, not by Vercel; it must be confirmed on a preview deployment before relying on it.
-2. If the clone is still shallow, run `git fetch --unshallow https://github.com/<owner>/<repo>.git` before extraction. This works without credentials because the repository is public.
+2. If the clone is still shallow, run `git fetch --unshallow https://github.com/<owner>/<repo>.git` before extraction. This works without credentials because the repository is public. The owner and repository come from the build environment, never from the code, so the same code builds any copy of the repository.
 
 Preview deployments of other branches run the same checks on those branches' chains.
 
@@ -606,7 +606,7 @@ Combined with P1, a moment's `sha` never changes, so moment URLs and RSS GUIDs a
 
 **T13. No route collisions.** No dot's URL equals a site route.
 
-*Proof.* Ids match the id pattern (W4), so they contain no `.` and are not `-`. H2 places every other route under `/-/` or under a first segment containing `.`. ∎
+*Proof.* A dot's URL is `/<id>` and ids match the id pattern (W4). H2 rejects any other route whose first segment matches it. ∎
 
 Guarantees that depend on preconditions:
 
@@ -655,7 +655,7 @@ Not yet verified:
 - Persistence of `.next/cache/dot/` between Vercel builds.
 - Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
 - The chosen YAML library's core-schema behaviour: dates stay strings and duplicate keys and custom tags fail.
-- H2's route enumeration against the Next.js version in use, including route groups, metadata files and a top-level segment named `-`.
+- H2's route enumeration against the Next.js version in use, including route groups, metadata files, a top-level segment named `-` and Next.js's own files under `/_next/`.
 - P1 and P2, including disabled squash and merge commits, in the GitHub settings.
 
 ## 20. Design history
@@ -674,7 +674,9 @@ Not yet verified:
 | Squash merges allowed | Rebase merges only (P2) | Squash messages turn trailers into rejected commits |
 | `revisitedAt` resolved paths to ids through `S(HEAD)` | Look-ups by id (§10) | The old look-up failed for uncommitted moves in `next dev` |
 | Review records unspecified | Edges in frontmatter; `Checked` and `Defer` trailers; findings derived (§11) | No record store to keep in sync; findings stable by construction |
-| H2 compared dot ids with a listing of routes | Site routes live under `/-/` or contain `.` (H2) | Collisions impossible rather than detected |
+| H2 compared dot ids with a listing of routes | No site route's first segment can be an id (H2) | Collisions impossible rather than detected; one rule covers `/`, `/-/`, files with `.` and `/_next/` |
+| Pull requests were rebase-merged on GitHub | Branches are rebased locally and pushed (P2) | GitHub's rebase merge rewrites every SHA, so the commits checked locally were not the ones published |
+| The overrides file always existed | A missing file means no overrides (§9.1) | Nothing to create, and nothing that names one repository's commits to carry into another |
 | No rule about formatters | P5 | Committed text is what the author wrote; T9 holds for the CLI |
 | Guarantees assumed the rule code never changes | §18 | Rule changes are checked against all history and made by addition |
 

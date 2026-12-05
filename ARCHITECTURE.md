@@ -11,7 +11,7 @@ This document specifies the application’s intended architecture. The body stat
 - A dot’s frontmatter can say it **continues** another dot (develops it) or **assumes** one (relies on it). An ordinary link means it **references** one.
 - When something a dot assumes changes, the dot gets a **finding**: “re-check this”. The author answers with a commit carrying `Checked: <id>`, revises the dot or defers with `Defer: <id> <date>`. Findings are recomputed from Git on every build, so they are never lost, duplicated or silently cleared.
 - Dots are never deleted or renamed. They are marked `abandoned`.
-- The site is static and rebuilt on every push. Site pages live under `/-/`, so they can never clash with a dot’s address.
+- The site is static and rebuilt on every push. Site pages live under `/-/` and no site address starts with something that could be an id, so pages can never clash with a dot’s address.
 - The CLI (`bun dot …`) is where writing, reviewing and seeing what needs attention happen. `bun dot status` is the to-do list.
 
 ## Contents
@@ -451,7 +451,7 @@ A rebase does not need to finish in one sitting or one commit. Progress is visib
 
 Git records repository snapshots. Commit order does not define intellectual ancestry: an unrelated photography dot committed after an attention dot does not Continue it. That is why branch, merge, squash and rebase are expressed through relationships, not Git’s own operations.
 
-`main` is protected against force pushes and requires linear history; pull requests are rebase-merged (VERSION_CONTROL.md P1–P2). Git branches can hold drafts; they are checked by `pre-push` and by preview builds and rebased onto `main` when published.
+`main` is protected against force pushes and requires linear history (VERSION_CONTROL.md P1–P2). Work reaches `main` by pushing. Git branches can hold drafts; they are checked by `pre-push` and by preview builds and published by rebasing them onto `main` locally and pushing, which keeps the commits that were checked. GitHub’s rebase merge is not used, because it gives every commit a new SHA.
 
 Rewriting published commits would change moment URLs and RSS identities, so it is not done. Version identities survive such a rewrite anyway, because they are object SHAs (VERSION_CONTROL.md T10).
 
@@ -997,7 +997,7 @@ The field is not the chosen solution for focused tracing. A time-based position 
 | `/-/search` | Structured search |
 | `/feed.xml` | RSS |
 
-Every site page other than dot pages lives under `/-/` or has a `.` in its first path segment. Ids contain neither, so no dot can ever collide with a page, including pages added later (VERSION_CONTROL.md H2). GitLab uses `/-/` for the same purpose. Future pages, such as a graph, investigations or a plain index, go under `/-/`.
+No site address other than a dot page starts with something that could be an id: the homepage has no first segment, pages live under `/-/`, files such as `feed.xml` contain a `.` and Next.js serves its own files under `/_next/`. An id is never empty, never `-`, never starts with `_` and never contains `.`, so no dot can ever collide with a page, including pages added later (VERSION_CONTROL.md H2). GitLab uses `/-/` for the same purpose. Future pages, such as a graph, investigations or a plain index, go under `/-/`.
 
 ### 13.2 Homepage
 
@@ -1153,7 +1153,7 @@ The content build rejects:
 
 - Incomplete Git history.
 - Any non-overridden commit that breaks VERSION_CONTROL.md §6–8: invalid trees, rejected or invalid editorial messages, dots appearing outside `dot` commits or disappearing, editorial commits touching other files and invalid review trailers.
-- Site routes outside `/-/` (VERSION_CONTROL.md H2).
+- Site routes whose first path segment could be an id (VERSION_CONTROL.md H2).
 - Invalid frontmatter at `HEAD`.
 - Body links to ids not present at `HEAD`.
 - Disallowed MDX imports, exports, computation or non-data props.
@@ -1240,7 +1240,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | Path | Responsibility |
 | --- | --- |
 | `dots/` | Dots: `<id>.mdx` files and `<id>/` bundles, in any folders |
-| `src/app/` | The dot route and `feed.xml` at the top level; every other route under `src/app/-/` |
+| `src/app/` | The homepage, the dot route and `feed.xml` at the top level; every other route under `src/app/-/` |
 | `src/components/` | Site UI |
 | `src/mdx/` | Components available within content |
 | `src/lib/history/` | `parse`, Git reading, rules, moments, findings (VERSION_CONTROL.md) |
@@ -1252,7 +1252,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `.husky/post-commit` | Rule problems, new findings and hints after each commit |
 | `.husky/post-rewrite` | The same report, once after a rebase |
 | `.husky/pre-push` | Blocks pushes that would fail the build |
-| `vcs/overrides.json` | Corrections for published commits |
+| `vcs/overrides.json` | Corrections for published commits; absent when there are none |
 | `.gitattributes` | LF line endings for dot files |
 | `source.config.ts` | MDX configuration, if fumadocs-mdx is used |
 
@@ -1310,7 +1310,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Implementation verification | fumadocs-mdx against §14.1’s requirements, Next.js handling of `/-/`, the items in VERSION_CONTROL.md §19 | §14, §16 |
 | Performance | Real content, index and graph sizes; compilation and semantic costs; platform limits | §17 |
 
-No fixed roadmap is selected. A first slice (history, dot pages, timeline and the CLI) can be built now. The areas above are better decided with real writing in the repository.
+The build order up to a first release is in [ROADMAP.md](ROADMAP.md). The areas above are better decided with real writing in the repository.
 
 ## 20. Excluded and deferred approaches
 
