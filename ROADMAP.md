@@ -108,7 +108,7 @@ Work:
 - [x] Specs committed.
 - [x] `.gitattributes` stores dot files with LF line endings (VERSION_CONTROL.md P4).
 - [x] Biome and the pre-commit hook skip `dots/` (VERSION_CONTROL.md P5).
-- [ ] The editor keeps trailing spaces in `.mdx` files, where two trailing spaces are a line break: `.editorconfig` and `.vscode/settings.json` treat `.mdx` like `.md`.
+- [x] The editor keeps trailing spaces in `.mdx` files, where two trailing spaces are a line break: `.editorconfig` and `.vscode/settings.json` treat `.mdx` like `.md`.
 - [ ] `bunfig.toml` pins every dependency exactly, and the version ranges already in `package.json` become exact versions.
 - [ ] `bun run typecheck` runs `next typegen` first, so it passes on a fresh clone.
 - [ ] Tests run with `bun test` through a `test` script that `bun run check` includes, with one placeholder test so there is something to run.

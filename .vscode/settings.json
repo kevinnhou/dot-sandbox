@@ -25,6 +25,9 @@
       "source.organizeImports.biome": "explicit"
     }
   },
+  "[markdown][mdx]": {
+    "files.trimTrailingWhitespace": false
+  },
   "files.eol": "\n",
   "files.insertFinalNewline": true,
   "files.trimTrailingWhitespace": true,
