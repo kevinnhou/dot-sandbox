@@ -53,5 +53,41 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["src/lib/history/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "next": "The history engine stands alone: it never imports Next.js (ROADMAP.md, engineering ground rules).",
+                  "react": "The history engine stands alone: it never imports React (ROADMAP.md, engineering ground rules).",
+                  "react-dom": "The history engine stands alone: it never imports React (ROADMAP.md, engineering ground rules)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "next/**",
+                      "@next/**",
+                      "react/**",
+                      "react-dom/**",
+                      "@/app",
+                      "@/app/**",
+                      "**/app",
+                      "**/app/**"
+                    ],
+                    "message": "The history engine stands alone: it never imports Next.js, React or anything in src/app/ (ROADMAP.md, engineering ground rules)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

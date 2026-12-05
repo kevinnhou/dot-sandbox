@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 3. Phases 0, 1 and 2 are done.
-> **Next action:** start Phase 3: run `bun outdated` (see the engineering ground rules), then the first work item, the lint rule that keeps history code independent of Next.js and React.
+> **Next action:** the test-repository helper, the second Phase 3 work item.
 
 ## In short
 
@@ -172,7 +172,7 @@ Done when:
 
 Work, in `src/lib/history/`:
 
-- [ ] The lint rule that keeps history code independent of Next.js and React.
+- [x] The lint rule that keeps history code independent of Next.js and React.
 - [ ] The test-repository helper (see [engineering ground rules](#engineering-ground-rules)).
 - [ ] A frozen copy of the sandbox history, saved as a `git bundle` in `tests/fixtures/`. Refresh it deliberately, never automatically.
 - [ ] `parse`, the one reader of dot files (§5), on `yaml` with the options in §19 and a test for each case §19 lists.
