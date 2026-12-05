@@ -1,7 +1,6 @@
 // The guards that run before any history is read (VERSION_CONTROL.md
 // §12.1–12.2): SHA-1 objects, full history, and where the chain starts.
 import type { Git, ObjectReader, ObjectType } from "./git";
-import { GitError } from "./git";
 
 /**
  * The repository cannot give a complete, trustworthy history. Unlike a rule
@@ -11,8 +10,8 @@ export class HistoryError extends Error {
   override name = "HistoryError";
 }
 
-const UNBORN = 1;
-const MISSING_REF = 2;
+/** `show-ref --exists`: the branch does not exist. */
+const ABSENT = 2;
 
 /**
  * The commit `HEAD` names, or `undefined` when `HEAD` is unborn, which gives
@@ -20,20 +19,19 @@ const MISSING_REF = 2;
  * objects and is not shallow.
  */
 export async function findHead(git: Git): Promise<string | undefined> {
-  // One process answers all three questions. An unborn HEAD exits 1 after
-  // printing the first two answers.
-  const args = [
-    "rev-parse",
-    "--show-object-format",
-    "--is-shallow-repository",
-    "--verify",
-    "--quiet",
-    "HEAD",
-  ];
-  const result = await git.run(args);
-  if (result.code !== 0 && result.code !== UNBORN) {
-    throw new GitError(`git ${args.join(" ")}: ${result.stderr.trim()}`);
-  }
+  // One process answers all three questions. A HEAD that does not resolve
+  // exits 1 after printing the first two answers.
+  const result = await git.run(
+    [
+      "rev-parse",
+      "--show-object-format",
+      "--is-shallow-repository",
+      "--verify",
+      "--quiet",
+      "HEAD",
+    ],
+    [0, 1]
+  );
   const [format, shallow, head] = result.stdout.trim().split("\n");
   if (format !== "sha1") {
     throw new HistoryError(
@@ -57,20 +55,21 @@ export async function findHead(git: Git): Promise<string | undefined> {
  * when the branch is truly absent.
  */
 async function confirmUnborn(git: Git): Promise<undefined> {
-  const symbolic = await git.run([
-    "symbolic-ref",
-    "--quiet",
-    "--no-recurse",
-    "HEAD",
-  ]);
+  const symbolic = await git.run(
+    ["symbolic-ref", "--quiet", "--no-recurse", "HEAD"],
+    [0, 1]
+  );
   const branch = symbolic.stdout.trim();
   if (symbolic.code !== 0 || !branch) {
     throw new HistoryError(
       "HEAD cannot be read: it names no commit and no branch"
     );
   }
-  const exists = await git.run(["show-ref", "--exists", branch]);
-  if (exists.code !== MISSING_REF) {
+  const exists = await git.run(
+    ["show-ref", "--exists", branch],
+    [0, 1, ABSENT]
+  );
+  if (exists.code !== ABSENT) {
     throw new HistoryError(
       `HEAD cannot be read: its branch ${branch} exists but names no readable commit. ${exists.stderr.trim()}`
     );
@@ -79,8 +78,8 @@ async function confirmUnborn(git: Git): Promise<undefined> {
 
 /**
  * An object that history needs. A missing one means the history is
- * incomplete (VERSION_CONTROL.md §12.2), which by A5 also catches a shallow
- * clone that the check in `findHead` missed.
+ * incomplete (VERSION_CONTROL.md §12.2), whether the clone is shallow
+ * (A5) or partial.
  */
 export async function requireObject(
   objects: ObjectReader,
@@ -90,7 +89,7 @@ export async function requireObject(
   const object = await objects.read(sha);
   if (!object) {
     throw new HistoryError(
-      `incomplete history: ${type} ${sha} is missing. A shallow clone lacks older commits; fetch the full history with \`git fetch --unshallow\`.`
+      `incomplete history: ${type} ${sha} is not in this clone. [dot] needs a full clone, neither shallow nor partial.`
     );
   }
   if (object.type !== type) {

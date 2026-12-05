@@ -409,13 +409,13 @@ Extraction uses a constant number of Git processes:
 2. If `HEAD` does not resolve, `rev-parse` exits 1, which it also does when `HEAD`'s branch exists but is damaged. `git symbolic-ref --quiet --no-recurse HEAD` names the branch and `git show-ref --exists <branch>` (Git 2.43) must exit 2, meaning the branch does not exist: `HEAD` is unborn and the chain is empty. Anything else fails, so a damaged repository never reads as an empty one.
 3. One `git cat-file --batch` process serves every object read.
 
-No other Git command runs during extraction: no `git log`, no text diff output to parse and no process per file or per commit. Every process runs with `GIT_NO_REPLACE_OBJECTS=1`, so objects are read as stored: a replace ref exists only in the clone that made it and would otherwise make that clone's verdict differ from the build's (T9).
+No other Git command runs during extraction: no `git log`, no text diff output to parse and no process per file or per commit. Every process reads only what this clone holds, as stored. `GIT_NO_REPLACE_OBJECTS=1` ignores replace refs, which exist only in the clone that made them and would make its verdict differ from the build's (T9). `GIT_NO_LAZY_FETCH=1` (Git 2.45) stops a partial clone fetching each object it lacks with processes of its own, so the object counts as missing (§12.2).
 
 ### 12.2 Walk
 
 Starting at `HEAD`, read each commit object and follow its first parent until reaching a root commit. Commits already in the fact cache (§13) supply their parent from the cache and are not read again.
 
-If `cat-file` reports any commit or tree on the chain as missing, extraction fails with "incomplete history". By A5 this catches a shallow clone even if the shallow check in §12.1 were skipped.
+If `cat-file` reports any object extraction reads as missing, extraction fails with "incomplete history", whatever the cause. By A5 this catches a shallow clone even if the shallow check in §12.1 were skipped, and with lazy fetching off it catches a partial clone.
 
 ### 12.3 Facts
 
@@ -654,6 +654,7 @@ Checked against Git 2.54.0 in scratch repositories on 2026-12-05, for §12.1:
 
 - `git rev-parse --show-object-format --is-shallow-repository --verify --quiet HEAD` prints all three answers. With an unborn `HEAD` it prints the first two and exits 1. With `HEAD` naming a commit that is not in the repository, it prints that SHA and exits 0, so `cat-file` then reports it missing.
 - With `HEAD`'s branch file damaged it also prints the first two answers and exits 1, as for an unborn `HEAD`. `git symbolic-ref HEAD` then fails, while `--no-recurse` still names the branch. `git show-ref --exists <branch>` exits 2 for a branch that does not exist, including an orphan branch beside others, and 1 for the damaged one.
+- A clone made with `--filter=blob:none` is not shallow, and `cat-file --batch` fetched each blob it lacked from the remote: reading 5 blobs started 20 Git processes besides the reader. With `GIT_NO_LAZY_FETCH=1` it reported them missing.
 
 Checked in this repository on 2026-12-05:
 

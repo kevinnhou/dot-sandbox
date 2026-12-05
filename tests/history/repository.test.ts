@@ -114,7 +114,7 @@ describe("requireObject", () => {
     expect(head).toBe(MISSING);
     const objects = git.objects();
     await expect(requireObject(objects, MISSING, "commit")).rejects.toThrow(
-      `incomplete history: commit ${MISSING} is missing`
+      `incomplete history: commit ${MISSING} is not in this clone`
     );
     await objects.close();
   });
@@ -131,6 +131,20 @@ describe("requireObject", () => {
     await expect(requireObject(objects, parent, "commit")).rejects.toThrow(
       "incomplete history"
     );
+    await objects.close();
+  });
+
+  test("calls what a partial clone lacks missing, rather than fetch it", async () => {
+    using source = createRepo();
+    twoCommits(source);
+    source.write("dots/a.mdx", "---\ntitle: A, again\n---\n");
+    source.commit("revise: A\n\nWhy.\n\nDot: a\n");
+    // Checking out fetches the files at HEAD; older versions stay remote.
+    using partial = cloneRepo(source.dir, { filter: "blob:none" });
+    const objects = gitFor(partial).objects();
+    await expect(
+      requireObject(objects, source.sha("HEAD~1:dots/a.mdx"), "blob")
+    ).rejects.toThrow("incomplete history");
     await objects.close();
   });
 

@@ -109,25 +109,31 @@ export function createRepo(options: RepoOptions = {}): TestRepo {
 export interface CloneOptions {
   /** Make a shallow clone holding this many commits. */
   depth?: number;
+  /** Make a partial clone, such as `blob:none`. */
+  filter?: string;
 }
 
-/**
- * A clone of `source`: a repository folder or a `git bundle` file. The clone
- * has `main` checked out.
- */
+/** A clone of the repository folder `source`, with `main` checked out. */
 export function cloneRepo(
   source: string,
-  options: CloneOptions = {}
+  { depth, filter }: CloneOptions = {}
 ): TestRepo {
   return makeRepo((git) => {
-    const args = ["clone", "--quiet", "--branch", "main"];
-    if (options.depth === undefined) {
-      args.push(source);
-    } else {
-      // A plain path is cloned with hard links and ignores --depth.
-      args.push("--depth", String(options.depth), `file://${source}`);
+    // --no-local clones over Git's transport, as from a server, so that
+    // --depth and --filter apply.
+    const args = ["clone", "--quiet", "--no-local", "--branch", "main"];
+    if (depth !== undefined) {
+      args.push("--depth", String(depth));
     }
-    git([...args, "."]);
+    if (filter !== undefined) {
+      // The serving side ignores the caller's settings, so the one that
+      // allows filters goes on its command line.
+      args.push(
+        `--filter=${filter}`,
+        "--upload-pack=git -c uploadpack.allowFilter=true upload-pack"
+      );
+    }
+    git([...args, source, "."]);
   });
 }
 

@@ -36,8 +36,11 @@ export interface Git {
   objects: () => ObjectReader;
   /** Each Git process started so far, as its arguments, in order. */
   readonly processes: readonly string[];
-  /** Runs a Git command to completion. */
-  run: (args: string[]) => Promise<RunResult>;
+  /**
+   * Runs a Git command to completion. `answers` are the exit codes that
+   * answer the question asked; any other is a GitError in Git's own words.
+   */
+  run: (args: string[], answers?: readonly number[]) => Promise<RunResult>;
 }
 
 /** Git failed in a way that is not a fact about the history. */
@@ -51,10 +54,14 @@ const NEWLINE = 0x0a;
 
 export function openGit({ cwd, env = process.env }: GitOptions): Git {
   const processes: string[] = [];
-  // Objects are read as stored. A replace ref, which exists only in the
-  // clone that made it, must not change what one machine sees
-  // (VERSION_CONTROL.md §12.1, T9).
-  const gitEnv = { ...env, GIT_NO_REPLACE_OBJECTS: "1" };
+  // Git reads only what this clone holds, as stored: no replace refs and no
+  // fetching of objects a partial clone lacks, which then count as missing
+  // (VERSION_CONTROL.md §12.1).
+  const gitEnv = {
+    ...env,
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_NO_REPLACE_OBJECTS: "1",
+  };
 
   const start = (args: string[]): ChildProcessWithoutNullStreams => {
     processes.push(args.join(" "));
@@ -65,7 +72,7 @@ export function openGit({ cwd, env = process.env }: GitOptions): Git {
     });
   };
 
-  const run = (args: string[]) =>
+  const run = (args: string[], answers: readonly number[] = [0]) =>
     new Promise<RunResult>((resolve, reject) => {
       const child = start(args);
       const stdout: Buffer[] = [];
@@ -75,13 +82,23 @@ export function openGit({ cwd, env = process.env }: GitOptions): Git {
       child.on("error", (error) =>
         reject(new GitError(`git ${args.join(" ")}: ${error.message}`))
       );
-      child.on("close", (code) =>
-        resolve({
-          code: code ?? -1,
+      child.on("close", (exit) => {
+        const code = exit ?? -1;
+        const result = {
+          code,
           stderr: Buffer.concat(stderr).toString(),
           stdout: Buffer.concat(stdout).toString(),
-        })
-      );
+        };
+        if (answers.includes(code)) {
+          resolve(result);
+        } else {
+          reject(
+            new GitError(
+              `git ${args.join(" ")} failed (exit code ${code}): ${result.stderr.trim()}`
+            )
+          );
+        }
+      });
       child.stdin.end();
     });
 
