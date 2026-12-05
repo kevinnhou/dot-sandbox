@@ -27,6 +27,8 @@ In scope:
 
 Out of scope: the content schema beyond what history needs (it applies at `HEAD`, in the content build; ARCHITECTURE.md §14.2), rendering, search and discovery.
 
+The deliberate limits this document sets are listed in plain terms, with the rest of the system's, in ARCHITECTURE.md §20.1.
+
 ## 3. Principles
 
 These explain why the rules look the way they do. A new problem should be solved at this level before a special case is added.

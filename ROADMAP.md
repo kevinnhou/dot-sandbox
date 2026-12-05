@@ -79,6 +79,7 @@ These only read history, so adding them later changes nothing already written. A
 - New behaviour has tests.
 - If the change alters something the specs describe, the spec changed in the same commit.
 - Finished roadmap boxes are ticked in the same commit as the work.
+- A new deliberate limit is listed in ARCHITECTURE.md §20.1. A known gap in what is built is work in the phase that closes it, so moving a friction-log item into a phase means adding it there.
 
 ### Engineering ground rules
 
@@ -192,9 +193,11 @@ Done when:
 
 **Goal:** every rule checked on every commit, locally and in CI. **Size:** large, in three steps. **Spec:** VERSION_CONTROL.md §6–9, §14.
 
+- [ ] First, TypeScript 7 tried on its own: adopted, or the reason to wait added to the friction log.
+
 **Step 4.1: The rules**
 
-- [ ] Well-formed trees (§6).
+- [ ] Well-formed trees (§6). W5 makes a repeated id an error; until then the fold lets the dot with the first path stand for it.
 - [ ] Commit messages: normalisation, grammar, trailers and classification (§7).
 - [ ] Rules for all commits, editorial commits and review trailers (§8.1–8.3).
 - [ ] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve.
@@ -202,7 +205,7 @@ Done when:
 
 **Step 4.2: Overrides and content at `HEAD`**
 
-- [ ] Overrides (§9), including a missing file meaning none and a fixture test of taking a dot off the site (§9.2).
+- [ ] Overrides (§9), including a missing file meaning none, holding the snapshot at an overridden commit that is not well-formed (§12.4) and a fixture test of taking a dot off the site (§9.2).
 - [ ] The content schema checked at `HEAD` (ARCHITECTURE.md §14.2), so hand-written dots are checked long before pages exist. Fix any sandbox dot it rejects with a `revise:`.
 
 **Step 4.3: The gates**
@@ -239,6 +242,7 @@ Done when:
 
 - [ ] Blob and fact caches under `.next/cache/dot/` (§13).
 - [ ] A synthetic-repository generator in `scripts/`: a plain script whose history passes every rule.
+- [ ] `git cat-file --batch-command --buffer` timed against `--batch` on it; if it is faster, §12.1 changes to it (see the friction log).
 - [ ] Full and incremental extraction timed on it, on this laptop. Timings are recorded, not pass-or-fail, except one: `post-commit` must finish in under a second with warm caches (ARCHITECTURE.md §17.2).
 
 **Step 5.4: Reviews by hand**
@@ -286,6 +290,8 @@ Work:
 - [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The `build` and `dev` scripts use them.
 - [ ] The build log prints the findings summary.
 - [ ] The unshallow fallback from Phase 2, with the owner and repository taken from the build environment.
+- [ ] The Node version the build runs on is pinned, and `@types/node` matches it (see the friction log).
+- [ ] Route types left by `next dev` no longer break `typecheck` after switching branches (see the friction log).
 - [ ] Bodies compiled with `@mdx-js/mdx` after `parse` splits off the frontmatter (ARCHITECTURE.md §14.1). Error positions count from the top of the dot's file, not from the start of its body.
 - [ ] In development the content schema also checks the working tree, and a dot that is not committed yet still renders, on its first request (see the friction log).
 - [ ] Decide whether `next dev` may write `AGENTS.md` to the repository root (see the friction log).
@@ -419,7 +425,7 @@ Local clone:
 
 ## Friction log
 
-Anything awkward noticed while writing or building. Each item is either fixed in the spec or moved into a phase.
+Anything awkward noticed while writing or building. Each item is either fixed in the spec or moved into a phase's work.
 
 - **Bundle images point at the wrong address.** `two-paths` shows its sketch with `![…](sketch.svg)`. Its page is `/two-paths`, without a trailing slash, so a browser would look for `/sketch.svg` instead of `/two-paths/sketch.svg`, and `/two-paths/` redirects to `/two-paths` (checked in Phase 2). *Moved to Phase 7: the build resolves relative asset paths against the dot's bundle.*
 - **Quotes match the source, not the page.** A quote is compared with the dot's source, so a passage containing Markdown such as `*emphasis*` or a link must be quoted with that syntax. *Fixed in the spec: rules compare source text as written (VERSION_CONTROL.md §3 principle 6, ARCHITECTURE.md §3.4).*

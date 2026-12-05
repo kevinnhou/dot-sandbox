@@ -2,7 +2,7 @@
 
 personal writing system for thoughts, questions and notes that can stand alone or develop into connected investigations. It preserves what the writing says, how it develops and what its reasoning relies on. Its authoring tools help recover relevant material and keep unresolved questions and dependency reviews visible.
 
-This document specifies the application’s intended architecture. The body states what is decided. Everything still open is listed once, in §19. [VERSION_CONTROL.md](VERSION_CONTROL.md) specifies everything that reads Git: dot identity, commit rules, history and reviews. Where the two disagree, VERSION_CONTROL.md applies.
+This document specifies the application’s intended architecture. The body states what is decided. Everything still open is listed once, in §19, and every deliberate limit once, in §20.1. [VERSION_CONTROL.md](VERSION_CONTROL.md) specifies everything that reads Git: dot identity, commit rules, history and reviews. Where the two disagree, VERSION_CONTROL.md applies.
 
 ## In short
 
@@ -35,7 +35,7 @@ This document specifies the application’s intended architecture. The body stat
 17. [Performance](#17-performance)
 18. [Repository and authoring tools](#18-repository-and-authoring-tools)
 19. [Open decisions](#19-open-decisions)
-20. [Excluded and deferred approaches](#20-excluded-and-deferred-approaches)
+20. [Limits and excluded approaches](#20-limits-and-excluded-approaches)
 21. [Technical references](#21-technical-references)
 
 ## 1. System model
@@ -1315,7 +1315,71 @@ The body states what is decided. These areas remain open. None blocks a first E2
 
 The build order up to a first release is in [ROADMAP.md](ROADMAP.md). The areas above are better decided with real writing in the repository.
 
-## 20. Excluded and deferred approaches
+## 20. Limits and excluded approaches
+
+### 20.1 Deliberate limits
+
+Every deliberate limit is listed here once, with the section that defines it. Where that section is in VERSION_CONTROL.md, its rule applies. A gap in what is built so far is not a limit: it is work in the ROADMAP.md phase that closes it.
+
+**Repository and Git**
+
+| Limit | Why | Defined in |
+| --- | --- | --- |
+| Only SHA-1 repositories. | A version is an object's SHA-1 name. | VERSION_CONTROL.md P3, §16 |
+| Only full clones: a shallow or partial clone fails with "incomplete history". | Every build re-checks the whole chain, and a missing object cannot be guessed. | VERSION_CONTROL.md §12.1–12.2, §15 |
+| Git 2.43 or later to read an empty repository, and 2.45 or later to refuse a partial clone. Older Git fetches what a partial clone lacks: slower, with the same verdict. | `show-ref --exists` and `GIT_NO_LAZY_FETCH` arrived in those versions. | VERSION_CONTROL.md §12.1 |
+| Only the first-parent chain counts. A merge commit fails the build, and work reaches `main` by rebasing locally and pushing, never by a squash merge or GitHub's rebase merge. | Squash merges turn editorial messages into rejected ones; GitHub's rebase merge changes every SHA after it was checked. | VERSION_CONTROL.md P2, G1 |
+| Published commits are never rewritten. A mistake is corrected with an override. | Rewriting changes identities and obscures provenance. | VERSION_CONTROL.md P1, §9 |
+| Replace refs are ignored. | They exist only in the clone that made them. | VERSION_CONTROL.md §12.1 |
+| The build cannot check branch protection, merge settings, LF line endings or that no tool rewrites `dots/`. The guarantees that depend on them say so. | They are repository settings and habits, outside any commit. | VERSION_CONTROL.md §4.2, §17 |
+
+**Dots and files**
+
+| Limit | Why | Defined in |
+| --- | --- | --- |
+| Ids use lowercase ASCII letters, digits and single hyphens, start with a letter and are never `index`. | An id is a URL and must never read as a number, a date, a file or the homepage. | VERSION_CONTROL.md §5 |
+| Dots are never renamed or deleted. Renaming removes one id and adds another, which the rules reject. A dot is retired with `status: abandoned`; taking one off the site needs an override, and its id is never reused. | Ids are URLs and relationship targets. | §2.7, VERSION_CONTROL.md G4, G5, §9.2 |
+| A dot is its name, never its content. Moving it keeps the dot; copying its text to a new name makes a new dot. | Names are exact, and nothing guesses identity from matching content. | VERSION_CONTROL.md §12.3 |
+| Under `dots/`, only folders and ordinary files: no symlinks, executables or submodules. Paths are UTF-8 and differ by more than letter case. | Every checkout on every system sees the same files. | VERSION_CONTROL.md W1, W2 |
+| A bundle holds at least one asset, no `.mdx` file but its `index.mdx` and nothing named `index`. | Each content has one form, and Vercel also serves `<path>/index` at `<path>`. | VERSION_CONTROL.md W3, §5 |
+
+**Content**
+
+| Limit | Why | Defined in |
+| --- | --- | --- |
+| A dot file is UTF-8 with no byte-order mark. It opens with a line `---`, and its frontmatter ends at the next line that is exactly `---`. | One reader, `parse`, defines a dot file. | VERSION_CONTROL.md §5 |
+| Frontmatter is YAML 1.2 under the core schema: no anchors or aliases, no custom or YAML 1.1 tags, no merge keys, no repeated keys, and every key is a string. | Each value means exactly the JSON it becomes. | VERSION_CONTROL.md §5 |
+| Numbers are finite, and whole numbers lie within ±(2^53 − 1). | JSON would turn the rest into `null` or lose digits. | VERSION_CONTROL.md §5 |
+| Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
+| Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
+| Rules compare source text as written, so a quote includes any Markdown syntax in the passage. | The source is what was committed; rendering can change. | VERSION_CONTROL.md principle 6 |
+| Whitespace is a fixed list of characters. | A Unicode update must not change how history is read. | VERSION_CONTROL.md §5 |
+
+**Commits and history**
+
+| Limit | Why | Defined in |
+| --- | --- | --- |
+| A writing commit's subject starts `dot:`, `revise:` or `revisit:` and it names dots with `Dot:` trailers. Any other `word:` subject outside the conventional code types is rejected. | Words for future kinds stay free, and a near miss is never silently dropped. | VERSION_CONTROL.md §7 |
+| Trailer keys are case-sensitive. A writing commit may use only `Dot`, `Checked`, `Defer`, `Co-authored-by` and `Signed-off-by`. | The grammar is exact; Git's own trailer parser accepts forms it should not. | VERSION_CONTROL.md §7.2–7.3 |
+| A message that is not valid UTF-8 can never be editorial. | Its text cannot be shown exactly. | VERSION_CONTROL.md §7.1 |
+| A writing commit changes only the dots it names. Site code, including a new component, comes in an earlier commit, and a move with no change of content is maintenance. | Each moment shows exactly what changed. | VERSION_CONTROL.md E2, R2 |
+| Rules can grow but not tighten. A new requirement means a new kind. | Every build re-checks all of history. | VERSION_CONTROL.md §18 |
+| Commit times are whole seconds without a time zone and are for display only. Order is chain order. | Clocks can disagree; the chain cannot. | VERSION_CONTROL.md §10, §12.3 |
+| Changing a dot's title or any frontmatter but `status` never raises a finding for the dots that rely on it. | A dependant relies on the body, the assets, its quotes and whether the dot is withdrawn. | VERSION_CONTROL.md §11.2 |
+| Findings can change when commits are added. | A new commit can change what a dot relies on. | VERSION_CONTROL.md §17 |
+
+**Site and tools**
+
+| Limit | Why | Defined in |
+| --- | --- | --- |
+| Everything committed is public. There is no authentication, private content or access control. | The repository is public. | §16.3 |
+| The site is static and rebuilt on every push. Pages never depend on the current date; tools evaluate dates when they run. | Static pages could not stay correct between builds. | §16, VERSION_CONTROL.md §11.3 |
+| Site pages live under `/-/`, and no other site route can look like an id. | No page can ever take a dot's address. | §13.1, VERSION_CONTROL.md H2 |
+| Past versions are shown as source diffs and changed assets, never recompiled. | History must not depend on past component code. | §2.6 |
+| Readers cannot write anything: no comments, reactions or view counts. | That would need storage beyond the design. | §17.3 |
+| History code runs on Node as well as Bun, and is type-checked with Node's types alone. | The site calls `parse` inside Next.js. | ROADMAP.md, engineering ground rules |
+
+### 20.2 Excluded and deferred approaches
 
 | Approach | Standing and reason |
 | --- | --- |
@@ -1331,24 +1395,17 @@ The build order up to a first release is in [ROADMAP.md](ROADMAP.md). The areas 
 | Investigation completion percentages | Excluded. New questions can represent progress. |
 | Stateless “never ask twice” matching | Insufficient. Added-line matching cannot remember decisions; review decisions live in history instead. |
 | Raw commit order as thought ancestry | Insufficient. Repository snapshots include unrelated writing. |
-| Rewriting published history | Excluded. It changes identities and obscures provenance; overrides correct published commits instead. |
 | Other YAML parsers (`js-yaml`, `Bun.YAML`) | Not used. Each accepted frontmatter that `parse` must reject (VERSION_CONTROL.md §19). |
 | fumadocs-mdx for compiling dots | Excluded. Its loader reads frontmatter with its own parser, so `parse` would not be the only reader (§14.1). |
-| Executing historical MDX versions | Excluded. Source history should not depend on past component implementations. |
 | Per-file or per-commit Git processes | Excluded. Repeated history traversal scales poorly. |
 | Parsing `git log -p` output | Replaced by reading Git objects directly (VERSION_CONTROL.md §12). It missed moves in untagged commits and had no reliable framing. |
 | An `id` field separate from the filename | Replaced. Two names for one thing drift and YAML can read ids as numbers or dates. The name is the id. |
-| Deleting or renaming dots | Excluded. Ids are URLs and relationship targets. Dots are abandoned; removal from the site needs an override. |
 | A separate store for review records or findings | Excluded. Decisions are commit trailers and findings are derived, so nothing needs keeping in sync. |
 | Separate records for branch, merge, squash and rebase | Excluded. Relationships and ordinary moments carry the provenance. |
-| Relationship markup inside MDX | Excluded. Typed relationships are frontmatter; body links are references. |
 | Inline question syntax | Excluded. Questions are dots. |
 | Hooks that predict a commit (`commit-msg`) | Excluded. Git’s message clean-up and amend parents cannot be predicted reliably; checks run on real commits. |
-| Squash merges | Excluded. They rewrite editorial messages into rejected ones. |
-| Site routes beside dots at the top level | Excluded. Site pages live under `/-/`. |
 | Formatters rewriting dot files on commit | Excluded. Committed text is what the author wrote. |
 | Semantic classification of changes for review relevance | Not used. Whitespace normalisation, quotes and withdrawal are the signals; the author judges the rest. |
-| Pages that depend on the current date | Excluded. Static pages could not stay correct between builds; dates are evaluated by tools when they run. |
 | AI twin chat, portfolio or showcase-first presentation | Outside the purpose of a system centred on writing and its development. |
 
 With thought, Claude.
