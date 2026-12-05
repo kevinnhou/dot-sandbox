@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 3. Phases 0, 1 and 2 are done.
-> **Next action:** the test-repository helper, the second Phase 3 work item.
+> **Next action:** the frozen copy of the sandbox history, the third Phase 3 work item.
 
 ## In short
 
@@ -85,7 +85,7 @@ These only read history, so adding them later changes nothing already written. A
 These turn the principles into checks that fail loudly rather than habits that fade.
 
 - **Exact versions.** `bunfig.toml` sets `[install] exact = true` and CI installs with `--frozen-lockfile`. At the start of each phase, run `bun outdated`, take the patch and minor updates and re-run `bun run check`. A new major version is a decision of its own, taken with a reason, never as part of this routine. The YAML parser and the `diff` package affect history: they change only deliberately, with `PARSER_VERSION` incremented (VERSION_CONTROL.md §13).
-- **The history engine stands alone.** Code in `src/lib/history/` never imports Next.js, React or anything in `src/app/`, and a lint rule enforces it. The CLI, the hooks and the build all use the engine the same way.
+- **The history engine stands alone.** Code in `src/lib/history/` never imports Next.js, React or anything in `src/app/`, and a lint rule enforces it. The CLI, the hooks and the build all use the engine the same way. It also runs on Node, because the site calls `parse` inside Next.js: it uses Node's APIs, never Bun's, and the same lint rule rejects the `bun` module.
 - **Tests repeat anywhere.** The helper that builds test repositories ignores personal and system Git settings and sets its own identity, dates and branch name, with signing and hooks off. Tests use `bun test`: plain tests for pure functions and small fixture repositories for anything that reads Git. No property-testing library.
 - **One shape for errors.** Every rule failure is one record: the rule, the commit, the dots involved and the likely fix. One function turns it into text for the CLI, the hooks and the build alike, so their messages cannot drift apart.
 - **No prompt without a flag.** Every question the CLI asks can also be answered with a flag, so every command can be tested without a person.
@@ -173,7 +173,7 @@ Done when:
 Work, in `src/lib/history/`:
 
 - [x] The lint rule that keeps history code independent of Next.js and React.
-- [ ] The test-repository helper (see [engineering ground rules](#engineering-ground-rules)).
+- [x] The test-repository helper (see [engineering ground rules](#engineering-ground-rules)).
 - [ ] A frozen copy of the sandbox history, saved as a `git bundle` in `tests/fixtures/`. Refresh it deliberately, never automatically.
 - [ ] `parse`, the one reader of dot files (§5), on `yaml` with the options in §19 and a test for each case §19 lists.
 - [ ] The object reader: one `git cat-file --batch` process serves every read.
