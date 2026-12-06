@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 4, Step 4.3. Phases 0 to 3 and Steps 4.1 and 4.2 are done; `bun dot check`, the hooks and the coverage test are in.
-> **Next action:** Step 4.3: confirm on the sandbox that a bad commit pushed with `--no-verify` fails CI, on a branch deleted afterwards.
+> **Where I am:** Phase 5, Step 5.1. Phases 0 to 4 are done.
+> **Next action:** Start Phase 5 with the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)), then Step 5.1: moments.
 
 ## In short
 
@@ -222,7 +222,7 @@ Done when:
 - [x] The sandbox's history passes, with Phase 1's deliberate mistake fixed by an override.
 - [x] `pre-push` blocks a bad commit.
 - [x] `post-commit` reports a bad commit after `commit`, `commit --amend`, `cherry-pick` and `revert`. During a rebase it stays quiet and `post-rewrite` reports once.
-- [ ] A bad commit pushed with `--no-verify` fails CI.
+- [x] A bad commit pushed with `--no-verify` fails CI.
 
 ## Phase 5: Moments, findings and speed
 

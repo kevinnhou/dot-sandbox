@@ -684,6 +684,8 @@ Checked in this repository on 2026-12-05:
 - P5: Biome ignores `dots/` (`biome.json`), whether given a path or walking the tree, and `.lintstagedrc.mjs` drops paths under `dots/` before running any task. With site code and dot files staged together, `pre-commit` formatted the site code and left the dot files byte-for-byte unchanged, including trailing spaces. With only dot files staged, it ran no task.
 - P1 and P2 on the `dot-sandbox` repository: GitHub reports `main` as protected, with rules against deletion, non-fast-forward updates and non-linear history, and a force push to `main` was declined ("push declined due to repository rule violations"). The rules target `main` only: deleting another branch succeeded once they were narrowed from all branches. The author turned off squash merging and merge commits; reading those settings needs a signed-in account, so they were not checked independently.
 
+Checked in this repository on 2026-12-06, for §14.2–14.3: an empty `revise:` with no `Dot:` trailer, committed on a throwaway branch, was reported by `post-commit` (G2), and a plain push of it was stopped by `pre-push`. Pushed with `--no-verify`, it failed CI at the `bun run check` step. Its tree was the same as `main`'s, on which every part of that check passed, so only the history check could fail. Deleting the branch passed `pre-push`, which has nothing to check for a deletion.
+
 Checked on Vercel preview deployments of `dot-sandbox` on 2026-12-05, with a probe that reported what the build saw:
 
 - By default the build's clone is shallow and holds the last 10 commits.
