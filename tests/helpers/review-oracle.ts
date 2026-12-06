@@ -45,7 +45,7 @@ export function findingsByDefinition(
 }
 
 /** §11's definitions, each looking at the commits it names. */
-class Definitions {
+export class Definitions {
   private readonly extraction: Extraction;
   private readonly steps: readonly FoldedStep[];
   private readonly overridden: boolean;
@@ -138,7 +138,7 @@ class Definitions {
   }
 
   /** rel(e, c_j) (§11.2), as a value equal exactly when the states are. */
-  private rel(edge: Edge, j: number): string {
+  rel(edge: Edge, j: number): string {
     const target = this.dot(edge.target, j);
     const body = norm(this.read(target).body);
     const quotes = quotesOf(edge);
@@ -212,6 +212,6 @@ function quotesOf({ quotes }: Edge): string[] {
 }
 
 /** §5's sameness of edges: type, target and the set quotes normalise to. */
-function keyOf(edge: Edge): string {
+export function keyOf(edge: Edge): string {
   return JSON.stringify([edge.type, edge.target, quotesOf(edge)]);
 }

@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 5, the end of Step 5.4. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec, Step 5.1 makes moments and `history.json`, Step 5.2 findings, Step 5.3 makes them fast and Step 5.4 has tried the reviews by hand.
-> **Next action:** finish Phase 5: a test named after every guarantee in VERSION_CONTROL.md §17, checked by the coverage test, then read the friction log through again.
+> **Next action:** finish Phase 5 by reading the friction log through again, then start Phase 6, the CLI.
 
 ## In short
 
@@ -322,7 +322,7 @@ Done when:
 - [x] Every question in Step 5.0 is answered in the spec.
 - [x] Each review written by hand in Step 5.4 gives the finding, or clears it, as §11 says.
 - [x] Every outcome in §11.3, F1–F8, has a test named after it, which the coverage test requires.
-- [ ] Every guarantee in §17 has a test named after it, and the coverage test checks guarantees and outcomes as well as rules. The CLI half of local agreement (T9) is added in Phase 6.
+- [x] Every guarantee in §17 has a test named after it, and the coverage test checks guarantees and outcomes as well as rules. They are in `tests/history/guarantees.test.ts`, except T7 in `cache.test.ts` and T13's precondition in `next-config.test.ts`. Each measures the guarantee on seeded histories that Git has confirmed, without the code that gives it, and fails when the code is broken so that it does not hold. T9 is tested for `pre-push`; the CLI half is added in Phase 6.
 - [x] Timings are recorded in VERSION_CONTROL.md §19 and `post-commit` meets its target.
 - [ ] The friction log has been read through again.
 
@@ -529,3 +529,4 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **The CLI's messages for misuse are rough.** `bun dot check --help` is an error, and outside a repository it prints Git's own error. *Moved to Phase 6.*
 - **Seeing which findings there are took a script.** `bun dot check` prints a count and the reports after a commit name only the new findings, so listing the outstanding ones in Step 5.4 needed a scratch script over the same fold. *Already in Phase 6: `bun dot status`.*
 - **A hand-written `revise:` without a reason got through the commit.** Step 5.4 left one out, and Git accepted it; `post-commit` reported R4 at once, and `bun dot check` then withheld the findings, as §14 says. *No action: this is the design, since a rule is checked after the commit and never blocks it (§14.4), and Phase 6's CLI asks for the reason before it commits.*
+- **The guarantee tests added about 12 seconds.** The suite takes about 57 s in all. T1's setup builds and confirms the eight seeded histories that `random-reviews.test.ts` also builds (3 s between them), and T9 and T10 start Bun and Git for every push they check and every commit they rewrite (about 2.5 s each). *No action yet: sharing the seeded histories between test files would save the 3 s.*

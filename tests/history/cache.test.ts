@@ -136,7 +136,7 @@ async function hold(
   await Promise.all([facts.save(), blobs.save()]);
 }
 
-describe("T7. cache soundness", () => {
+describe("T7 cache soundness", () => {
   for (const [name, make] of HISTORIES) {
     test(`gives the same extraction with no cache, a filling one and a full one, on a ${name} history`, async () => {
       const repo = make();

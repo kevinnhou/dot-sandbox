@@ -13,7 +13,7 @@ const LEAVES_ADDRESSES_ALONE = new Set([
   "turbopack",
 ]);
 
-test("next.config.ts sets only options that leave the site's addresses as H2 reads them", () => {
+test("T13 next.config.ts sets only options that leave the site's addresses as H2 reads them", () => {
   expect(
     Object.keys(config).filter((key) => !LEAVES_ADDRESSES_ALONE.has(key))
   ).toEqual([]);

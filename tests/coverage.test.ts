@@ -55,9 +55,10 @@ const NOT_RULES = new Set(["Assumptions", "Reviews", "Guarantees"]);
 
 /**
  * The parts whose every id needs a test named after it that expects
- * something (ARCHITECTURE.md §18.4). Phase 5 adds the guarantees.
+ * something (ARCHITECTURE.md §18.4): each outcome of a review and each
+ * guarantee.
  */
-const NAMED = new Set(["Reviews"]);
+const NAMED = new Set(["Reviews", "Guarantees"]);
 
 /**
  * Ids that appear in the documents' history of the design but name nothing
@@ -207,7 +208,7 @@ describe("coverage", () => {
     expect(missing).toEqual([]);
   });
 
-  test("every review outcome has a test named after it", () => {
+  test("every review outcome and guarantee has a test named after it", () => {
     const named = new Set(findTests().map(({ name }) => name.split(" ")[0]));
     const missing = [...spec]
       .filter(([id, { part }]) => NAMED.has(part) && !named.has(id))
