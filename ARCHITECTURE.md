@@ -709,12 +709,12 @@ Optional analysis, such as semantic suggestions, is reported if it fails; it nev
 The same findings appear at different points:
 
 - **`bun dot status`:** the complete queue, grouped by changed target, with deferred findings hidden until their date (`--all` shows them), plus open questions.
-
-Every surface lists withdrawn targets first and `continues` findings after `assumes` ones. That order is all a finding's priority means: every finding stays outstanding until it is answered. Findings whose dependant is abandoned are left out of every count, and `bun dot status` lists them only with `--all`.
 - **After each commit:** the findings the commit created and the number outstanding, or nothing when there are neither.
 - **Build log:** counts of outstanding findings and of those with a deferral on record.
 - **Dot pages:** a quiet indicator when a dot continues or assumes something that changed after its baseline. This is public, because it is derived from public history. Deferrals are not shown, because a static page cannot follow dates.
 - **Graph:** the affected relationship in context, once the graph exists (§12).
+
+Every surface lists withdrawn targets first and `continues` findings after `assumes` ones. That order is all a finding's priority means: every finding stays outstanding until it is answered. Findings whose dependant is abandoned are left out of every count, and `bun dot status` lists them only with `--all`.
 
 There is no inbox route, notification channel or login.
 

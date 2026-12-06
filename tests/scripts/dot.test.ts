@@ -28,9 +28,19 @@ function dot(repo: TestRepo, ...args: string[]) {
 
 /** Runs the CLI as Git runs a hook, with this on its standard input. */
 function dotWith(repo: TestRepo, input: string, ...args: string[]) {
+  return dotIn(repo, repo.env, input, ...args);
+}
+
+/** Runs the CLI with this environment and standard input. */
+function dotIn(
+  repo: TestRepo,
+  env: NodeJS.ProcessEnv,
+  input: string,
+  ...args: string[]
+) {
   const result = spawnSync("bun", [CLI, ...args], {
     cwd: repo.dir,
-    env: repo.env,
+    env,
     input,
   });
   return {
@@ -154,6 +164,8 @@ describe("bun dot check", () => {
       ["check", "HEAD"],
       ["check", "--fast"],
       ["check", "--hook", "pre-commit"],
+      ["check", "--today", "2026-02-30"],
+      ["check", "--today", "soon"],
     ]) {
       const { code, stderr, stdout } = dot(repo, ...args);
       expect([code, stdout]).toEqual([2, ""]);
@@ -203,5 +215,146 @@ describe("bun dot check", () => {
         `[dot] Push stopped: Git gave pre-push a line it cannot read: ${line}\n`
       );
     }
+  });
+});
+
+describe("findings", () => {
+  const dotText = (title: string, extra = "", body = "Text.\n") =>
+    `---\nkind: thought\ntitle: ${title}\nborn: 2026-12-06\n${extra}---\n${body}`;
+
+  const CHECKED =
+    "Checked HEAD, 3 commits and 2 dots: no problems. Changes not yet committed are not checked.";
+  const NEW = [
+    "[dot] A new finding:",
+    "  `b` assumes `a`, which has changed since `b` last looked at it.",
+    "  Answer each with a `revisit:` or `revise:` of the dependant that says `Checked:` or `Defer:` with the dot it relies on (VERSION_CONTROL.md §11.3).",
+  ].join("\n");
+
+  /** `a`, `b` assuming it, then a revise of `a` that `b` has not looked at. */
+  function withFinding(repo: TestRepo): string {
+    repo.write("dots/a.mdx", dotText("A"));
+    repo.commit("dot: A\n\nDot: a\n");
+    repo.write("dots/b.mdx", dotText("B", "assumes: [a]\n"));
+    repo.commit("dot: B\n\nDot: b\n");
+    repo.write("dots/a.mdx", dotText("A", "", "Other text.\n"));
+    return repo.commit("revise: A\n\nRethought.\n\nDot: a\n");
+  }
+
+  /** What a hook that only reports printed, given the date and its input. */
+  const report = (
+    repo: TestRepo,
+    today: string,
+    hook: string,
+    input = "",
+    ...args: string[]
+  ) => {
+    const result = dotIn(
+      repo,
+      { ...repo.env, DOT_TODAY: today },
+      input,
+      "check",
+      "--hook",
+      hook,
+      "--",
+      ...args
+    );
+    expect(result.code).toBe(0);
+    return result.stderr;
+  };
+
+  test("bun dot check counts those outstanding and those deferred, and never fails for them", () => {
+    using repo = createRepo();
+    withFinding(repo);
+    expect(dot(repo, "check")).toEqual({
+      code: 0,
+      stderr: "",
+      stdout: `${CHECKED}\n1 finding outstanding.\n`,
+    });
+    repo.commit("revisit: B\n\nDot: b\nDefer: a 2027-01-01\n", {
+      allowEmpty: true,
+    });
+    expect(dot(repo, "check").stdout).toEndWith(
+      "\n1 finding outstanding, 1 of them with a deferral on record.\n"
+    );
+    // A withdrawn dependant's findings leave the counts.
+    repo.write("dots/b.mdx", dotText("B", "assumes: [a]\nstatus: abandoned\n"));
+    repo.commit("revise: B\n\nGiven up.\n\nDot: b\n");
+    expect(dot(repo, "check").stdout).toEndWith(
+      "dots: no problems. Changes not yet committed are not checked.\n"
+    );
+  });
+
+  test("post-commit names the findings the commit made new, then the numbers outstanding and deferred", () => {
+    using repo = createRepo();
+    withFinding(repo);
+    expect(report(repo, "2026-12-06", "post-commit")).toBe(
+      `${NEW}\n[dot] 1 finding outstanding.\n`
+    );
+    repo.commit("revisit: B\n\nDot: b\nDefer: a 2027-01-01\n", {
+      allowEmpty: true,
+    });
+    expect(report(repo, "2026-12-31", "post-commit")).toBe(
+      "[dot] 1 finding outstanding, 1 of them deferred until a later date.\n"
+    );
+    // On its date, a deferral no longer hides the finding.
+    expect(report(repo, "2027-01-01", "post-commit")).toBe(
+      "[dot] 1 finding outstanding.\n"
+    );
+    // --today sets the date as DOT_TODAY does, and wins over it.
+    const flagged = dotIn(
+      repo,
+      { ...repo.env, DOT_TODAY: "2027-01-01" },
+      "",
+      "check",
+      "--today",
+      "2026-12-31",
+      "--hook",
+      "post-commit"
+    );
+    expect(flagged.stderr).toBe(
+      "[dot] 1 finding outstanding, 1 of them deferred until a later date.\n"
+    );
+  });
+
+  test("post-commit says nothing about findings when there are none, and names a commit that changes dots without making a moment", () => {
+    using repo = createRepo();
+    repo.write("dots/a.mdx", dotText("A"));
+    repo.commit("dot: A\n\nDot: a\n");
+    expect(report(repo, "2026-12-06", "post-commit")).toBe("");
+    repo.write("dots/a.mdx", dotText("A", "", "Text,  tidied.\n"));
+    repo.commit("chore: tidy a\n");
+    expect(report(repo, "2026-12-06", "post-commit")).toBe(
+      `[dot] ${repo.sha().slice(0, 7)} chore: tidy a changes \`a\` but is not a writing commit, so it makes no moment.\n`
+    );
+  });
+
+  test("post-rewrite, after a rebase, reports about the commits Git lists as new", () => {
+    using repo = createRepo();
+    const revised = withFinding(repo);
+    const born = repo.sha("HEAD~1");
+    const line = (sha: string) => `${"1".repeat(40)} ${sha}\n`;
+    expect(
+      report(repo, "2026-12-06", "post-rewrite", line(revised), "rebase")
+    ).toBe(`${NEW}\n[dot] 1 finding outstanding.\n`);
+    expect(
+      report(repo, "2026-12-06", "post-rewrite", line(born), "rebase")
+    ).toBe("[dot] 1 finding outstanding.\n");
+    expect(
+      report(repo, "2026-12-06", "post-rewrite", line(revised), "amend")
+    ).toBe("");
+  });
+
+  test("pre-push says nothing about them", () => {
+    using repo = createRepo();
+    const head = withFinding(repo);
+    expect(
+      dotWith(
+        repo,
+        `refs/heads/main ${head} refs/heads/main ${"0".repeat(40)}\n`,
+        "check",
+        "--hook",
+        "pre-push"
+      )
+    ).toEqual({ code: 0, stderr: "", stdout: "" });
   });
 });

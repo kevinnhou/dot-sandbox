@@ -7,12 +7,15 @@ import type { Checked } from "./check";
 import type { Extraction } from "./extract";
 import type { Id, Moment, Version } from "./moments";
 import { diffsOf, momentOf } from "./moments";
+import type { Finding } from "./reviews";
 import { PARSER_VERSION } from "./version";
 import { byCodeUnits } from "./wellformed";
 
 export interface History {
   /** S(HEAD), by id. */
   dots: Record<Id, { path: string; version: Version }>;
+  /** The findings at HEAD, in the order of §11.3. */
+  findings: Finding[];
   head: string;
   /** Chain order, oldest first. */
   moments: Moment[];
@@ -38,7 +41,8 @@ export function historyOf(
   checked: Checked
 ): History | undefined {
   const head = extraction.chain.at(-1);
-  if (!head || checked.problems.length > 0) {
+  const { findings } = checked;
+  if (!(head && findings)) {
     return;
   }
   return {
@@ -48,6 +52,7 @@ export function historyOf(
         { path, version: object },
       ])
     ),
+    findings,
     head: head.sha,
     moments: checked.written.map((written) =>
       momentOf(written, extraction.texts)

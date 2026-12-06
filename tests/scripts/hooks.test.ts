@@ -223,6 +223,34 @@ describe("post-rewrite", () => {
     },
     SLOW
   );
+
+  test(
+    "names a finding the commit made, and after a rebase the one it made, once",
+    () => {
+      using repo = withA();
+      repo.write(
+        "dots/b.mdx",
+        text("B").replace("---\nText", "assumes: [a]\n---\nText")
+      );
+      expect(commit(repo, "dot: B\n\nDot: b\n")).toBe("");
+      repo.git(["switch", "--quiet", "-c", "side"]);
+      repo.write("dots/a.mdx", text("A", "Other text.\n"));
+      const made = commit(repo, "revise: A\n\nRethought.\n\nDot: a\n");
+      expect(made).toStartWith(
+        "[dot] A new finding:\n  `b` assumes `a`, which has changed"
+      );
+      expect(made).toEndWith("[dot] 1 finding outstanding.\n");
+
+      repo.git(["switch", "--quiet", "main"]);
+      repo.write("README.md", "Hello\n");
+      expect(commit(repo, "docs: add a readme\n")).toBe("");
+      repo.git(["switch", "--quiet", "side"]);
+      const rebased = repo.run(["rebase", "--quiet", "main"]);
+      expect(rebased.code).toBe(0);
+      expect(rebased.stderr.split("[dot] A new finding:")).toHaveLength(2);
+    },
+    SLOW
+  );
 });
 
 /** A bare repository for pushing to, as `origin`. */

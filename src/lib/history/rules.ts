@@ -6,18 +6,18 @@ import type { Step } from "./fold";
 import type { Classification, Editorial } from "./message";
 import type { Violation } from "./problems";
 import { broken } from "./problems";
-import type { Reading } from "./reading";
+import type { Bodies, Reading } from "./reading";
 import { norm } from "./text";
 import type { Dot } from "./tree-dots";
 import { byCodeUnits, sortViolations } from "./wellformed";
 
 export class CommitRules {
   private readonly texts: ReadonlyMap<string, Reading>;
-  /** `norm` of each body a quote has been compared with, by text SHA. */
-  private readonly bodies = new Map<string, string | undefined>();
+  private readonly bodies: Bodies;
 
-  constructor(texts: ReadonlyMap<string, Reading>) {
+  constructor(texts: ReadonlyMap<string, Reading>, bodies: Bodies) {
     this.texts = texts;
+    this.bodies = bodies;
   }
 
   /**
@@ -191,18 +191,10 @@ export class CommitRules {
    */
   private unquoted(step: Step, { quotes, target }: Edge): string[] {
     const dot = step.snapshot.get(target);
-    const body = dot && this.body(dot.text);
+    const body = dot && this.bodies.get(dot.text);
     return body === undefined
       ? []
       : quotes.filter((q) => !body.includes(norm(q)));
-  }
-
-  private body(text: string): string | undefined {
-    if (!this.bodies.has(text)) {
-      const parsed = this.texts.get(text)?.parsed;
-      this.bodies.set(text, parsed?.ok ? norm(parsed.body) : undefined);
-    }
-    return this.bodies.get(text);
   }
 
   /** Content (§5): `norm` of the whole text, and the assets. */

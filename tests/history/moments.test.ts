@@ -249,6 +249,7 @@ describe("overrides decide which commits make moments", () => {
     const { history } = await historyIn(repo);
     expect(history).toEqual({
       dots: { a: { path: "dots/a.mdx", version: repo.sha("HEAD:dots/a.mdx") } },
+      findings: [],
       head,
       moments: [expect.objectContaining({ ids: ["a", "b"], sha: born })],
       parser: PARSER_VERSION,

@@ -49,9 +49,15 @@ const SPEC = "VERSION_CONTROL.md";
 /**
  * What VERSION_CONTROL.md states that is not a rule: what Git and the
  * repository's settings are assumed to do, the outcomes of a review and the
- * guarantees that follow. Phase 5 brings the last two under this test.
+ * guarantees that follow.
  */
 const NOT_RULES = new Set(["Assumptions", "Reviews", "Guarantees"]);
+
+/**
+ * The parts whose every id needs a test named after it that expects
+ * something (ARCHITECTURE.md §18.4). Phase 5 adds the guarantees.
+ */
+const NAMED = new Set(["Reviews"]);
 
 /**
  * Ids that appear in the documents' history of the design but name nothing
@@ -198,6 +204,14 @@ describe("coverage", () => {
         .map((verb) => `${rule} ${verb}`)
         .filter((name) => !tested.has(name))
     );
+    expect(missing).toEqual([]);
+  });
+
+  test("every review outcome has a test named after it", () => {
+    const named = new Set(findTests().map(({ name }) => name.split(" ")[0]));
+    const missing = [...spec]
+      .filter(([id, { part }]) => NAMED.has(part) && !named.has(id))
+      .map(([id]) => id);
     expect(missing).toEqual([]);
   });
 

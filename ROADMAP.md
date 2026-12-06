@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, Step 5.2. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec and Step 5.1 makes moments and `history.json`.
-> **Next action:** Step 5.2: findings.
+> **Where I am:** Phase 5, Step 5.3. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec, Step 5.1 makes moments and `history.json` and Step 5.2 findings.
+> **Next action:** Step 5.3: speed, starting with the synthetic-repository generator.
 
 ## In short
 
@@ -292,10 +292,10 @@ The check-up found questions that §10–13 and §17 left open. Each is answered
 
 **Step 5.2: Findings**
 
-- [ ] Findings: baselines, what each dependant relies on, `since`, withdrawal and deferrals (§11).
-- [ ] `bun dot check` prints the numbers of findings outstanding and with a deferral on record, and nothing about findings when there are none (§14).
-- [ ] `post-commit` and `post-rewrite` also report the findings new in their window, the numbers outstanding and deferred, and the commits in their window that change dots without being writing (§14.2). `--today` and `DOT_TODAY` set the date.
-- [ ] Seeded random histories also make writing commits, with edges, quotes, `Checked:` and `Defer:`, and an independent oracle applies §11 literally at every commit to check the findings.
+- [x] Findings: baselines, what each dependant relies on, `since`, withdrawal and deferrals (§11). They go into `history.json`, and each outcome, F1–F8, has a test named after it, which the coverage test requires.
+- [x] `bun dot check` prints the numbers of findings outstanding and with a deferral on record, and nothing about findings when there are none (§14).
+- [x] `post-commit` and `post-rewrite` also report the findings new in their window, the numbers outstanding and deferred, and the commits in their window that change dots without being writing (§14.2). `--today` and `DOT_TODAY` set the date.
+- [x] Seeded random histories also make writing commits, with edges, quotes, `Checked:` and `Defer:`, and an independent oracle applies §11 literally at every commit to check the findings. A separate generator makes them, so that every commit keeps every rule; the first generator keeps exploring broken trees.
 
 **Step 5.3: Speed**
 

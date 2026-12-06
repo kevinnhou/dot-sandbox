@@ -104,9 +104,13 @@ function readQuotes(quote: Json): readonly string[] | string {
  * so quotes count as the set they normalise to. JSON keeps every part apart,
  * whatever characters a quote holds.
  */
-export function edgeKey({ quotes, target, type }: Edge): string {
-  const normalised = [...new Set(quotes.map(norm))].sort(byCodeUnits);
-  return JSON.stringify([type, target, normalised]);
+export function edgeKey(edge: Edge): string {
+  return JSON.stringify([edge.type, edge.target, normalisedQuotes(edge)]);
+}
+
+/** The set an edge's quotes normalise to, in code-unit order (§5). */
+export function normalisedQuotes({ quotes }: Edge): string[] {
+  return [...new Set(quotes.map(norm))].sort(byCodeUnits);
 }
 
 function isObject(value: Json): value is JsonObject {

@@ -500,7 +500,7 @@ Each path appears at most once in `changes`. A path whose entry changes type, su
 
 Rename detection is not used. Identity comes from names, not from matching content.
 
-Every blob that appears as a `to` entry with a `.mdx` name is parsed once and the result, with its edges, a digest of its normalised text for comparing content (§5) and whether it is withdrawn, is stored in the blob cache. By induction along the chain, every text blob in `tree(c_j)` was parsed at or before `c_j`.
+Every blob that appears as a `to` entry with a `.mdx` name is parsed once and the result, with its edges, a digest of its normalised text for comparing content (§5), a digest of its normalised body for comparing relevant state (§11.2) and whether it is withdrawn, is stored in the blob cache. By induction along the chain, every text blob in `tree(c_j)` was parsed at or before `c_j`.
 
 ### 12.4 Fold
 
@@ -535,7 +535,7 @@ There are two caches, both under `.next/cache/dot/`:
 
 | Cache | Key | Value |
 | --- | --- | --- |
-| Blob | `(PARSER_VERSION, blob sha)` | `parse(b)`, its edges, the digest of its normalised text and whether it is withdrawn |
+| Blob | `(PARSER_VERSION, blob sha)` | `parse(b)`, its edges, the digests of its normalised text and body and whether it is withdrawn |
 | Fact | `(PARSER_VERSION, commit sha)` | `Facts` |
 
 Rules, overrides and review state are not cached. The fold runs in full on every build, so changing a rule or an override never requires invalidating a cache.

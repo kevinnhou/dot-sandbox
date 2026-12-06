@@ -662,7 +662,7 @@ export function renderProblems(problems: readonly Problem[]): string {
   return blocks.join("\n\n");
 }
 
-const SHORT_SHA = 7;
+export const SHORT_SHA = 7;
 
 /** A dot's id from its path: a bundle's folder name or a file's name less `.mdx`. */
 function idOf(path: string): string {

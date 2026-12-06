@@ -6,20 +6,26 @@ import { existsSync } from "node:fs";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import type { Verdict } from "@/lib/check";
-import { checkChain, renderVerdict } from "@/lib/check";
+import { checkChain, renderReport, renderVerdict } from "@/lib/check";
 import type { Git } from "@/lib/history/git";
 import { GitError, openGit } from "@/lib/history/git";
 import { HistoryError } from "@/lib/history/repository";
+import { isCalendarDate } from "@/lib/history/rules";
 
-const USAGE = `Usage: bun dot check [--debug] [--hook <name> -- <argument>…]
+const USAGE = `Usage: bun dot check [--debug] [--today <date>] [--hook <name> -- <argument>…]
 
 Checks every commit on HEAD's chain against the history rules, and the dots
 at HEAD against the content rules, as the build does. Changes not yet
-committed are not checked. Exits 1 if anything is wrong.
+committed are not checked. Exits 1 if anything is wrong. When nothing is,
+it counts the findings outstanding, which never change the exit code.
 
-  --hook <name>  Run as the Git hook pre-push, post-commit or post-rewrite,
-                 with the arguments Git gave it after --.
-  --debug        Also print each Git process run and how long each stage took.`;
+  --hook <name>   Run as the Git hook pre-push, post-commit or post-rewrite,
+                  with the arguments Git gave it after --.
+  --today <date>  The date, YYYY-MM-DD, that the reports after a commit
+                  compare deferrals with; otherwise DOT_TODAY, or the local
+                  date.
+  --debug         Also print each Git process run and how long each stage
+                  took.`;
 
 /** Exit codes: everything is right, something is wrong, or the command is. */
 const OK = 0;
@@ -31,6 +37,8 @@ interface Run {
   /** Checks a chain, keeping its verdict for the debug switch. */
   check: (tip?: string) => Promise<Verdict>;
   git: Git;
+  /** The date deferrals are compared with, `YYYY-MM-DD`. */
+  today: string;
 }
 
 /**
@@ -83,18 +91,28 @@ const prePush = async (run: Run) => {
 
 /**
  * post-commit (§14.2): runs after every commit and cannot stop one, so it
- * only reports. During a rebase it stays quiet: post-rewrite reports once
- * the rebase is done.
+ * only reports, about the commit just made. During a rebase it stays quiet:
+ * post-rewrite reports once the rebase is done.
  */
 const postCommit = async (run: Run) =>
   (await rebasing(run.git)) ? OK : await report(run);
 
 /**
- * post-rewrite (§14.2): Git names what rewrote the commits. After a rebase
- * it reports, once. After an amend post-commit has already reported.
+ * post-rewrite (§14.2): Git names what rewrote the commits, and gives a line
+ * `<old sha> <new sha>` for each. After a rebase it reports, once, about the
+ * new commits. After an amend post-commit has already reported.
  */
-const postRewrite = async (run: Run, [kind]: readonly string[]) =>
-  kind === "rebase" ? await report(run) : OK;
+const postRewrite = async (run: Run, [kind]: readonly string[]) => {
+  if (kind !== "rebase") {
+    return OK;
+  }
+  const input = await text(process.stdin);
+  const rewritten = input
+    .split("\n")
+    .map((line) => line.split(" ")[1] ?? "")
+    .filter((sha) => sha !== "");
+  return await report(run, new Set(rewritten));
+};
 
 const HOOKS: Record<string, Hook> = {
   "post-commit": { blocks: false, run: postCommit },
@@ -113,13 +131,26 @@ const BRANCH = /^refs\/heads\//u;
 /** A ref as people name it: `main` rather than `refs/heads/main`. */
 const shortRef = (ref: string) => ref.replace(BRANCH, "");
 
-/** Reports what the build would reject in HEAD's chain, and never fails. */
-async function report(run: Run): Promise<number> {
+/**
+ * Reports what the build would reject in HEAD's chain or, when nothing, what
+ * the window of commits did that writing would not show, and never fails.
+ * The window is the commit just made unless a rebase gives its own.
+ */
+async function report(run: Run, window?: ReadonlySet<string>): Promise<number> {
   const verdict = await run.check();
   if (verdict.problems.length > 0) {
     console.error(
       `[dot] The build would reject this history.\n\n${renderVerdict(verdict)}\n`
     );
+    return OK;
+  }
+  const said = renderReport(
+    verdict,
+    window ?? new Set(verdict.head ? [verdict.head] : []),
+    run.today
+  );
+  if (said !== "") {
+    console.error(said);
   }
   return OK;
 }
@@ -167,6 +198,7 @@ async function main(argv: string[]): Promise<number> {
       return verdict;
     },
     git,
+    today: options.today,
   };
   const hook = options.hook === undefined ? undefined : HOOKS[options.hook];
   try {
@@ -194,12 +226,23 @@ function parseCheck(args: string[]): {
   args: string[];
   debug: boolean;
   hook?: string;
+  today: string;
 } {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     args,
-    options: { debug: { type: "boolean" }, hook: { type: "string" } },
+    options: {
+      debug: { type: "boolean" },
+      hook: { type: "string" },
+      today: { type: "string" },
+    },
   });
+  const today = values.today ?? process.env.DOT_TODAY ?? localDate();
+  if (!(DATE.test(today) && isCalendarDate(today))) {
+    throw new Error(
+      `${values.today === undefined ? "DOT_TODAY" : "--today"} is ${today}, which is not a date written YYYY-MM-DD.`
+    );
+  }
   if (values.hook !== undefined && !Object.hasOwn(HOOKS, values.hook)) {
     throw new Error(`There is no hook ${values.hook}.`);
   }
@@ -208,7 +251,21 @@ function parseCheck(args: string[]): {
       `check takes no arguments, but was given ${positionals[0]}.`
     );
   }
-  return { args: positionals, debug: values.debug ?? false, hook: values.hook };
+  return {
+    args: positionals,
+    debug: values.debug ?? false,
+    hook: values.hook,
+    today,
+  };
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
+/** Today where this runs, as `YYYY-MM-DD`. */
+function localDate(): string {
+  const now = new Date();
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
 /** Each Git process run, then how long each stage of each check took. */
