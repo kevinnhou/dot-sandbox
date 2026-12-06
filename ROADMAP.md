@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 4, Step 4.3. Phases 0 to 3 and Steps 4.1 and 4.2 are done; `bun dot check` and the hooks are in.
-> **Next action:** Step 4.3: the coverage test, then confirm on the sandbox that a bad commit pushed with `--no-verify` fails CI.
+> **Where I am:** Phase 4, Step 4.3. Phases 0 to 3 and Steps 4.1 and 4.2 are done; `bun dot check`, the hooks and the coverage test are in.
+> **Next action:** Step 4.3: confirm on the sandbox that a bad commit pushed with `--no-verify` fails CI, on a branch deleted afterwards.
 
 ## In short
 
@@ -214,11 +214,11 @@ Done when:
 - [x] `bun run check` runs `bun dot check` on the whole chain, so CI enforces the rules from now on.
 - [x] Hooks: `pre-push` blocks; `post-commit` and `post-rewrite` report rule problems. Findings join the report in Phase 5.
 - [x] The debug switch (see [engineering ground rules](#engineering-ground-rules)): `bun dot check --debug` prints each Git process and how long each stage took.
-- [ ] The coverage test: it reads every rule id from VERSION_CONTROL.md and fails if any rule has no test named after it.
+- [x] The coverage test: it reads every rule id from VERSION_CONTROL.md and fails if any rule has no test named after it. It reads test names with TypeScript's parser, and requires one test that accepts and one that rejects for every rule, including any the code reports from ARCHITECTURE.md, such as C1. It also checks that each rule's record cites the section that states it.
 
 Done when:
 
-- [ ] Every rule has at least one test that accepts and one that rejects.
+- [x] Every rule has at least one test that accepts and one that rejects.
 - [x] The sandbox's history passes, with Phase 1's deliberate mistake fixed by an override.
 - [x] `pre-push` blocks a bad commit.
 - [x] `post-commit` reports a bad commit after `commit`, `commit --amend`, `cherry-pick` and `revert`. During a rebase it stays quiet and `post-rewrite` reports once.

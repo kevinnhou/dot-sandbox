@@ -65,6 +65,17 @@ describe("W1", () => {
 });
 
 describe("W2", () => {
+  test("accepts UTF-8 names, comparing the case of A to Z only", async () => {
+    expect(
+      await problems({
+        "dots/a/index.mdx": text(),
+        "dots/a/É.png": "1",
+        "dots/a/é.png": "2",
+        "dots/Été/b.mdx": text(),
+      })
+    ).toEqual([]);
+  });
+
   test("rejects a name that is not UTF-8", async () => {
     expect(
       await problems({
@@ -95,16 +106,6 @@ describe("W2", () => {
       ],
       ["W5", "2 dots have the id `a`: `dots/a.mdx` and `dots/habits/a`."],
     ]);
-  });
-
-  test("compares the case of A to Z only", async () => {
-    expect(
-      await problems({
-        "dots/a/index.mdx": text(),
-        "dots/a/É.png": "1",
-        "dots/a/é.png": "2",
-      })
-    ).toEqual([]);
   });
 });
 
