@@ -3,7 +3,16 @@
 // `yaml` version, changes how history is read: append a reading in
 // version.ts, which increments PARSER_VERSION.
 import type { DocumentOptions, Node, ParseOptions, SchemaOptions } from "yaml";
-import { isMap, isNode, isScalar, parseDocument, visit } from "yaml";
+import {
+  CST,
+  isMap,
+  isNode,
+  isScalar,
+  Parser,
+  parseDocument,
+  visit,
+} from "yaml";
+import { lineOf } from "./text";
 
 export type Json =
   | null
@@ -28,6 +37,8 @@ export type Parsed =
 // Options chosen in VERSION_CONTROL.md §19. Without `resolveKnownTags: false`
 // the core schema still converts YAML 1.1 tags such as `!!timestamp`; with it
 // they, like custom tags, are warnings, and every warning is a failure.
+// Repeated keys are found by `repeatedKey`: the library's own check compares
+// each key with every earlier one, so many keys would take minutes.
 const options: ParseOptions & DocumentOptions & SchemaOptions = {
   intAsBigInt: false,
   merge: false,
@@ -35,14 +46,25 @@ const options: ParseOptions & DocumentOptions & SchemaOptions = {
   resolveKnownTags: false,
   schema: "core",
   strict: true,
-  uniqueKeys: true,
+  uniqueKeys: false,
   version: "1.2",
 };
+
+/**
+ * How deeply YAML collections may nest, the outermost counting as one
+ * (VERSION_CONTROL.md §5). The library composes a document recursively, so
+ * without a limit the depth it could read would depend on the runtime's call
+ * stack: Bun, which runs the local checks, read what Node, which builds the
+ * site, could not.
+ */
+export const MAX_DEPTH = 32;
 
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 const OPEN = "---\n";
 const CLOSE = "---";
+/** Lines in the file before the frontmatter's source: the opening `---`. */
+const OPEN_LINES = 1;
 
 export function parse(bytes: Uint8Array): Parsed {
   let decoded: string;
@@ -65,6 +87,13 @@ export function parse(bytes: Uint8Array): Parsed {
   const source = text.slice(OPEN.length, close.start);
   const body = text.slice(close.end);
 
+  const deep = nestsTooDeep(source);
+  if (deep !== undefined) {
+    return fail(
+      `collections nest more than ${MAX_DEPTH} deep`,
+      at(source, deep)
+    );
+  }
   const doc = parseDocument(source, options);
   const problem = doc.errors[0] ?? doc.warnings[0];
   if (problem) {
@@ -72,6 +101,10 @@ export function parse(bytes: Uint8Array): Parsed {
   }
   if (!isMap(doc.contents)) {
     return fail("the frontmatter is not a mapping");
+  }
+  const repeated = repeatedKey(doc.contents);
+  if (repeated) {
+    return fail("keys must be unique", at(source, repeated.range?.[0] ?? 0));
   }
   const meaning = checkMeaning(doc.contents);
   if (meaning) {
@@ -97,6 +130,59 @@ function findClosingLine(
     }
     start = newline + 1;
   }
+}
+
+/**
+ * Where the first collection nested more than MAX_DEPTH deep starts, if any.
+ * It reads the library's syntax tree, which is built without recursion, and
+ * walks it with a list rather than recursion, so any depth is safe to check
+ * before the document is composed.
+ */
+export function nestsTooDeep(source: string): number | undefined {
+  // A stack, last first, so that the first in the text is found first.
+  const pending: { depth: number; token: CST.Token | null | undefined }[] = [
+    ...new Parser().parse(source),
+  ]
+    .toReversed()
+    .map((token) => ({ depth: 0, token }));
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const { depth, token } = next;
+    if (token?.type === "document") {
+      pending.push({ depth, token: token.value });
+    } else if (CST.isCollection(token)) {
+      if (depth === MAX_DEPTH) {
+        return token.offset;
+      }
+      for (const { key, value } of token.items.toReversed()) {
+        pending.push({ depth: depth + 1, token: value });
+        pending.push({ depth: depth + 1, token: key });
+      }
+    }
+  }
+}
+
+/**
+ * The first key that repeats an earlier string key of the same mapping, in
+ * one pass per mapping. Only call it on a document that is not too deep,
+ * because `visit` recurses.
+ */
+export function repeatedKey(root: Node | null): Node | undefined {
+  let found: Node | undefined;
+  visit(root, {
+    Map: (_, map) => {
+      const keys = new Set<string>();
+      for (const { key } of map.items) {
+        if (isScalar(key) && typeof key.value === "string") {
+          if (keys.has(key.value)) {
+            found = key;
+            return visit.BREAK;
+          }
+          keys.add(key.value);
+        }
+      }
+    },
+  });
+  return found;
 }
 
 /**
@@ -140,13 +226,7 @@ function checkMeaning(
 
 /** The file's line number for an offset into the frontmatter's source. */
 function at(source: string, offset: number): number {
-  let line = 2;
-  for (let i = 0; i < offset && i < source.length; i += 1) {
-    if (source[i] === "\n") {
-      line += 1;
-    }
-  }
-  return line;
+  return lineOf(source, offset) + OPEN_LINES;
 }
 
 function fail(problem: string, line?: number): Parsed {

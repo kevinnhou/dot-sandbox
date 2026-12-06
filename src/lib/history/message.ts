@@ -55,8 +55,6 @@ const NON_EDITORIAL: Classification = { class: "non-editorial" };
 
 /** §7.4's subject word: `/^\s*([A-Za-z]+)\s*:/`. */
 const SUBJECT_WORD = new RegExp(`^${SPACE}*([A-Za-z]+)${SPACE}*:`, "u");
-/** A `Dot:` line in any case or spacing, matched after folding case. */
-const DOT_LINE = new RegExp(`^${SPACE}*dot${SPACE}*:`, "u");
 /** A line that names any trailer history reads, matched after folding case. */
 const READ_LINE = new RegExp(`^${SPACE}*(dot|checked|defer)${SPACE}*:`, "u");
 const KEY = /^[A-Za-z0-9-]+$/u;
@@ -79,13 +77,17 @@ export function classify(message: string, isUtf8 = true): Classification {
   return near(message) ? read : NON_EDITORIAL;
 }
 
-/** near(c): a subject word outside the code types, or any `Dot:` line. */
+/**
+ * near(c): a subject word outside the code types, or any line that names a
+ * trailer history reads, so that no `Dot:`, `Checked:` or `Defer:` line is
+ * ever silently dropped.
+ */
 function near(message: string): boolean {
   const lines = message.split("\n");
   const word = subjectWord(lines[0] ?? "");
   return (
     (word !== undefined && !CODE_TYPES.has(word)) ||
-    lines.some((line) => DOT_LINE.test(foldCase(line)))
+    lines.some((line) => READ_LINE.test(foldCase(line)))
   );
 }
 
@@ -228,6 +230,8 @@ function subjectProblem(subject: string, lines: readonly string[]): string {
   if (word !== undefined && !CODE_TYPES.has(word)) {
     return `\`${word}:\` is neither a writing kind (\`dot:\`, \`revise:\`, \`revisit:\`) nor a code type such as \`fix:\` or \`chore:\``;
   }
-  const dotLine = lines.find((line) => DOT_LINE.test(foldCase(line)));
-  return `a \`Dot:\` line needs a subject that starts \`dot:\`, \`revise:\` or \`revisit:\`${dotLine === subject ? "" : `, not \`${subject}\``}`;
+  const line = lines.find((l) => READ_LINE.test(foldCase(l))) ?? "";
+  const key = READ_LINE.exec(foldCase(line))?.[1] ?? "dot";
+  const shown = `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+  return `a \`${shown}:\` line needs a subject that starts \`dot:\`, \`revise:\` or \`revisit:\`${line === subject ? "" : `, not \`${subject}\``}`;
 }

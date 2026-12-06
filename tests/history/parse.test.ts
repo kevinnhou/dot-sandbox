@@ -90,6 +90,25 @@ describe("parse accepts", () => {
     ).toEqual({ a: 9_007_199_254_740_991, b: -9_007_199_254_740_991, c: 1.5 });
   });
 
+  test("collections nested 32 deep, block or flow", () => {
+    const flow = `a: ${"[".repeat(31)}${"]".repeat(31)}\n`;
+    const block = Array.from({ length: 32 }, (_, i) => `${" ".repeat(i)}k:`)
+      .join("\n")
+      .concat(" 1\n");
+    accepted(dot(flow));
+    accepted(dot(block));
+  });
+
+  test("many keys, each checked once for repeats", () => {
+    const keys = Array.from({ length: 50_000 }, (_, i) => `k${i}: ${i}\n`);
+    expect(Object.keys(accepted(dot(keys.join(""))).frontmatter)).toHaveLength(
+      50_000
+    );
+    expect(rejected(dot(`${keys.join("")}k7: again\n`))).toBe(
+      "line 50002: keys must be unique"
+    );
+  });
+
   test("edges in both forms", () => {
     const yaml =
       "assumes:\n  - other\n  - id: third\n    quote:\n      - one\n      - two\n";
@@ -130,8 +149,32 @@ describe("parse rejects", () => {
 
   test("duplicate keys", () => {
     expect(rejected(dot("title: A\ntitle: B\n"))).toBe(
-      "line 3: Map keys must be unique"
+      "line 3: keys must be unique"
     );
+    expect(rejected(dot('a: 1\n"a": 2\n'))).toBe("line 3: keys must be unique");
+    expect(rejected(dot("a:\n  - {b: 1, 'b': 2}\n"))).toBe(
+      "line 3: keys must be unique"
+    );
+  });
+
+  test("collections nested more than 32 deep, on any runtime", () => {
+    expect(rejected(dot(`a: ${"[".repeat(32)}${"]".repeat(32)}\n`))).toBe(
+      "line 2: collections nest more than 32 deep"
+    );
+    const block = Array.from({ length: 33 }, (_, i) => `${" ".repeat(i)}k:`)
+      .join("\n")
+      .concat(" 1\n");
+    expect(rejected(dot(block))).toBe(
+      "line 34: collections nest more than 32 deep"
+    );
+    // Deep enough to exhaust the call stack, if anything recursed first.
+    expect(
+      rejected(dot(`a: ${"[".repeat(100_000)}${"]".repeat(100_000)}\n`))
+    ).toBe("line 2: collections nest more than 32 deep");
+  });
+
+  test("a key longer than 1,024 characters", () => {
+    expect(rejected(dot(`${"k".repeat(1025)}: 1\n`))).toContain("1024");
   });
 
   test("custom tags", () => {

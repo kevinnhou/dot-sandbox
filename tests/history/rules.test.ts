@@ -238,6 +238,38 @@ describe("G6", () => {
     ).toEqual(["2 G6 `b` quotes `a`, but its text does not contain “is not”."]);
   });
 
+  test("accepts a quote whose whitespace differs from its target's", async () => {
+    expect(
+      await problemsIn(
+        ...FIRST,
+        born("b", {
+          ...WITH_B,
+          "dots/x/b/index.mdx": assumesA("Attention \\t is\\n *not*"),
+        })
+      )
+    ).toEqual([]);
+  });
+
+  test("rejects a new set of quotes that only joins the old ones", async () => {
+    const quoting = (quote: string) =>
+      text("B", `assumes:\n  - id: a\n    quote: ${quote}\n`);
+    expect(
+      await problemsIn(
+        ...FIRST,
+        born("b", {
+          ...WITH_B,
+          "dots/x/b/index.mdx": quoting('["Attention", "scarce."]'),
+        }),
+        [
+          "chore: requote\n",
+          { ...WITH_B, "dots/x/b/index.mdx": quoting('"Attention\\0scarce."') },
+        ]
+      )
+    ).toEqual([
+      "3 G6 `b` quotes `a`, but its text does not contain “Attention\0scarce.”.",
+    ]);
+  });
+
   test("checks a quote only when it is written", async () => {
     const changed = {
       ...WITH_B,
@@ -531,11 +563,15 @@ describe("K2", () => {
         ...FIRST,
         born("b", WITH_B),
         ["revisit: B\n\nDot: b\nChecked: a\nChecked: a\n", WITH_B],
-        ["revisit: A\n\nDot: a\nChecked: b\n", WITH_B]
+        ["revisit: A\n\nDot: a\nChecked: b\nChecked: b\n", WITH_B],
+        // `b` relies on `a`, but this commit names only `a`.
+        ["revisit: A\n\nDot: a\nChecked: a\n", WITH_B]
       )
     ).toEqual([
       "3 K2 `Checked: a` appears more than once.",
       "4 K2 No dot this commit names continues or assumes `b`.",
+      "4 K2 `Checked: b` appears more than once.",
+      "5 K2 No dot this commit names continues or assumes `a`.",
     ]);
   });
 });
@@ -566,6 +602,21 @@ describe("K3", () => {
       "4 K3 `b` quotes `a`, but its text does not contain “is *not*”.",
     ]);
   });
+
+  test("rejects checking one whose quoted passage goes in the same commit", async () => {
+    expect(
+      await problemsIn(...FIRST, born("b", WITH_B), [
+        "revise: A and B\n\nBoth changed.\n\nDot: a\nDot: b\nChecked: a\n",
+        {
+          ...WITH_B,
+          "dots/a.mdx": text("A", "", "Attention is scarce.\n"),
+          "dots/x/b/index.mdx": assumesA().replace("title: B", "title: B2"),
+        },
+      ])
+    ).toEqual([
+      "3 K3 `b` quotes `a`, but its text does not contain “is *not*”.",
+    ]);
+  });
 });
 
 describe("K4", () => {
@@ -589,13 +640,22 @@ describe("K4", () => {
           "revisit: B\n\nDot: b\nDefer: a 2027-03-01\nDefer: a 2027-04-01\n",
           WITH_B,
         ],
-        ["revisit: A\n\nDot: a\nDefer: b 2027-03-01\n", WITH_B]
+        ["revisit: A\n\nDot: a\nDefer: b 2027-03-01\n", WITH_B],
+        [
+          "revisit: A\n\nDot: a\nDefer: b 2027-03-01\nDefer: b 2027-04-01\n",
+          WITH_B,
+        ],
+        // `b` relies on `a`, but this commit names only `a`.
+        ["revisit: A\n\nDot: a\nDefer: a 2027-03-01\n", WITH_B]
       )
     ).toEqual([
       "3 K4 `Defer: a 2027-02-29` is not a real date.",
       "4 K4 `a` is both checked and deferred.",
       "5 K4 `a` is deferred more than once.",
       "6 K4 No dot this commit names continues or assumes `b`.",
+      "7 K4 No dot this commit names continues or assumes `b`.",
+      "7 K4 `b` is deferred more than once.",
+      "8 K4 No dot this commit names continues or assumes `a`.",
     ]);
   });
 });

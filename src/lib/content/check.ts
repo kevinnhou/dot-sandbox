@@ -48,6 +48,12 @@ const TYPES: Record<string, string> = {
   string: "text",
 };
 
+/** What YAML read a value as, where text was meant. */
+const READ_AS: Record<string, string> = {
+  boolean: "true or false",
+  number: "a number",
+};
+
 const FORMATS: Record<string, string> = {
   date: "a date that exists, written `YYYY-MM-DD`",
   regex: "an id",
@@ -59,9 +65,7 @@ const plainWords: z.core.$ZodErrorMap = (issue) => {
   const field = code(issue.path?.join(".") ?? "");
   switch (issue.code) {
     case "invalid_type":
-      return issue.input === undefined
-        ? `${field} is missing`
-        : `${field} should be ${TYPES[issue.expected] ?? issue.expected}`;
+      return wrongType(field, issue.expected, issue.input);
     case "invalid_union": {
       // Only `kind`, which picks the shape of the rest, lists its options.
       const { options } = issue as { options?: readonly unknown[] };
@@ -84,10 +88,31 @@ const plainWords: z.core.$ZodErrorMap = (issue) => {
       return `${field} should be ${FORMATS[issue.format] ?? issue.format}`;
     case "unrecognized_keys":
       return unknownKeys(issue.keys, issue.path ?? [], issue.input);
+    case "custom":
+      // A refinement says what it checks beside the schema.
+      return `${field} ${issue.params?.says ?? "is not valid"}`;
     default:
       return `${field} is not valid`;
   }
 };
+
+/**
+ * A value of the wrong type. YAML reads an unquoted `2026`, `true` or `no
+ * value` as something other than text, which is easy to write by mistake.
+ */
+function wrongType(field: string, expected: string, input: unknown): string {
+  if (input === undefined) {
+    return `${field} is missing`;
+  }
+  if (input === null) {
+    return `${field} is empty`;
+  }
+  const read = READ_AS[typeof input];
+  if (expected === "string" && read) {
+    return `${field} is read as ${read}, so put it in quotes to make it text`;
+  }
+  return `${field} should be ${TYPES[expected] ?? expected}`;
+}
 
 /** Keys a dot, or a mapping in its frontmatter, does not have. */
 function unknownKeys(

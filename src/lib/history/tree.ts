@@ -3,7 +3,7 @@
 // `dots/`, decoding took most of a full walk (VERSION_CONTROL.md §19).
 import { HistoryError } from "./repository";
 
-/** A tree entry: its mode as Git writes it and its object's SHA. */
+/** A tree entry: its mode as Git reads it and its object's SHA. */
 export interface Entry {
   mode: string;
   sha: string;
@@ -22,6 +22,19 @@ export interface Difference {
 /** Git's mode for a subtree. */
 export const TREE_MODE = "40000";
 const SYMLINK_MODE = "120000";
+const SUBMODULE_MODE = "160000";
+
+// A mode's octal digits: the ones above the last four give the file type,
+// and of the last three, the owner's execute bit marks a regular file
+// executable.
+const OCTAL = 8;
+const OCTAL_DIGITS = /^[0-7]+$/u;
+const TYPE_UNIT = 0o1_0000;
+const TYPES = 0o20;
+const REGULAR_TYPE = 0o10;
+const SYMLINK_TYPE = 0o12;
+const DIRECTORY_TYPE = 0o4;
+const EXECUTE_UNIT = 0o100;
 
 const NUL = 0x00;
 const SPACE = 0x20;
@@ -74,7 +87,7 @@ export function diffTrees(from: Uint8Array, to: Uint8Array): Difference[] {
       added.push(eb);
       pb = eb.end;
     } else {
-      if (!sameBytes(a, ea, b, eb)) {
+      if (!(sameBytes(a, ea, b, eb) || sameEntry(a, ea, b, eb))) {
         removed.push(ea);
         added.push(eb);
       }
@@ -147,6 +160,17 @@ function sameBytes(a: Buffer, ea: Span, b: Buffer, eb: Span): boolean {
 }
 
 /**
+ * Whether two entries of the same name, whose bytes differ, are the same as
+ * Git reads them: one may write a mode such as `040000` that the other
+ * writes as `40000`.
+ */
+function sameEntry(a: Buffer, ea: Span, b: Buffer, eb: Span): boolean {
+  const from = entryAt(a, ea);
+  const to = entryAt(b, eb);
+  return from.mode === to.mode && from.sha === to.sha;
+}
+
+/**
  * Git's order for tree entries: names compared as bytes, with a subtree's
  * name read as if it ended in `/`.
  */
@@ -172,9 +196,31 @@ function nextByte(tree: Buffer, span: Span, at: number): number {
   if (at < length) {
     return tree[span.space + 1 + at] ?? NUL;
   }
-  return tree.toString("latin1", span.start, span.space) === TREE_MODE
-    ? SLASH
-    : NUL;
+  return modeAt(tree, span) === TREE_MODE ? SLASH : NUL;
+}
+
+/**
+ * An entry's mode as Git reads it (VERSION_CONTROL.md §5): its digits as an
+ * octal number, of which only the file type and, for a regular file, the
+ * executable bit count. So `040000` is a folder and `100664` an ordinary
+ * file, as `git ls-tree` shows them.
+ */
+function modeAt(tree: Buffer, span: Span): string {
+  const digits = tree.toString("latin1", span.start, span.space);
+  if (!OCTAL_DIGITS.test(digits)) {
+    throw new HistoryError("a tree object cannot be read");
+  }
+  const mode = Number.parseInt(digits, OCTAL);
+  switch (Math.floor(mode / TYPE_UNIT) % TYPES) {
+    case REGULAR_TYPE:
+      return Math.floor(mode / EXECUTE_UNIT) % 2 === 1 ? "100755" : "100644";
+    case SYMLINK_TYPE:
+      return SYMLINK_MODE;
+    case DIRECTORY_TYPE:
+      return TREE_MODE;
+    default:
+      return SUBMODULE_MODE;
+  }
 }
 
 /**
@@ -193,7 +239,7 @@ function decodeName(tree: Buffer, span: Span): string {
 
 function entryAt(tree: Buffer, span: Span): Entry {
   return {
-    mode: tree.toString("latin1", span.start, span.space),
+    mode: modeAt(tree, span),
     sha: tree.toString("hex", span.nul + 1, span.end),
   };
 }

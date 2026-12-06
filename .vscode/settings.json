@@ -1,6 +1,6 @@
 {
   "files.exclude": {
-    "**/.husky": true,
+    "**/.githooks": true,
     "**/.next": true,
 
     "**/node_modules": true,
@@ -27,6 +27,11 @@
   },
   "[markdown][mdx]": {
     "files.trimTrailingWhitespace": false
+  },
+  // Without an MDX extension the editor has no `mdx` language, so a dot
+  // would lose the two trailing spaces that make a line break on save.
+  "files.associations": {
+    "*.mdx": "markdown"
   },
   "files.eol": "\n",
   "files.insertFinalNewline": true,

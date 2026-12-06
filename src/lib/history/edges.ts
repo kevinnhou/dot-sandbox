@@ -99,9 +99,12 @@ function readQuotes(quote: Json): readonly string[] | string {
   return [...new Set(list as string[])].sort(byCodeUnits);
 }
 
-/** An edge as a value: equal keys are the same edge (VERSION_CONTROL.md §5). */
+/**
+ * An edge as a value: equal keys are the same edge (VERSION_CONTROL.md §5).
+ * JSON keeps every part apart, whatever characters a quote holds.
+ */
 export function edgeKey({ quotes, target, type }: Edge): string {
-  return [type, target, ...quotes].join("\0");
+  return JSON.stringify([type, target, quotes]);
 }
 
 function isObject(value: Json): value is JsonObject {

@@ -64,10 +64,10 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "bun": "History code also runs inside Next.js, on Node, so it uses Node's APIs, not Bun's (ROADMAP.md, engineering ground rules).",
-                  "next": "The history engine stands alone: it never imports Next.js (ROADMAP.md, engineering ground rules).",
-                  "react": "The history engine stands alone: it never imports React (ROADMAP.md, engineering ground rules).",
-                  "react-dom": "The history engine stands alone: it never imports React (ROADMAP.md, engineering ground rules)."
+                  "bun": "History code also runs inside Next.js, on Node, so it uses Node's APIs, not Bun's (ARCHITECTURE.md §18.4).",
+                  "next": "The history engine stands alone: it never imports Next.js (ARCHITECTURE.md §18.4).",
+                  "react": "The history engine stands alone: it never imports React (ARCHITECTURE.md §18.4).",
+                  "react-dom": "The history engine stands alone: it never imports React (ARCHITECTURE.md §18.4)."
                 },
                 "patterns": [
                   {
@@ -75,13 +75,13 @@
                       "next/**",
                       "@next/**",
                       "react/**",
-                      "react-dom/**",
-                      "@/app",
-                      "@/app/**",
-                      "**/app",
-                      "**/app/**"
+                      "react-dom/**"
                     ],
-                    "message": "The history engine stands alone: it never imports Next.js, React or anything in src/app/ (ROADMAP.md, engineering ground rules)."
+                    "message": "The history engine stands alone: it never imports Next.js or React (ARCHITECTURE.md §18.4)."
+                  },
+                  {
+                    "group": ["../**", "@/**"],
+                    "message": "The history engine stands alone: it imports only its own files, from ./, and the packages it reads history with (ARCHITECTURE.md §18.4)."
                   }
                 ]
               }

@@ -1,8 +1,10 @@
 // The spec is the test plan (ROADMAP.md, Principle 3). Every rule stated in
 // VERSION_CONTROL.md, and every rule the code reports, has a test named after
 // it that accepts and one that rejects; and every rule the code reports cites
-// the section that states it. Rules are read from the documents, and test
-// names from the test files with TypeScript's own parser.
+// the section that states it. Rules are read from the documents, and tests
+// from the test files with TypeScript's own parser. A name is not enough: a
+// test that rejects must expect its rule's problem, and one that accepts must
+// expect something.
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,9 +53,25 @@ const SPEC = "VERSION_CONTROL.md";
  */
 const NOT_RULES = new Set(["Assumptions", "Guarantees"]);
 
-/** Every test's full name, as `bun test` gives it: its describes, then its own. */
-function testNames(): string[] {
-  const names: string[] = [];
+/**
+ * Ids that appear in the documents' history of the design but name nothing
+ * now: H3 was the overrides rule before H1 took it over.
+ */
+const RETIRED = new Set(["H3"]);
+
+/** Anything shaped like a rule's id: one capital letter, then digits. */
+const ID_LIKE = /\b[A-Z]\d+\b/gu;
+
+interface FoundTest {
+  /** The function it runs. */
+  body?: ts.Node;
+  /** Its full name, as `bun test` gives it: its describes, then its own. */
+  name: string;
+}
+
+/** Every test in the test files. */
+function findTests(): FoundTest[] {
+  const found: FoundTest[] = [];
   const visit = (node: ts.Node, within: readonly string[]) => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
       const [name, body] = node.arguments;
@@ -65,7 +83,7 @@ function testNames(): string[] {
         return;
       }
       if (title !== undefined && (call === "test" || call === "it")) {
-        names.push([...within, title].join(" "));
+        found.push({ body, name: [...within, title].join(" ") });
         return;
       }
     }
@@ -93,7 +111,54 @@ function testNames(): string[] {
       );
     }
   }
-  return names;
+  return found;
+}
+
+/** Whether any node under `root` `matches`. */
+function anyNode(
+  root: ts.Node | undefined,
+  matches: (node: ts.Node) => boolean
+) {
+  let seen = false;
+  const visit = (node: ts.Node) => {
+    seen ||= matches(node);
+    if (!seen) {
+      ts.forEachChild(node, visit);
+    }
+  };
+  if (root) {
+    visit(root);
+  }
+  return seen;
+}
+
+/**
+ * Rules broken through others (VERSION_CONTROL.md §8): a commit that breaks
+ * G3 is reported through the W rules it breaks, and an overrides file that
+ * breaks H1 through the O rules.
+ */
+const THROUGH: Record<string, string> = { G3: "W\\d", H1: "O\\d" };
+
+/** Whether a test's body holds text that names `rule`, as its problems do. */
+function namesRule(body: ts.Node | undefined, rule: string): boolean {
+  const word = new RegExp(`\\b(?:${rule}|${THROUGH[rule] ?? rule})\\b`, "u");
+  return anyNode(
+    body,
+    (node) =>
+      (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) &&
+      word.test(node.text)
+  );
+}
+
+/** Whether a test's body calls `expect`. */
+function expectsAnything(body: ts.Node | undefined): boolean {
+  return anyNode(
+    body,
+    (node) =>
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "expect"
+  );
 }
 
 describe("coverage", () => {
@@ -124,8 +189,9 @@ describe("coverage", () => {
         .map(([id]) => id),
       ...Object.keys(RULES),
     ]);
+    const tests = findTests();
     const tested = new Set(
-      testNames().map((name) => name.split(" ").slice(0, 2).join(" "))
+      tests.map(({ name }) => name.split(" ").slice(0, 2).join(" "))
     );
     const missing = [...rules].flatMap((rule) =>
       ["accepts", "rejects"]
@@ -133,6 +199,31 @@ describe("coverage", () => {
         .filter((name) => !tested.has(name))
     );
     expect(missing).toEqual([]);
+  });
+
+  test("every test named after a rule expects what its name says", () => {
+    const rules = new Set([...spec.keys(), ...architecture.keys()]);
+    const hollow = findTests().flatMap(({ body, name }) => {
+      const [rule = "", verb] = name.split(" ");
+      if (!rules.has(rule)) {
+        return [];
+      }
+      const holds =
+        verb === "rejects" ? namesRule(body, rule) : expectsAnything(body);
+      return holds ? [] : [name];
+    });
+    expect(hollow).toEqual([]);
+  });
+
+  test("every id the documents mention is defined in one of them", () => {
+    const defined = new Set([...spec.keys(), ...architecture.keys()]);
+    const undefinedIds = ["ARCHITECTURE.md", SPEC, "ROADMAP.md"].flatMap(
+      (file) =>
+        [...new Set(readFileSync(join(PROJECT, file), "utf8").match(ID_LIKE))]
+          .filter((id) => !(defined.has(id) || RETIRED.has(id)))
+          .map((id) => `${file}: ${id}`)
+    );
+    expect(undefinedIds).toEqual([]);
   });
 
   test("reads every part of VERSION_CONTROL.md that defines anything", () => {

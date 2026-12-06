@@ -2,7 +2,7 @@
 // way on any machine: personal and system Git settings are ignored, and the
 // identity, dates, branch name, line endings and letter case are fixed, with
 // signing off and hooks off unless a test asks for this project's own
-// (ROADMAP.md, engineering ground rules). The same steps therefore give the
+// (ARCHITECTURE.md §18.4). The same steps therefore give the
 // same commit SHAs everywhere.
 import { spawnSync } from "node:child_process";
 import {
@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -115,11 +116,15 @@ export interface TestRepo {
 
 export interface RepoOptions {
   /**
-   * Run this project's hooks, `.husky/post-commit`, `post-rewrite` and
-   * `pre-push`, as `bun install` sets them up, with `bun dot` running this
-   * project's CLI. Default false.
+   * Run this project's hooks, `.githooks/post-commit`, `post-rewrite` and
+   * `pre-push`, with `bun dot` running this project's CLI. Default false.
    */
   hooks?: boolean;
+  /**
+   * Git's `core.hooksPath`, as given, in place of `hooks`. A relative path
+   * is read from each worktree's root, as this project's own is.
+   */
+  hooksPath?: string;
   /** The repository's object format. Default "sha1". */
   objectFormat?: "sha1" | "sha256";
 }
@@ -134,7 +139,7 @@ export function createRepo(options: RepoOptions = {}): TestRepo {
         `--object-format=${options.objectFormat ?? "sha1"}`,
         ".",
       ]),
-    options.hooks
+    options.hooksPath ?? options.hooks
   );
 }
 
@@ -171,14 +176,14 @@ export function cloneRepo(
 
 function makeRepo(
   init: (git: TestRepo["git"]) => void,
-  hooks = false
+  hooks: boolean | string = false
 ): TestRepo {
   const root = mkdtempSync(join(tmpdir(), "dot-test-"));
   const home = join(root, "home");
   const dir = join(root, "repo");
   mkdirSync(home);
   mkdirSync(dir);
-  const env = gitEnv(home, hooks ? installHooks(root) : undefined);
+  const env = gitEnv(home, hooksFolder(root, hooks));
 
   const run = (
     args: string[],
@@ -218,7 +223,7 @@ function makeRepo(
   };
 
   init((args, input) => git(args, input));
-  if (hooks) {
+  if (hooks === true) {
     linkProjectCli(
       dir,
       git(["rev-parse", "--git-path", "info/exclude"]).trim()
@@ -276,18 +281,23 @@ function makeRepo(
   };
 }
 
+/** The folder Git runs hooks from, given as the options give it. */
+function hooksFolder(root: string, hooks: boolean | string) {
+  if (typeof hooks === "string") {
+    return hooks;
+  }
+  return hooks ? installHooks(root) : undefined;
+}
+
 /**
- * A folder of hooks that run this project's own, as husky does: each runs
- * `.husky/<name>` with `sh -e`, passing on its arguments and input.
+ * A folder of links to this project's own hooks, which Git runs as they
+ * are. It leaves out pre-commit, which formats this project's code.
  */
 function installHooks(root: string): string {
   const hooks = join(root, "hooks");
   mkdirSync(hooks);
   for (const name of HOOKS) {
-    const script = JSON.stringify(join(PROJECT, ".husky", name));
-    writeFileSync(join(hooks, name), `#!/bin/sh\nexec sh -e ${script} "$@"\n`, {
-      mode: 0o755,
-    });
+    symlinkSync(join(PROJECT, ".githooks", name), join(hooks, name));
   }
   return hooks;
 }

@@ -20,7 +20,7 @@ const problem = (frontmatter: JsonObject) => {
   return read.problem;
 };
 
-describe("W6 accepts edges", () => {
+describe("readEdges accepts edges", () => {
   test("absent or empty", () => {
     expect(edges({ title: "A" })).toEqual([]);
     expect(edges({ assumes: [], continues: [] })).toEqual([]);
@@ -62,7 +62,7 @@ describe("W6 accepts edges", () => {
   });
 });
 
-describe("W6 rejects edges", () => {
+describe("readEdges rejects edges", () => {
   test("that are not a list", () => {
     expect(problem({ continues: "a" })).toBe("`continues` is not a list");
     expect(problem({ assumes: null })).toBe("`assumes` is not a list");

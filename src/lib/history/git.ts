@@ -138,13 +138,14 @@ function openObjectReader(child: ChildProcessWithoutNullStreams): ObjectReader {
   };
 
   const answer = (sha: string, object: GitObject | undefined) => {
-    const w = waiting.shift();
-    if (w?.sha !== sha) {
+    // Taken from the queue only once it matches, so that on a mismatch
+    // `fail` rejects every read still waiting, this one included.
+    if (waiting[0]?.sha !== sha) {
       fail(new GitError(`git cat-file answered ${sha} out of turn`));
       child.kill();
       return;
     }
-    w.resolve(object);
+    waiting.shift()?.resolve(object);
   };
 
   const onHeader = (line: string) => {

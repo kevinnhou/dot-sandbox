@@ -98,7 +98,7 @@ describe("C1", () => {
       "C1 In `dots/a2.mdx`, `kind` should be `thought`, `question` or `note`.",
       "C1 In `dots/b1.mdx`, `title` is missing; `born` is missing.",
       "C1 In `dots/b2.mdx`, `title` is blank; `born` should be a date that exists, written `YYYY-MM-DD`.",
-      "C1 In `dots/b3.mdx`, `title` should be text; `born` should be text.",
+      "C1 In `dots/b3.mdx`, `title` is read as a number, so put it in quotes to make it text; `born` is read as a number, so put it in quotes to make it text.",
       "C1 In `dots/c1.mdx`, `confidence` should be at most 100.",
       "C1 In `dots/c2.mdx`, `confidence` should be at least 0.",
       "C1 In `dots/c3.mdx`, `confidence` should be a whole number.",
@@ -107,6 +107,60 @@ describe("C1", () => {
       "C1 In `dots/d3.mdx`, `id` and `tags` are not fields a thought can have.",
       "C1 In `dots/e1.mdx`, `source` is missing.",
       "C1 In `dots/e2.mdx`, `source.title` is blank; `source.url` should be a web address that starts `http://` or `https://`; `source` cannot have `author`.",
+    ]);
+  });
+
+  test("rejects text YAML reads as something else, whitespace as §5 lists it and addresses off the web", async () => {
+    const note = (url: string) =>
+      dot(
+        "kind: note",
+        "title: N",
+        "born: 2026-01-01",
+        "source:",
+        "  title: S",
+        `  url: "${url}"`
+      );
+    const urls = [
+      "data:text/plain,x",
+      "/relative",
+      "ftp://a.com/x",
+      "mailto:a@b.com",
+    ];
+    expect(
+      await contentProblems({
+        "dots/a1.mdx": dot("kind: thought", "title: true", "born: 2026-01-01"),
+        "dots/a2.mdx": dot("kind: thought", "title:", "born: 2026-01-01"),
+        "dots/a3.mdx": dot(
+          "kind: thought",
+          'title: "\\u3000\\u00a0"',
+          "born: 2026-01-01"
+        ),
+        ...Object.fromEntries(
+          urls.map((url, i) => [`dots/b${i}.mdx`, note(url)])
+        ),
+        "dots/c1.mdx": note("HTTP://A.COM/x?y"),
+        "dots/c2.mdx": note("https://a.com"),
+      })
+    ).toEqual([
+      "C1 In `dots/a1.mdx`, `title` is read as true or false, so put it in quotes to make it text.",
+      "C1 In `dots/a2.mdx`, `title` is empty.",
+      "C1 In `dots/a3.mdx`, `title` is blank.",
+      ...urls.map(
+        (_, i) =>
+          `C1 In \`dots/b${i}.mdx\`, \`source.url\` should be a web address that starts \`http://\` or \`https://\`.`
+      ),
+    ]);
+  });
+
+  test("lists dots by path, whatever order they arrived in", async () => {
+    expect(
+      await contentProblems(
+        { "dots/z.mdx": dot("title: Z") },
+        { "dots/a.mdx": dot("title: A"), "dots/z.mdx": dot("title: Z") }
+      )
+    ).toEqual([
+      "C1 In `dots/a.mdx`, `kind` should be `thought`, `question` or `note`.",
+      "C1 In `dots/z.mdx`, `kind` should be `thought`, `question` or `note`.",
     ]);
   });
 

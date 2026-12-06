@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, Step 5.1. Phases 0 to 4 are done.
-> **Next action:** Start Phase 5 with the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)), then Step 5.1: moments.
+> **Where I am:** Phase 5, Step 5.0. Phases 0 to 4 are done, and so is the [check-up after Phase 4](#check-up-after-phase-4).
+> **Next action:** Step 5.0: settle the open questions in the Phase 5 spec. Then Step 5.1, after the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)).
 
 ## In short
 
@@ -83,14 +83,9 @@ These only read history, so adding them later changes nothing already written. A
 
 ### Engineering ground rules
 
-These turn the principles into checks that fail loudly rather than habits that fade.
+The rules that turn the principles into checks are in [ARCHITECTURE.md §18.4](ARCHITECTURE.md#184-engineering-rules): exact versions, a history engine that stands alone, tests that repeat anywhere and say what they test, one shape for errors, no prompt without a flag and a debug switch. This file keeps the routine that goes with them.
 
-- **Exact versions.** `bunfig.toml` sets `[install] exact = true` and CI installs with `--frozen-lockfile`. At the start of each phase, run `bun outdated`, take the patch and minor updates and re-run `bun run check`. A new major version is a decision of its own, taken with a reason, never as part of this routine. The YAML parser and the `diff` package affect history: they change only deliberately, with `PARSER_VERSION` incremented (VERSION_CONTROL.md §13).
-- **The history engine stands alone.** Code in `src/lib/history/` never imports Next.js, React or anything in `src/app/`, and a lint rule enforces it. The CLI, the hooks and the build all use the engine the same way. It also runs on Node, because the site calls `parse` inside Next.js, so `src/lib/history/tsconfig.json` type-checks it against Node's types alone, without Bun's or the browser's. Importing the `bun` module would bring Bun's types back, so the lint rule rejects it too.
-- **Tests repeat anywhere.** The helper that builds test repositories ignores personal and system Git settings and sets its own identity, dates and branch name, with signing and hooks off. Tests use `bun test`: plain tests for pure functions and small fixture repositories for anything that reads Git. Seeded random histories, checked commit by commit against what Git itself reports, cover the combinations no one thought to write. No property-testing library.
-- **One shape for errors.** Every rule failure is one record: the rule, the commit, the dots involved and the likely fix. One function turns it into text for the CLI, the hooks and the build alike, so their messages cannot drift apart.
-- **No prompt without a flag.** Every question the CLI asks can also be answered with a flag, so every command can be tested without a person.
-- **A debug switch.** A flag prints how many Git processes ran and how long each stage took.
+- **At the start of each phase,** run `bun outdated`, take the patch and minor updates and re-run `bun run check`. With every version pinned exactly, its Update column always repeats the current version, so read the Latest column and install each update with `bun add --exact <name>@<version>`. A new major version is a decision of its own, taken with a reason, never as part of this routine; one declined earlier, such as TypeScript 7 (see the friction log), is reconsidered here each time. The GitHub Actions in `.github/workflows/check.yml` are pinned by SHA: compare each with its newest release too.
 
 ## How to use this file
 
@@ -199,7 +194,7 @@ Done when:
 
 - [x] Well-formed trees (§6), kept up to date one change at a time and compared on every commit of the seeded random histories with a check from scratch. A repeated id is an error (W5); the fold still lets the dot with the first path stand for it, so one build reports every problem.
 - [x] Commit messages: normalisation, grammar, trailers and classification (§7). A rejected message says why, in plain words.
-- [x] Rules for all commits, editorial commits and review trailers (§8.1–8.3). On the sandbox's 44 commits they find only Phase 1's deliberate mistake, `7f5ac83` (R4).
+- [x] Rules for all commits, editorial commits and review trailers (§8.1–8.3). On the 44 commits the sandbox then had, they find only Phase 1's deliberate mistake, `7f5ac83` (R4).
 - [x] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve. A test compares its list of Next.js's metadata files with Next.js's own. The rule for the overrides file (H1) is built with overrides in Step 4.2.
 - [x] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)). Every record's wording lives in `problems.ts`, except that C1 words each schema issue beside the schema, in `src/lib/content/check.ts`, which knows Zod's issues (Step 4.2).
 
@@ -224,27 +219,63 @@ Done when:
 - [x] `post-commit` reports a bad commit after `commit`, `commit --amend`, `cherry-pick` and `revert`. During a rebase it stays quiet and `post-rewrite` reports once.
 - [x] A bad commit pushed with `--no-verify` fails CI.
 
+### Check-up after Phase 4
+
+Before Phase 5, seven reviews read everything built so far: the history reader, the rules, the gates, the tests, the docs, the tooling and readiness for Phase 5. Each finding was fixed at the level of the principle behind it (2026-12-06):
+
+- [x] Parse limits nesting to 32 levels and finds repeated keys in one pass, so Bun and Node accept the same files and no frontmatter can stall a build. The overrides file is read within the same limits, and a test runs `bun dot check`, built for Node, beside Bun (VERSION_CONTROL.md §5, §19).
+- [x] Tree entry modes are read as Git reads them (VERSION_CONTROL.md §5).
+- [x] A `Checked:` or `Defer:` line in a maintenance commit is rejected, like a `Dot:` line (VERSION_CONTROL.md §7.4).
+- [x] H2 fails on anything else that could serve an address, and a test allows `next.config.ts` only options that leave addresses alone (VERSION_CONTROL.md §8.4).
+- [x] Edges are keyed so that no quote can make two different edges look the same.
+- [x] An overrides file that cannot be read applies no entry. The code already worked so; the spec now says it (VERSION_CONTROL.md §9.1).
+- [x] `pre-push` stops on a line it cannot read, and the object reader rejects every waiting read when Git answers out of turn.
+- [x] The hooks run from the tracked folder `.githooks/`, so every clone and worktree has them, and husky is gone. The pre-commit formatter's pattern leaves out `dots/`, so it never stashes or restores a dot (VERSION_CONTROL.md P5).
+- [x] The build runs `bun dot check` before `next build`, so Vercel refuses what CI refuses. Until Phase 7 adds the unshallow fallback, a shallow clone fails the build.
+- [x] The history engine imports nothing from the rest of the project, and the content schema takes the id pattern and whitespace from history.
+- [x] Every message shows a name that is not UTF-8 as `\xNN`.
+- [x] The coverage test checks that each rule's rejecting test expects that rule's problem and each accepting test expects something, and that every id the documents mention is defined. New tests close each gap a mutation run found.
+- [x] The engineering rules moved to ARCHITECTURE.md §18.4, and the docs were corrected where they had drifted.
+
+What it found for Phase 5 is Step 5.0 below; smaller items are in the friction log.
+
 ## Phase 5: Moments, findings and speed
 
-**Goal:** the public history and the review queue, fast enough for every commit, with review commits tried by hand. **Size:** large, in four steps. **Spec:** VERSION_CONTROL.md §10–13, §17.
+**Goal:** the public history and the review queue, fast enough for every commit, with review commits tried by hand. **Size:** large, in five steps. **Spec:** VERSION_CONTROL.md §10–13, §17.
+
+**Step 5.0: Settle the spec**
+
+The check-up found questions that §10–13 and §17 leave open. Each is answered in the spec, at the level of a principle, before any code depends on it:
+
+- [ ] `since`: the start of the current unbroken run in which `rel` differs from the baseline, as `start(e)` is for edges, so a change that is reverted and later made again does not date from the first time.
+- [ ] Which findings are new: each report names its window of commits. `post-commit` reports the commit just made, `post-rewrite` the commits it rewrote, as Git lists them on its input, and `bun dot check` only totals.
+- [ ] Caches and complete history: a cached commit is not read again, so T2 and T7 are restated, and one pass confirms that every commit on the chain is present. `Facts` gains the commit's tree.
+- [ ] Dates: the fold and the build never read the clock and count findings with a deferral on record; only `bun dot status` and `post-commit` compare dates with today, which a flag can set for tests.
+- [ ] Word diffs: where they are computed and kept, so that `history.json` stays small and `post-commit` never pays for them.
+- [ ] Deferrals: the state is the test, so a revert to the deferred state brings the deferral back, and the deferring commit must be editorial after overrides. The §11.3 table lists `revise` with `Defer:` too.
+- [ ] Ids for the §11.3 outcomes, and a test form for guarantees, so that the coverage test can check both.
+- [ ] Which parts of `history.json` this phase fixes (moments, findings, their order) and which Phase 7 decides.
 
 **Step 5.1: Moments**
 
 - [ ] Moments: field changes, word diffs with the pinned `diff` package, asset changes and versions (§10).
-- [ ] `history.json` written to `.generated/`, which is gitignored.
+- [ ] `history.json` written to `.generated/`, which `.gitignore` lists.
 
 **Step 5.2: Findings**
 
 - [ ] Findings: baselines, what each dependant relies on, `since`, withdrawal and deferrals (§11).
 - [ ] `bun dot check` prints a findings summary: new findings first, then the numbers outstanding and deferred.
 - [ ] `post-commit` also reports new findings, the number outstanding and dot edits that will not appear as moments.
+- [ ] Seeded random histories also make writing commits, with edges, quotes, `Checked:` and `Defer:`, and an independent oracle applies §11 literally at every commit to check the findings.
 
 **Step 5.3: Speed**
 
+- [ ] A synthetic-repository generator in `scripts/`: a plain script whose history passes every rule. It comes first, so that extraction is timed before any cache exists.
 - [ ] Blob and fact caches under `.next/cache/dot/` (§13).
-- [ ] A synthetic-repository generator in `scripts/`: a plain script whose history passes every rule.
+- [ ] A test fingerprints what parse, normalisation, edge extraction and facts return on fixed inputs and compares it with the newest reading, so that changing a reader, not only a package, needs a new `PARSER_VERSION` (see the friction log).
 - [ ] `git cat-file --batch-command --buffer` timed against `--batch` on it; if it is faster, §12.1 changes to it (see the friction log).
 - [ ] Full and incremental extraction timed on it, on this laptop. Timings are recorded, not pass-or-fail, except one: `post-commit` must finish in under a second with warm caches (ARCHITECTURE.md §17.2).
+- [ ] The test suite stays quick as it grows: fewer Git processes per test commit, and each seeded history built once (see the friction log).
 
 **Step 5.4: Reviews by hand**
 
@@ -257,6 +288,8 @@ In the sandbox, with hand-written messages, before the CLI fixes their format in
 
 Done when:
 
+- [ ] Every question in Step 5.0 is answered in the spec.
+- [ ] Each review written by hand in Step 5.4 gives the finding, or clears it, as §11 says.
 - [ ] Every outcome in the §11.3 table has a test.
 - [ ] Every guarantee in §17 has a test named after it, and the coverage test checks guarantees as well as rules. The CLI half of local agreement (T9) is added in Phase 6.
 - [ ] Timings are recorded in VERSION_CONTROL.md §19 and `post-commit` meets its target.
@@ -275,6 +308,8 @@ Work:
 - [ ] `bun dot status`: findings, due deferrals and open questions; `--all` includes deferred findings.
 - [ ] `bun dot find <query>`: a basic search of titles and current text that prints ready-to-paste links. The full query language comes after the MVP.
 - [ ] Every committing command checks the exact commit first and commits the checked message verbatim.
+- [ ] Every rule's fix says how to correct a published commit as well as one not yet pushed (see the friction log).
+- [ ] `--help` works for every command, and running outside a repository says so plainly (see the friction log).
 
 Done when:
 
@@ -288,7 +323,8 @@ Done when:
 
 Work:
 
-- [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The build reaches its verdict through `checkChain`, as `bun dot check` does. The `build` and `dev` scripts use them.
+- [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The build reaches its verdict through `checkChain`, as `bun dot check` does. The `build` and `dev` scripts use them; until then `build` runs `bun dot check` before `next build`.
+- [ ] The route behaviour VERSION_CONTROL.md §19 records against Next.js 16.4.6 is checked again on the version in use.
 - [ ] The build log prints the findings summary.
 - [ ] The unshallow fallback from Phase 2, with the owner and repository taken from the build environment.
 - [ ] The Node version the build runs on is pinned, and `@types/node` matches it (see the friction log).
@@ -320,8 +356,10 @@ From here on, every step ends deployed.
 
 **Step 8.1: Design and the dot page**
 
-- [ ] Design before pages: type, spacing, colour, light and dark, decided once and used everywhere.
+- [ ] Design before pages: type, spacing, colour, light and dark, decided once and used everywhere. Fonts are served from the repository, so no build fetches them (see the friction log).
+- [ ] Titles and source addresses are checked for what the page will show: one line, no control characters (see the friction log).
 - [ ] The full dot page: kind and status, confidence, born and last-revisited dates, history with reasons and diffs, relationships in both directions and review indicators (§13.3).
+- [ ] Backlinks: what continues, assumes and references each dot, resolved from `HEAD` without the search index (ARCHITECTURE.md §15.1).
 - [ ] Ids of dots taken off the site shown as plain text.
 
 **Step 8.2: Timeline and moments**
@@ -398,7 +436,7 @@ None of this is scheduled. Each feature starts by deciding its open questions fr
 
 ## Repository setup checklist
 
-Used in Phase 0 for the sandbox and in Phase 10 for the real repo, so the two cannot drift apart. Any new setting goes here first.
+Used in Phase 0 for the sandbox and in Phase 10 for the real repo, so the two cannot drift apart. Any new setting goes here first. The boxes stay empty: the list is a template, and each repository's results are recorded in VERSION_CONTROL.md §19.
 
 GitHub:
 
@@ -423,7 +461,7 @@ Vercel:
 
 Local clone:
 
-- [ ] `bun install`, which installs the Git hooks.
+- [ ] `bun install`, which switches on the Git hooks in `.githooks/`.
 
 ## Friction log
 
@@ -439,7 +477,7 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **Stale dev types break `typecheck` after switching branches.** `next dev` writes route types to `.next/dev/types/`, which `tsconfig.json` includes and `next typegen` does not refresh. Back on `main` after the MDX experiment, they still named the spike's routes and `bun run check` failed until the folder was deleted. *Moved to Phase 7, with `scripts/dev.ts`.*
 - **Biome now formats Markdown.** Ultracite 8.3 turns on Biome 2.6's Markdown formatter, which pads every table in the specs to equal column widths and rewrites `*emphasis*` as `_emphasis_`. Editing one cell would then re-pad the whole table. *Fixed: `biome.json` turns Markdown formatting off, so the docs stay as written (Phase 3).*
 - **Two major updates are waiting.** At the start of Phase 3, `bun outdated` offered TypeScript 7 and `@types/node` 26. *TypeScript 7 is a new compiler; Next.js 16.5 supports it by running the command-line `tsc` (its docs, `config/typescript.md`). Moved to the start of Phase 4, tried on its own rather than mid-phase. `@types/node` follows the Node version the build runs on, which Phase 7 settles with `scripts/build.ts`.*
-- **TypeScript 7 waits.** Tried at the start of Phase 4, 7.0.2 passed `bun run check` locally and in CI, and type-checked in 0.7 s instead of 1.6 s. It needed one change: TypeScript 6 and later no longer load every installed `@types` package, so `tsconfig.json` has to name Bun's types. *Waiting: TypeScript 7 has no editor server in `node_modules/typescript/lib`, where `.vscode/settings.json` points the editor, so the editor would fall back to its own TypeScript and lose Next.js's plugin, all to save under a second. The TypeScript version never changes what history holds, so adopting it later costs nothing. Try again when the editor supports it or type-checking gets slow.*
+- **TypeScript 7 waits.** Tried at the start of Phase 4, 7.0.2 passed `bun run check` locally and in CI, and type-checked in 0.7 s instead of 1.6 s. It needed one change: TypeScript 6 and later no longer load every installed `@types` package, so `tsconfig.json` has to name Bun's types. *Waiting: TypeScript 7 has no editor server in `node_modules/typescript/lib`, where `.vscode/settings.json` points the editor, so the editor would fall back to its own TypeScript and lose Next.js's plugin, all to save under a second. The TypeScript version never changes what history holds, so adopting it later costs nothing. Try again when the editor supports it or type-checking gets slow. It is reconsidered at the start of each phase, with the other updates (engineering ground rules).*
 - **TypeScript rejected named capture groups.** `tsconfig.json` targeted ES2017, where TypeScript 5.9 rejects the named groups in regular expressions that the linter asks for. *Fixed: it targets ES2022 (Phase 3). Next.js picks its output targets from Browserslist, not `tsconfig.json`, so only type-checking changed.*
 - **`cat-file --batch` flushes after every object.** On this repository the object reader kept pace with Git alone, about 80,000 small objects a second, well short of the 210,000 measured in Phase 2. `git cat-file --batch-command --buffer`, which flushes only when asked, was about 25% faster on the same reads. *Moved to Phase 5: measure it on the synthetic repository before changing the protocol in §12.1.*
 - **A copy of the sandbox history would have crossed into the real repo.** Phase 3 first saved the sandbox's history, dots included, as a test fixture. Go-live copies everything but `dots/` and `vcs/`, so the copy would have become a permanent part of the real repo's history, with another binary copy for every refresh. *Fixed: Principle 9 now covers history, test data included. Tests build every repository they read, seeded random histories replace the copy, and from Phase 4 the sandbox's own build reads its real history.*
@@ -449,3 +487,9 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **The content schema let two mistakes through.** A title of only spaces passed `z.string().min(1)`, and Zod's `z.url()` accepted `javascript:alert(1)` as a source URL, which the page would link to. *Fixed in the spec: titles are trimmed before the length check and source URLs must be `http` or `https` (ARCHITECTURE.md §14.2; Step 4.2).*
 - **`post-commit` does not follow every commit.** The spec said Git runs it after every command that makes a commit, but `git merge`, `git am` and `rebase --apply` run other hooks instead. *Fixed in the spec: A8 names the commands that run it, and ARCHITECTURE.md §20.1 lists the limit. A merge commit still fails G1 at `pre-push` (Step 4.3).*
 - **`post-commit` would have hidden problems in published commits.** The spec had it report only commits not yet on the remote's `main`. A problem in a published commit fails the build and stops every push until an override corrects it, so hiding it only delays the news. *Fixed in the spec: it reports every problem the build would, saying how to correct each (VERSION_CONTROL.md §14.2; Step 4.3).*
+- **Some fixes assume the commit is not pushed yet.** W4 and W5 say to rename a dot, which G4 forbids once it is published; G5 says to add a dot "in a commit of its own", though one `dot:` commit may add several; G1 says to rebase. The closing paragraph of every report says how a published commit is corrected, but the fix lines do not. *Moved to Phase 6, where the review commands reword fixes with what they know of the push.*
+- **`PARSER_VERSION` watched only package versions.** A test fails when the installed `yaml` differs from the newest reading, but nothing fails when the reading code itself changes, and `diff` has no check yet. *Moved to Phase 5, Step 5.3, with the caches that depend on it.*
+- **The tests are getting slower.** About 33 seconds, most of it starting Git and Bun: each test commit runs four Git processes, and each seeded history is rebuilt by each file that needs it. Phase 5 adds findings to every hook test and an oracle to every random commit. *Moved to Phase 5, Step 5.3.*
+- **The build fetches fonts from Google.** The layout Next.js generated loads its fonts with `next/font/google`, so every build needs Google to answer. *Moved to Phase 8, Step 8.1: the design serves its fonts from the repository.*
+- **Titles and source addresses may hold control characters.** C1 accepts a title with a line break or a zero-width space, and a source URL with a leading space or a tab. *Moved to Phase 8, Step 8.1, when the page first shows them.*
+- **The CLI's messages for misuse are rough.** `bun dot check --help` is an error, and outside a repository it prints Git's own error. *Moved to Phase 6.*

@@ -53,6 +53,19 @@ export function norm(text: string): string {
   return words.join(" ");
 }
 
+/** The line, counting from 1, that holds an offset into a text. */
+export function lineOf(text: string, offset: number): number {
+  let line = 1;
+  for (let i = 0; i < offset && i < text.length; i += 1) {
+    if (text.charCodeAt(i) === NEWLINE) {
+      line += 1;
+    }
+  }
+  return line;
+}
+
+const NEWLINE = 0x0a;
+
 /**
  * A commit message as rules see it (VERSION_CONTROL.md §7.1): CRLF becomes
  * LF, trailing whitespace is removed from each line and leading and trailing
@@ -88,7 +101,7 @@ function trimEnd(line: string): string {
  * The id pattern (VERSION_CONTROL.md §5): lowercase letters, digits and
  * single hyphens, starting with a letter, other than `index`.
  */
-const ID = /^(?!index$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
+export const ID = /^(?!index$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 
 export function isId(text: string): boolean {
   return ID.test(text);

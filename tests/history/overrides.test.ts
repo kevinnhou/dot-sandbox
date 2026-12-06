@@ -7,7 +7,7 @@ import { extract } from "@/lib/history/extract";
 import { openGit } from "@/lib/history/git";
 import { renderProblems } from "@/lib/history/problems";
 import type { Tree } from "../helpers/import";
-import { importHistory } from "../helpers/import";
+import { appendHistory, importHistory } from "../helpers/import";
 import { byString, extractFrom } from "../helpers/oracle";
 import type { TestRepo } from "../helpers/repo";
 import { createRepo } from "../helpers/repo";
@@ -114,6 +114,50 @@ describe("O1", () => {
     ]);
   });
 
+  test("accepts an executable file, which is still a file", async () => {
+    using repo = importHistory([
+      { files: { "README.md": "Hi\n" }, message: "chore: start\n" },
+    ]);
+    appendHistory(repo, [
+      {
+        files: {
+          [OVERRIDES]: {
+            content: JSON.stringify([{ commit: repo.sha(), note: "Fine." }]),
+            mode: "100755",
+          },
+        },
+        message: "chore: override\n",
+      },
+    ]);
+    expect(await problemsOf(repo)).toEqual([]);
+    expect((await extractFrom(repo)).overrides.byCommit.size).toBe(1);
+  });
+
+  test("rejects a file nested deeper than parse allows, or with a repeated key, and applies none of it", async () => {
+    const deep = (mistake: string) =>
+      `[{ "commit": "${mistake}", "message": ${JSON.stringify(REASON)}, "note": "n" },\n${"[".repeat(40)}${"]".repeat(40)}]`;
+    const repeated = (mistake: string) =>
+      `[{ "commit": "${mistake}", "message": ${JSON.stringify(REASON)}, "note": "n" },\n { "note": "a", "note": "b" }]`;
+    const problems = await Promise.all(
+      [deep, repeated].map(async (file) => {
+        using repo = withMistake();
+        override(repo, file(repo.mistake));
+        return await problemsOf(repo);
+      })
+    );
+    // The entry for the mistake would hide R4, but none applies.
+    expect(problems).toEqual([
+      [
+        "1 R4 This revise gives no reason.",
+        "2 O1 `vcs/overrides.json` nests lists and objects more than 32 deep on line 2.",
+      ],
+      [
+        "1 R4 This revise gives no reason.",
+        "2 O1 `vcs/overrides.json` repeats a key on line 2, so one of the two values would be lost.",
+      ],
+    ]);
+  });
+
   test("rejects a folder or a symbolic link where the file goes", async () => {
     const trees: Tree[] = [
       { "vcs/overrides.json/x": "[]" },
@@ -171,9 +215,13 @@ describe("O3", () => {
     using repo = withMistake();
     override(repo, [
       { commit: repo.mistake, message: REASON, note: "First." },
-      { commit: repo.mistake, note: "Second." },
+      {
+        commit: repo.mistake,
+        message: "revise: A\n\nDot: a\n",
+        note: "Second.",
+      },
     ]);
-    // R4 is gone: the first entry's message is read.
+    // R4 is gone: the first entry's message is read, not the second's.
     expect(await problemsOf(repo)).toEqual([
       `2 O3 Entries 1 and 2 in \`vcs/overrides.json\` both name \`${repo.mistake}\`.`,
     ]);

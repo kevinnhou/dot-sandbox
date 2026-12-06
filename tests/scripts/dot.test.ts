@@ -16,10 +16,15 @@ const DEBUG_REPORT =
 
 /** Runs the CLI in the repository, as `bun dot` would. */
 function dot(repo: TestRepo, ...args: string[]) {
+  return dotWith(repo, "", ...args);
+}
+
+/** Runs the CLI as Git runs a hook, with this on its standard input. */
+function dotWith(repo: TestRepo, input: string, ...args: string[]) {
   const result = spawnSync("bun", [CLI, ...args], {
     cwd: repo.dir,
     env: repo.env,
-    input: "",
+    input,
   });
   return {
     code: result.status,
@@ -109,5 +114,48 @@ describe("bun dot check", () => {
       expect(stderr).toContain("\n\nUsage: bun dot check");
     }
     expect(dot(repo, "--help")).toMatchObject({ code: 0, stderr: "" });
+  });
+
+  test("as a hook that only reports, exits 0 even when the history is wrong or cannot be read", () => {
+    using repo = createRepo();
+    withMistake(repo);
+    const reported = dot(repo, "check", "--hook", "post-commit");
+    expect(reported.code).toBe(0);
+    expect(reported.stderr).toStartWith("[dot] The build would reject");
+    using shallow = cloneRepo(repo.dir, { depth: 1 });
+    for (const hook of ["post-commit", "post-rewrite"]) {
+      const unread = dot(shallow, "check", "--hook", hook, "--", "rebase");
+      expect([hook, unread.code]).toEqual([hook, 0]);
+      expect(unread.stderr).toStartWith("[dot] incomplete history");
+    }
+  });
+
+  test("as pre-push, stops a push it cannot read the lines of", () => {
+    using repo = createRepo();
+    repo.write("dots/a.mdx", thought("A"));
+    const head = repo.commit("dot: A\n\nDot: a\n");
+    const zeros = "0".repeat(40);
+    const push = (line: string) =>
+      dotWith(repo, `${line}\n`, "check", "--hook", "pre-push");
+    expect(push(`refs/heads/main ${head} refs/heads/main ${zeros}`)).toEqual({
+      code: 0,
+      stderr: "",
+      stdout: "",
+    });
+    // A deletion, in either object format, pushes nothing to check.
+    expect(push(`(delete) ${zeros} refs/heads/old ${head}`).code).toBe(0);
+    expect(push(`(delete) ${"0".repeat(64)} refs/heads/old ${head}`).code).toBe(
+      0
+    );
+    for (const line of [
+      `refs/heads/main XYZ refs/heads/main ${zeros}`,
+      `refs/heads/main ${head.slice(0, 12)} refs/heads/main ${zeros}`,
+    ]) {
+      const stopped = push(line);
+      expect(stopped.code).toBe(1);
+      expect(stopped.stderr).toBe(
+        `[dot] Push stopped: Git gave pre-push a line it cannot read: ${line}\n`
+      );
+    }
   });
 });

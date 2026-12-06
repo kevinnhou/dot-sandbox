@@ -41,14 +41,15 @@ const SAFE_SITE: Tree = {
   "src/app/sitemap.xml": "",
 };
 
-/** The H2 problems at the head of a one-commit history. */
+/** The problems in a history of the site, then a dot, with their rules. */
 async function routeProblems(files: Tree): Promise<string[]> {
   using repo = importHistory([
+    { files, message: "feat: the site\n" },
     { files: { ...DOT, ...files }, message: "dot: A\n\nDot: a\n" },
   ]);
-  return check(await extractFrom(repo))
-    .problems.filter((p) => p.rule === "H2")
-    .map((p) => p.problem);
+  return check(await extractFrom(repo)).problems.map(
+    (p) => `${p.rule} ${p.problem}`
+  );
 }
 
 describe("H2", () => {
@@ -71,15 +72,15 @@ describe("H2", () => {
         "src/app/sitemap.ts": "",
       })
     ).toEqual([
-      "`public/files` serves `/files`, an address a dot could have.",
-      "`public/plain` serves `/plain`, an address a dot could have.",
-      "`src/app/(group)/blog` serves `/blog`, an address a dot could have.",
-      "`src/app/(group)/opengraph-image.tsx` serves `/opengraph-image`, an address a dot could have.",
-      "`src/app/@slot/elsewhere` serves `/elsewhere`, an address a dot could have.",
-      "`src/app/about` serves `/about`, an address a dot could have.",
-      "`src/app/apple-icon2.tsx` serves `/apple-icon2`, an address a dot could have.",
-      "`src/app/icon.tsx` serves `/icon`, an address a dot could have.",
-      "`src/app/sitemap.ts` serves `/sitemap`, an address a dot could have.",
+      "H2 `public/files` serves `/files`, an address a dot could have.",
+      "H2 `public/plain` serves `/plain`, an address a dot could have.",
+      "H2 `src/app/(group)/blog` serves `/blog`, an address a dot could have.",
+      "H2 `src/app/(group)/opengraph-image.tsx` serves `/opengraph-image`, an address a dot could have.",
+      "H2 `src/app/@slot/elsewhere` serves `/elsewhere`, an address a dot could have.",
+      "H2 `src/app/about` serves `/about`, an address a dot could have.",
+      "H2 `src/app/apple-icon2.tsx` serves `/apple-icon2`, an address a dot could have.",
+      "H2 `src/app/icon.tsx` serves `/icon`, an address a dot could have.",
+      "H2 `src/app/sitemap.ts` serves `/sitemap`, an address a dot could have.",
     ]);
   });
 
@@ -94,12 +95,57 @@ describe("H2", () => {
         "src/app/[id]/sitemap.ts": "",
       })
     ).toEqual([
-      "`src/app/[id]/(more)/extra` serves an address among every dot's assets.",
-      "`src/app/[id]/icon.png` serves an address among every dot's assets.",
-      "`src/app/[id]/opengraph-image.tsx` serves an address among every dot's assets.",
-      "`src/app/[id]/route.ts` serves an address among every dot's assets.",
-      "`src/app/[id]/sitemap.ts` serves an address among every dot's assets.",
+      "H2 `src/app/[id]/(more)/extra` serves an address among every dot's assets.",
+      "H2 `src/app/[id]/icon.png` serves an address among every dot's assets.",
+      "H2 `src/app/[id]/opengraph-image.tsx` serves an address among every dot's assets.",
+      "H2 `src/app/[id]/route.ts` serves an address among every dot's assets.",
+      "H2 `src/app/[id]/sitemap.ts` serves an address among every dot's assets.",
     ]);
+  });
+
+  test("rejects anywhere else Next.js or Vercel take addresses from, and links it cannot read", async () => {
+    const SUBMODULE = { submodule: "a".repeat(40) };
+    const LINK = { content: "../elsewhere", mode: "120000" };
+    expect(
+      await routeProblems({
+        ...SAFE_SITE,
+        "app/-/page.tsx": "",
+        "middleware.js": "",
+        "pages/-/x.tsx": "",
+        "proxy.ts": "",
+        "src/app/(.)blog/page.tsx": "",
+        "src/app/-/(..)(..)x/page.tsx": "",
+        "src/app/-/linked": LINK,
+        "src/app/-/vendored": SUBMODULE,
+        "src/app/[id]/route.go": "",
+        "src/pages/-/x.tsx": "",
+        "src/proxy.ts": "",
+        "vercel.json": "{}",
+      })
+    ).toEqual([
+      "H2 `app` can give the site addresses, and the route check does not read it.",
+      "H2 `middleware.js` can give the site addresses, and the route check does not read it.",
+      "H2 `pages` can give the site addresses, and the route check does not read it.",
+      "H2 `proxy.ts` can give the site addresses, and the route check does not read it.",
+      "H2 `src/app/(.)blog` can give the site addresses, and the route check does not read it.",
+      "H2 `src/app/-/(..)(..)x` can give the site addresses, and the route check does not read it.",
+      "H2 `src/app/-/linked` is a link or a submodule, so what it serves cannot be checked.",
+      "H2 `src/app/-/vendored` is a link or a submodule, so what it serves cannot be checked.",
+      "H2 `src/pages` can give the site addresses, and the route check does not read it.",
+      "H2 `src/proxy.ts` can give the site addresses, and the route check does not read it.",
+      "H2 `vercel.json` can give the site addresses, and the route check does not read it.",
+      "H2 `src/app/[id]/route.go` serves an address among every dot's assets.",
+    ]);
+    expect(await routeProblems({ public: LINK, "src/app": LINK })).toEqual([
+      "H2 `public` is a link or a submodule, so what it serves cannot be checked.",
+      "H2 `src/app` is a link or a submodule, so what it serves cannot be checked.",
+    ]);
+  });
+
+  test("accepts a folder that only starts like a route group, read as an ordinary folder", async () => {
+    expect(
+      await routeProblems({ ...SAFE_SITE, "src/app/(odd/notes/page.tsx": "" })
+    ).toEqual([]);
   });
 
   test("reads HEAD as committed, not earlier commits or the working tree", async () => {

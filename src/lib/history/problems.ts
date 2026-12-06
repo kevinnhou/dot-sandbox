@@ -1,6 +1,7 @@
-// Rule failures (ROADMAP.md, engineering ground rules): every one is a record
+// Rule failures (ARCHITECTURE.md §18.4): every one is a record
 // of the rule, the commit, the dots involved and the likely fix, and one
 // function turns them into text for the CLI, the hooks and the build alike.
+import { MAX_DEPTH } from "./parse";
 
 /**
  * Each rule a record can name, in the order a commit's problems are listed,
@@ -104,7 +105,7 @@ export const malformed = {
         known?.fix ??
         "Store it as an ordinary file, which Git gives mode 100644.",
       ids: [],
-      problem: `${code(show(path))} ${known?.what ?? `has mode ${mode}`}.`,
+      problem: `${code(path)} ${known?.what ?? `has mode ${mode}`}.`,
       rule: "W1",
     };
   },
@@ -114,7 +115,7 @@ export const malformed = {
     return {
       fix: "Rename it in UTF-8.",
       ids: [],
-      problem: `The name of ${code(show(path))} is not valid UTF-8.`,
+      problem: `The name of ${code(path)} is not valid UTF-8.`,
       rule: "W2",
     };
   },
@@ -134,7 +135,7 @@ export const malformed = {
     return {
       fix: "Move it into the bundle that uses it, or out of dots/. A dot's text is named `<id>.mdx`.",
       ids: [],
-      problem: `${code(show(path))} is neither a dot nor inside a bundle.`,
+      problem: `${code(path)} is neither a dot nor inside a bundle.`,
       rule: "W3",
     };
   },
@@ -144,7 +145,7 @@ export const malformed = {
     return {
       fix: "Make it a dot of its own, outside the bundle.",
       ids: [idOf(bundle)],
-      problem: `${code(show(path))} is a second text inside the bundle ${code(show(bundle))}.`,
+      problem: `${code(path)} is a second text inside the bundle ${code(bundle)}.`,
       rule: "W3",
     };
   },
@@ -154,7 +155,7 @@ export const malformed = {
     return {
       fix: "Rename it: a file named `index` is also served at its folder's address.",
       ids: [idOf(bundle)],
-      problem: `${code(show(path))} is named \`index\`.`,
+      problem: `${code(path)} is named \`index\`.`,
       rule: "W3",
     };
   },
@@ -165,7 +166,7 @@ export const malformed = {
     return {
       fix: `Make it a file, ${code(`${id}.mdx`)}, or add the asset it is for.`,
       ids: [id],
-      problem: `The bundle ${code(show(bundle))} holds nothing but its index.mdx.`,
+      problem: `The bundle ${code(bundle)} holds nothing but its index.mdx.`,
       rule: "W3",
     };
   },
@@ -175,7 +176,7 @@ export const malformed = {
     return {
       fix: "Rename it with lowercase letters, digits and single hyphens, starting with a letter. `index` is never an id.",
       ids: [id],
-      problem: `${code(show(path))} is named ${code(show(id))}, which is not an id.`,
+      problem: `${code(path)} is named ${code(id)}, which is not an id.`,
       rule: "W4",
     };
   },
@@ -195,7 +196,7 @@ export const malformed = {
     return {
       fix: "Fix the frontmatter: YAML between a first line `---` and the next line `---`.",
       ids: [id],
-      problem: `${code(show(path))} cannot be read: ${problem}.`,
+      problem: `${code(path)} cannot be read: ${problem}.`,
       rule: "W6",
     };
   },
@@ -205,7 +206,7 @@ export const malformed = {
     return {
       fix: "Make it an ordinary file.",
       ids: [id],
-      problem: `The text of ${code(show(id))}, ${code(show(path))}, is not a file.`,
+      problem: `The text of ${code(id)}, ${code(path)}, is not a file.`,
       rule: "W6",
     };
   },
@@ -215,7 +216,7 @@ export const malformed = {
     return {
       fix: "List each dot once, by id or as `{ id: <id>, quote: <text> }`.",
       ids: [id],
-      problem: `In ${code(show(path))}, ${problem}.`,
+      problem: `In ${code(path)}, ${problem}.`,
       rule: "W6",
     };
   },
@@ -266,7 +267,7 @@ export const broken = {
   /** G2: a message that looks like writing but does not follow §7. */
   rejected(why: readonly string[]): Violation {
     return {
-      fix: "Reword the message as `dot:`, `revise:` or `revisit:` with `Dot:` trailers, or, for maintenance, start it with a code type such as `chore:`.",
+      fix: "Reword the message as `dot:`, `revise:` or `revisit:` with `Dot:` trailers, or, for maintenance, start it with a code type such as `chore:` and leave out `Dot:`, `Checked:` and `Defer:` lines.",
       ids: [],
       problem: `The message looks like a writing commit but is not one: ${why.join("; ")}.`,
       rule: "G2",
@@ -278,7 +279,7 @@ export const broken = {
     return {
       fix: "Put it back under the same name. Dots are never deleted or renamed: retire one with `status: abandoned` in a `revise:`.",
       ids: [id],
-      problem: `The dot ${code(id)}, at ${code(show(path))}, is gone.`,
+      problem: `The dot ${code(id)}, at ${code(path)}, is gone.`,
       rule: "G4",
     };
   },
@@ -482,6 +483,29 @@ export const unsafe = {
     };
   },
 
+  /** H2: somewhere addresses could come from that the check cannot read. */
+  unread({
+    path,
+    why,
+  }: {
+    path: string;
+    why: "elsewhere" | "link";
+  }): Violation {
+    return why === "link"
+      ? {
+          fix: "Make it an ordinary file or folder, so the route check can read what it serves.",
+          ids: [],
+          problem: `${code(path)} is a link or a submodule, so what it serves cannot be checked.`,
+          rule: "H2",
+        }
+      : {
+          fix: "Keep pages and routes in `src/app/` and files in `public/`, where the route check reads them.",
+          ids: [],
+          problem: `${code(path)} can give the site addresses, and the route check does not read it.`,
+          rule: "H2",
+        };
+  },
+
   /** H2: something in the dot route that serves an address among the assets. */
   dotRoute(path: string): Violation {
     return {
@@ -532,14 +556,21 @@ export const invalid = {
   },
 
   /** O1: a file that is not a JSON list, or that repeats a key. */
-  unreadable(why: keyof typeof UNREADABLE | { line: number }): Violation {
+  unreadable(
+    why: keyof typeof UNREADABLE | { deep: number } | { repeated: number }
+  ): Violation {
+    let problem: string;
+    if (typeof why === "string") {
+      problem = UNREADABLE[why];
+    } else if ("deep" in why) {
+      problem = `nests lists and objects more than ${MAX_DEPTH} deep on line ${why.deep}`;
+    } else {
+      problem = `repeats a key on line ${why.repeated}, so one of the two values would be lost`;
+    }
     return {
       fix: FORM_FIX,
       ids: [],
-      problem:
-        typeof why === "string"
-          ? `${OVERRIDES} ${UNREADABLE[why]}.`
-          : `${OVERRIDES} repeats a key on line ${why.line}, so one of the two values would be lost.`,
+      problem: `${OVERRIDES} ${problem}.`,
       rule: "O1",
     };
   },
@@ -606,7 +637,7 @@ export const content = {
     return {
       fix: "Correct the frontmatter. ARCHITECTURE.md §2.2 lists the fields each kind of dot has.",
       ids: [id],
-      problem: `In ${code(show(path))}, ${issues.join("; ")}.`,
+      problem: `In ${code(path)}, ${issues.join("; ")}.`,
       rule: "C1",
     };
   },
@@ -662,9 +693,12 @@ function show(text: string): string {
     .join("/");
 }
 
-/** Text set as code, as every record shows ids, paths and fields. */
+/**
+ * Text set as code, as every record shows ids, paths and fields: through
+ * `show`, so that no message can carry a raw NUL to the terminal.
+ */
 export function code(text: string): string {
-  return `\`${text}\``;
+  return `\`${show(text)}\``;
 }
 
 /** Items set as code, joined with commas and a final "and" or "or". */

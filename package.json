@@ -3,13 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "next build",
-    "check": "bun run lint && bun run typecheck && bun run test && bun dot check && bun run build",
+    "build": "bun dot check && next build",
+    "check": "bun run lint && bun run typecheck && bun run test && bun run build",
     "dev": "next dev",
     "dot": "bun scripts/dot.ts",
     "fix": "ultracite fix",
     "lint": "ultracite check",
-    "prepare": "husky",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; git config core.hooksPath .githooks",
     "start": "next start",
     "test": "bun test",
     "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p src/lib/history"
@@ -29,19 +29,10 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "babel-plugin-react-compiler": "1.0.0",
-    "husky": "9.1.7",
     "lint-staged": "17.6.3",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "ultracite": "8.3.2"
   },
-  "packageManager": "bun@1.4.4",
-  "ignoreScripts": [
-    "sharp",
-    "unrs-resolver"
-  ],
-  "trustedDependencies": [
-    "sharp",
-    "unrs-resolver"
-  ]
+  "packageManager": "bun@1.4.4"
 }

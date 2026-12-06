@@ -1,10 +1,10 @@
 // The Git hooks (VERSION_CONTROL.md §14.2–14.3), run by Git itself in test
-// repositories exactly as this project runs them: `.husky/<name>` calling
+// repositories exactly as this project runs them: `.githooks/<name>` calling
 // `bun dot check --hook <name>`. post-commit and post-rewrite report what the
 // build would reject, and pre-push stops it.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestRepo } from "../helpers/repo";
@@ -298,4 +298,58 @@ describe("pre-push", () => {
     },
     SLOW
   );
+});
+
+describe("the hooks as bun install sets them up", () => {
+  test(
+    "run in every worktree, from the folder the repository tracks",
+    () => {
+      using repo = createRepo({ hooksPath: ".githooks" });
+      for (const name of ["post-commit", "post-rewrite", "pre-push"]) {
+        repo.write(
+          `.githooks/${name}`,
+          readFileSync(join(PROJECT, ".githooks", name))
+        );
+        chmodSync(join(repo.dir, ".githooks", name), 0o755);
+      }
+      const cli = join(PROJECT, "scripts", "dot.ts");
+      repo.write(
+        "package.json",
+        JSON.stringify({ scripts: { dot: `bun ${JSON.stringify(cli)}` } })
+      );
+      expect(commit(repo, "chore: tools\n")).toBe("");
+
+      const worktree = join(repo.dir, "..", "worktree");
+      repo.git(["worktree", "add", "--quiet", "-b", "side", worktree]);
+      const result = spawnSync(
+        "git",
+        ["commit", "--quiet", "--allow-empty", "--message=revise: nothing"],
+        { cwd: worktree, env: repo.env }
+      );
+      expect(result.status).toBe(0);
+      expect(result.stderr.toString()).toStartWith(REPORT);
+    },
+    SLOW
+  );
+
+  test("are switched on by the prepare script, which leaves anything but a repository alone", () => {
+    const { scripts } = JSON.parse(
+      readFileSync(join(PROJECT, "package.json"), "utf8")
+    );
+    using repo = createRepo();
+    const prepare = (cwd: string, env: NodeJS.ProcessEnv) =>
+      spawnSync("sh", ["-c", scripts.prepare], { cwd, env }).status;
+    expect(prepare(repo.dir, repo.env)).toBe(0);
+    expect(repo.git(["config", "--local", "core.hooksPath"]).trim()).toBe(
+      ".githooks"
+    );
+
+    const outside = mkdtempSync(join(tmpdir(), "dot-test-"));
+    try {
+      const env = { ...gitEnv(outside), GIT_CEILING_DIRECTORIES: outside };
+      expect(prepare(outside, env)).toBe(0);
+    } finally {
+      rmSync(outside, { force: true, recursive: true });
+    }
+  });
 });

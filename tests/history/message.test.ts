@@ -83,13 +83,32 @@ describe("non-editorial commits", () => {
       "Merge branch 'spike'",
       "",
       "fix: the dot: format, mid-line",
-      "docs: notes\n\nChecked: a is not a Dot line",
       "chore: x\n\nThe Dot: line must start the line",
+      "docs: the Checked: and Defer: lines, mid-line",
     ]) {
       expect({ class: read(message).class, message }).toEqual({
         class: "non-editorial",
         message,
       });
+    }
+  });
+
+  test("include every code type §7.4 lists, in any case", () => {
+    for (const type of [
+      "build",
+      "chore",
+      "ci",
+      "docs",
+      "feat",
+      "fix",
+      "perf",
+      "refactor",
+      "revert",
+      "style",
+      "test",
+    ]) {
+      expect([type, read(`${type}: x`).class]).toEqual([type, "non-editorial"]);
+      expect(read(`${type.toUpperCase()} : x`).class).toBe("non-editorial");
     }
   });
 
@@ -138,6 +157,16 @@ describe("rejected commits", () => {
     // The fixed whitespace includes U+00A0.
     expect(why("chore: x\n\n\u00a0Dot: a")[0]).toBe(
       "a `Dot:` line needs a subject that starts `dot:`, `revise:` or `revisit:`, not `chore: x`"
+    );
+  });
+
+  test("have a review line under any other subject", () => {
+    expect(why("docs: notes\n\nChecked: a")).toEqual([
+      "a `Checked:` line needs a subject that starts `dot:`, `revise:` or `revisit:`, not `docs: notes`",
+      "no `Dot:` trailer names the dot",
+    ]);
+    expect(why("fix: x\n\nWhy.\n\n defer: a 2027-01-01")[0]).toBe(
+      "a `Defer:` line needs a subject that starts `dot:`, `revise:` or `revisit:`, not `fix: x`"
     );
   });
 
@@ -203,6 +232,8 @@ describe("rejected commits", () => {
       "b 2027-1-1",
       "b  2027-01-01",
       "b 2027-01-01 x",
+      "b 2027-01-01x",
+      "b x2027-01-01",
     ]) {
       expect(why(`revisit: x\n\nDot: a\nDefer: ${value}`)).toEqual([
         `\`Defer: ${value}\` should be an id, one space and a date: \`Defer: <id> YYYY-MM-DD\``,

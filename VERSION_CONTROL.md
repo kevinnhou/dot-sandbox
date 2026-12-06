@@ -7,7 +7,7 @@ ARCHITECTURE.md refers here for identity, commit validation, history extraction,
 ## 1. In plain terms
 
 - A dot is a file such as `on-attention.mdx` or a folder `on-attention/` holding `index.mdx` and the dot's images. The name is the dot's id and its address: `/on-attention`. Folders above it only organise.
-- A commit titled `dot:`, `revise:` or `revisit:` with a `Dot: on-attention` line becomes a moment in the public history. Other commits are maintenance.
+- A commit titled `dot:`, `revise:` or `revisit:` with a `Dot: on-attention` line becomes a moment in the public history. Other commits are maintenance, titled with a code type such as `fix:` or `chore:` or with no `word:` at all. A title starting with any other `word:`, or a `Dot:`, `Checked:` or `Defer:` line in a maintenance commit, is rejected, so nothing meant as writing is silently ignored.
 - Every commit that reaches `main` must leave the collection valid. Checks run on real commits: in the CLI before it commits, after committing (a warning), before every push (a block) and in every build (the final word).
 - Dots are never deleted or renamed. Retire one by marking it `abandoned`.
 - A dot can say it `continues` or `assumes` another. When an assumed dot's writing changes, the build reports a finding: "re-check this". A commit carrying `Checked: <id>` clears it. Findings are computed from Git every time, so there is no separate record to keep in sync.
@@ -74,6 +74,8 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 **Parent tree.** `tree(p)` for the first parent `p` of `c` or the empty tree when `c` is a root commit.
 
+**Mode.** A tree entry's mode is read as Git reads it: its digits as an octal number, of which only the file type counts and, for a regular file, the owner's execute bit. A regular file is `100644`, or `100755` if it is executable, a symbolic link `120000`, a directory `40000` and anything else a submodule `160000`. So an entry written `040000` is a directory and one written `100664` an ordinary file, as `git ls-tree` shows them. A mode with a digit that is not octal makes its tree unreadable, and extraction fails.
+
 **Id pattern.** `^(?!index$)[a-z][a-z0-9]*(-[a-z0-9]+)*$`: lowercase letters, digits and single hyphens, starting with a letter, other than `index`. An id is therefore never empty, never equals `-`, never starts with `_` and never contains `.`.
 
 **Reserved name.** `index` names a bundle's text. Vercel also serves anything stored as `<path>/index` at `<path>`: `/index` is the homepage and a bundle file `sub/index` is also served at `sub` (§19). So `index` is never an id (the id pattern) and never an asset's name (W3).
@@ -90,10 +92,10 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 1. The bytes are valid UTF-8.
 2. After replacing CRLF with LF, the text starts with `---\n` and contains a later line that is exactly `---`.
-3. The text between them parses as a YAML 1.2 mapping under the core schema, with no duplicate keys, no tags outside the core schema and no aliases.
+3. The text between them parses as a YAML 1.2 mapping under the core schema, with no duplicate keys, no tags outside the core schema, no aliases and no collection nested more than 32 deep, the mapping itself being the first.
 4. The mapping means exactly the JSON it becomes: every mapping key is a string, every number is finite and every whole number is within ±(2^53 − 1).
 
-Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text after the closing `---` line. Under the core schema `2026-10-15` is a string, not a date. Tags outside the core schema include YAML 1.1's `!!timestamp`, `!!binary` and `!!set`. Aliases are excluded because one can expand exponentially and frontmatter has no need for them. Rule 4 stops parse silently changing a value: without it `.inf` and `.nan` become `null`, a long number loses digits and the keys `1` and `"1"` merge (§19). Parse does not apply the content schema, so schema changes never change how old blobs parse.
+Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text after the closing `---` line. Under the core schema `2026-10-15` is a string, not a date. Tags outside the core schema include YAML 1.1's `!!timestamp`, `!!binary` and `!!set`. Aliases are excluded because one can expand exponentially and frontmatter has no need for them. The depth limit is checked before the YAML is composed: YAML libraries compose recursively, so without it the deepest frontmatter that parses would depend on the runtime's call stack, and Bun, which runs the local checks, read nesting that Node, which builds the site, could not (§19). Rule 4 stops parse silently changing a value: without it `.inf` and `.nan` become `null`, a long number loses digits and the keys `1` and `"1"` merge (§19). Parse does not apply the content schema, so schema changes never change how old blobs parse.
 
 **Edges.** A dot's frontmatter may contain `continues` and `assumes`. Each, when present, is a list whose entries are either an id (a string that matches the id pattern) or a mapping with key `id` (an id) and optional key `quote` (a quote or a non-empty list of quotes) and no other keys. A quote is a string whose normalised text is not empty: one of whitespace alone would match any text. An entry yields the edge `(type, target, quotes)`, where `quotes` is the set of its quote strings, empty for the short form. A dot's edges are well-shaped when both keys have this form and no `(type, target)` pair appears twice.
 
@@ -175,7 +177,7 @@ Keys are case-sensitive. `T(c)` is the list of `Dot` values in order, `Checked(c
 
 A message's subject word is the lowercased `w` when the subject matches `/^\s*([A-Za-z]+)\s*:/`; otherwise it has none. Subjects such as `feat(ui): …`, `feat!: …` and `Update on-attention.mdx` have no subject word.
 
-`near(c)` holds when the subject word exists and is not in `CodeTypes` or any line matches `/^\s*dot\s*:/i`.
+`near(c)` holds when the subject word exists and is not in `CodeTypes` or any line matches `/^\s*(dot|checked|defer)\s*:/i`.
 
 `editorial(c)` holds when all of these hold:
 
@@ -191,7 +193,7 @@ Each commit is classified as exactly one of:
 | Non-editorial | `¬near(c)` |
 | Rejected | `near(c) ∧ ¬editorial(c)` |
 
-`editorial(c)` implies `near(c)`, because no kind is in `CodeTypes`, so the classes are exhaustive and disjoint. A commit that looks editorial, such as `Revise: x`, `revise: x` without a trailer or one containing `Dot:on-attention`, is never silently dropped.
+`editorial(c)` implies `near(c)`, because no kind is in `CodeTypes`, so the classes are exhaustive and disjoint. A commit that looks editorial, such as `Revise: x`, `revise: x` without a trailer, one containing `Dot:on-attention` or a `chore:` carrying `Checked: on-attention`, is never silently dropped.
 
 Every subject word outside `CodeTypes` is either a kind or rejected. Words for future kinds are therefore already reserved: no accepted commit can use one (§18). Site code commits use the conventional types or a subject without a leading `word:`.
 
@@ -248,7 +250,16 @@ The reason is optional for `dot` and `revisit`.
 ### 8.4 HEAD
 
 - **H1.** The overrides file satisfies O1–O4 (§9.1).
-- **H2.** No URL the site serves, other than dot pages and their assets, has a first path segment that matches the id pattern. Like every rule, it reads Git objects: `src/app/` and `public/` as `HEAD` holds them. The homepage `/` has no first segment, pages live under `/-/`, files such as `/feed.xml` and `/favicon.ico` contain `.` and Next.js serves its own files under `/_next/`; none of these can be an id. The check reads what `src/app/` and `public/` serve, as verified against Next.js (§19). An entry of `public/` serves its own name. A folder in `src/app/` serves its own name, except that a route group `(name)/` or a slot `@name/` adds no segment, so its entries are read in its place, and a private folder `_name/` serves nothing. A metadata file serves its own name, except that a generated image such as `icon.tsx`, `apple-icon.tsx` or `opengraph-image.tsx` drops its extension (`/icon`; in a route group or slot Next.js adds a suffix, `/icon-<hash>`, which is just as id-like) and a generated `sitemap.ts` can also serve the folder `/sitemap/`. Which files are metadata files, numbered ones such as `icon1.png` included, follows Next.js's own list with its default page extensions (`.js`, `.jsx`, `.ts`, `.tsx`), and a test compares the two. A route handler serves its folder's address. Other files, such as `layout.tsx` or `globals.css`, serve nothing. The check fails if a top-level entry serves a name that matches the id pattern, or if anything in the dot route `[id]/` other than its page and its asset route `[...path]/` serves a URL, because that URL would sit among the dot's assets. Next.js reports none of these collisions itself: it silently serves one of the two or fails with an internal error (§19). No dot can therefore collide with a site route, now or later.
+- **H2.** No URL the site serves, other than dot pages and their assets, has a first path segment that matches the id pattern, and nothing that could serve one goes unread. Like every rule, it reads Git objects as `HEAD` holds them. The homepage `/` has no first segment, pages live under `/-/`, files such as `/feed.xml` and `/favicon.ico` contain `.` and Next.js serves its own files under `/_next/`; none of these can be an id.
+
+  The site's addresses come from `src/app/` and `public/`, which the check reads as Next.js serves them (§19):
+
+  - An entry of `public/` serves its own name.
+  - A folder in `src/app/` serves its own name. A route group `(name)/` or a slot `@name/` adds no segment, so its entries are read in its place, and a private folder `_name/` serves nothing.
+  - A metadata file serves its own name, except that a generated image such as `icon.tsx`, `apple-icon.tsx` or `opengraph-image.tsx` drops its extension (`/icon`; in a route group or slot Next.js adds a suffix, `/icon-<hash>`, which is just as id-like) and a generated `sitemap.ts` can also serve the folder `/sitemap/`. Which files are metadata files, numbered ones such as `icon1.png` included, follows Next.js's own list with its default page extensions (`.js`, `.jsx`, `.ts`, `.tsx`), and a test compares the two.
+  - A route handler, `route` with any extension, serves its folder's address. Other files, such as `layout.tsx` or `globals.css`, serve nothing.
+
+  The check fails if a top-level entry serves a name that matches the id pattern, or if anything in the dot route `[id]/` other than its page and its asset route `[...path]/` serves a URL, because that URL would sit among the dot's assets. It also fails on anything that could serve addresses it does not read: an `app/` or `pages/` folder at the top of the repository, a `pages/` folder in `src/`, a `proxy` or `middleware` file in either place, `vercel.json`, an intercepting route such as `(.)name/` in `src/app/` and a symbolic link or submodule standing for `src/app/`, `public/` or anything in `src/app/`. Next.js options that change addresses, such as `basePath`, `rewrites` or `pageExtensions`, are set in `next.config.ts`, which is code the check cannot read, so a test allows only options known to leave addresses alone. Next.js reports none of these collisions itself: it silently serves one of the two or fails with an internal error (§19). No dot can therefore collide with a site route, now or later.
 
 `HEAD` needs no rule of its own to be well-formed: no override can name it (§9.1), so G3 applies to it like any other commit.
 
@@ -272,7 +283,7 @@ Overrides live in `vcs/overrides.json` and are read only from the tip of the cha
 ]
 ```
 
-- **O1.** The file is UTF-8 JSON in which no object repeats a key. It is a list of entries, each an object with the keys `commit` and `note`, an optional `message` and no others. Every value is a string of Unicode text, which rules out an escape such as `\ud800` that stands for half a character.
+- **O1.** The file is UTF-8 JSON in which no object repeats a key and nothing nests more deeply than parse allows (§5). It is a list of entries, each an object with the keys `commit` and `note`, an optional `message` and no others. Every value is a string of Unicode text, which rules out an escape such as `\ud800` that stands for half a character.
 - **O2.** `commit` is 40 lowercase hex characters and names a commit on the chain.
 - **O3.** No two entries name the same commit.
 - **O4.** `note` contains a character that is not whitespace.
@@ -285,7 +296,7 @@ Semantics:
 
 No override can name the commit whose tree holds it. A commit's name is the SHA-1 of an object that names its tree (A1, A3), so the file would have to contain a hash of itself. The tip being checked is therefore never overridden, and a mistake is always corrected by a later commit.
 
-O1 applies the principle behind parse (§5): each value means exactly what it says. JSON itself would keep the last of two equal keys without a word, and an unknown key would be ignored. When the file breaks O1–O4, every entry that names a commit on the chain still applies, the first if several name it, unless its message is not text, so that one build reports every problem.
+O1 applies the principle behind parse (§5): each value means exactly what it says. JSON itself would keep the last of two equal keys without a word, and an unknown key would be ignored. A file that cannot be read as a list of entries, because it is not UTF-8 JSON, nests too deeply, repeats a key or is not a list, applies no entry: with a key repeated, one of its two values is unknown. Otherwise, when the file breaks O1–O4, every entry that names a commit on the chain still applies, the first if several name it, unless its message is not text, so that one build reports every problem.
 
 O2 makes a stale override fail the build rather than do nothing, so a typo in a SHA or a rewrite that P1 failed to prevent, is reported.
 
@@ -495,7 +506,7 @@ A cache file that fails to load is discarded entirely. Writes go to a temporary 
 
 ## 14. Local checks and CLI
 
-Every local check runs the same fold and rules as the build, on real objects (Principle 1), and reaches its verdict through the same function. `bun dot check` checks what the build checks: every commit on the chain against §6–9, then the dots at its tip against the content rules (ARCHITECTURE.md §15.3). `bun run check`, and so CI, runs it on `HEAD`. The hooks run `bun dot check --hook <name>`, passing on the arguments and input Git gives them.
+Every local check runs the same fold and rules as the build, on real objects (Principle 1), and reaches its verdict through the same function. `bun dot check` checks what the build checks: every commit on the chain against §6–9, then the dots at its tip against the content rules (ARCHITECTURE.md §15.3). `bun run check`, and so CI, runs it on `HEAD`. The hooks run `bun dot check --hook <name>`, passing on the arguments and input Git gives them. They live in the tracked folder `.githooks/`, which `bun install` makes Git's `core.hooksPath`, so every clone and worktree runs the same ones.
 
 ### 14.1 CLI
 
@@ -509,18 +520,18 @@ If validation fails the CLI does not commit. Under P5 nothing changes the index 
 
 ### 14.2 post-commit and post-rewrite
 
-`.husky/post-commit` runs after each commit that `commit`, `cherry-pick`, `revert` or `rebase` makes (A8). It runs the fold on `HEAD` and reports:
+`.githooks/post-commit` runs after each commit that `commit`, `cherry-pick`, `revert` or `rebase` makes (A8). It runs the fold on `HEAD` and reports:
 
 - Every problem the build would report, wherever it is on the chain, with how to correct it: a commit not yet pushed is amended or rebased; on the remote's `main`, a problem with what `HEAD` holds is fixed by a new commit and one in an earlier commit by an override (§9). A problem in a published commit fails the build and stops every push until it is corrected, so it is reported as soon as it is known.
 - Commits that change dot files without being editorial, which will not appear as moments.
 - Findings created by the commit and the number outstanding.
 - Discovery hints for dots changed in the commit (ARCHITECTURE.md §11).
 
-It never blocks. While a rebase is in progress, which its `rebase-merge` or `rebase-apply` folder shows, it stays quiet; `.husky/post-rewrite` reports once when its argument is `rebase`. After `commit --amend` post-commit has already reported, so `post-rewrite` with `amend` does nothing. A commit made by `git merge`, `git am` or `rebase --apply` is first reported after a later commit or by `pre-push`.
+It never blocks. While a rebase is in progress, which its `rebase-merge` or `rebase-apply` folder shows, it stays quiet; `.githooks/post-rewrite` reports once when its argument is `rebase`. After `commit --amend` post-commit has already reported, so `post-rewrite` with `amend` does nothing. A commit made by `git merge`, `git am` or `rebase --apply` is first reported after a later commit or by `pre-push`.
 
 ### 14.3 pre-push
 
-`.husky/pre-push` reads the pushed refs from stdin (A8). For each ref with a non-zero local SHA, it checks that commit's chain as the build would, with overrides read from that commit and the content rules applied to it, and exits non-zero on any problem. A tag is checked as the commit it names, and a deletion pushes nothing to check. This is the local gate: what it accepts, the build accepts (T9).
+`.githooks/pre-push` reads the pushed refs from stdin (A8). For each ref with a non-zero local SHA, it checks that commit's chain as the build would, with overrides read from that commit and the content rules applied to it, and exits non-zero on any problem. A tag is checked as the commit it names, and a deletion pushes nothing to check. A line it cannot read stops the push: a gate that guessed would let it through. This is the local gate: what it accepts, the build accepts (T9).
 
 `git push --no-verify` skips it. The build then fails and §9 applies.
 
@@ -627,7 +638,7 @@ Combined with P1, a moment's `sha` never changes, so moment URLs and RSS GUIDs a
 
 **T13. No route collisions.** No site route serves the URL of a dot or of one of its assets.
 
-*Proof.* A dot's URL is `/<id>` and its assets' URLs start with `/<id>/`, where the id matches the id pattern (W4). H2 rejects any other route whose first segment matches it. ∎
+*Proof.* A dot's URL is `/<id>` and its assets' URLs start with `/<id>/`, where the id matches the id pattern (W4). H2 rejects any other route whose first segment matches it, and anything else that could serve one. ∎
 
 Guarantees that depend on preconditions:
 
@@ -635,6 +646,7 @@ Guarantees that depend on preconditions:
 - G1 makes a merge commit fail the build. P2 stops one reaching `main` and stops squash merges from composing rejected messages.
 - Without P4, the same text with different line endings has different versions. R2 and `rel` still ignore the difference.
 - T9 for the CLI needs P5.
+- T13 needs `next.config.ts` to set no option that changes the site's addresses, which a test checks (§8.4).
 
 ## 18. Evolving the rules
 
@@ -715,7 +727,7 @@ Checked on 2026-12-05 in a scratch project, comparing `yaml` 2.9.1, `js-yaml` 5.
 - All three keep `2026-10-15` a string, read `yes` and `no` as strings and reject tab indentation and a `%YAML` directive.
 - `Bun.YAML` keeps the last of two duplicate keys, accepts custom tags, merges `<<` keys and expands an alias bomb. It is also unavailable in Next.js, which runs on Node.
 - `js-yaml` rejects duplicate keys, custom tags and YAML 1.1 tags, and `maxAliases: 0` rejects every alias. It has no alias limit by default, read `1e400` as a string where YAML 1.2 reads a number, throws exceptions rather than reporting problems as data and gives no way to tell the key `1` from `"1"` without its event API.
-- `yaml` has no dependencies, follows YAML 1.2 on `1e400`, returns a document whose errors, warnings and key types can be inspected, rejects duplicate keys and reports custom tags as warnings. Even with `version: "1.2"`, `schema: "core"`, `uniqueKeys: true` and `merge: false` it converts explicit YAML 1.1 tags unless `resolveKnownTags: false` is also set: `!!timestamp` became a date and `!!set` an empty object. With that option and every warning treated as a failure, it rejects every case rule 3 rejects except aliases. `maxAliasCount: 0` rejects those by throwing an exception during conversion, so parse instead looks for aliases itself before converting, and checks rule 4 the same way. Parse uses `yaml` with these options.
+- `yaml` has no dependencies, follows YAML 1.2 on `1e400`, returns a document whose errors, warnings and key types can be inspected, rejects duplicate keys and reports custom tags as warnings. Even with `version: "1.2"`, `schema: "core"`, `uniqueKeys: true` and `merge: false` it converts explicit YAML 1.1 tags unless `resolveKnownTags: false` is also set: `!!timestamp` became a date and `!!set` an empty object. With that option and every warning treated as a failure, it rejects every case rule 3 rejects except aliases. `maxAliasCount: 0` rejects those by throwing an exception during conversion, so parse instead looks for aliases itself before converting, and checks rule 4 the same way. Parse uses `yaml` with these options, except that it finds repeated keys itself (below).
 - All three turn `.inf` and `.nan` into `null` in JSON and lose digits from whole numbers beyond 2^53, and `yaml` and `Bun.YAML` merge the keys `1` and `"1"`. Hence rule 4.
 - Parse built this way read all 10 dot texts in the sandbox's history, at about 20 µs each.
 
@@ -734,8 +746,15 @@ Read in the source and documentation of Next.js 16.5.0 on 2026-12-05, for H2:
 Checked on 2026-12-06 with Bun 1.4.4, for O1 and the content schema:
 
 - `JSON.parse` keeps the last of two equal keys without an error and rejects a leading byte-order mark. It reads the escape `\ud800` as a string holding half a character, which `isWellFormed()` rejects.
-- `yaml` 2.9.1, reading the same text with its JSON schema and `uniqueKeys`, reports two equal keys as `DUPLICATE_KEY` with their line. That is how O1 finds them.
+- `yaml` 2.9.1 reads the same text with its JSON schema, keeping both of two equal keys, so O1 finds them as parse does (§5).
 - Zod 4.6.7's `z.url()` accepts `javascript:alert(1)`, so the content schema limits a source's URL to `http` and `https` (ARCHITECTURE.md §14.2).
+
+Checked on 2026-12-06, in the check-up after Phase 4:
+
+- `yaml` 2.9.1 composes a document recursively and reports running out of stack as an ordinary error. A flow sequence nested 3,000 deep did so on Node 26 but parsed on Bun 1.4.4; inside the whole check, Node failed at 1,000. Its `Parser`, which builds the syntax tree, does not recurse and read 100,000 levels on both. Hence the depth limit in §5, checked on that syntax tree, and a test that runs `bun dot check`, built for Node, beside Bun on the same history.
+- `yaml`'s own `uniqueKeys` compares each key with every earlier one: frontmatter with 16,000 keys took 4.3 s to parse, and 32,000 took 17.8 s. Parse instead finds repeated keys with one set per mapping, and 50,000 keys take well under a second.
+- Git reads a tree entry's mode as a number: `git ls-tree` shows an entry written `040000` as the folder `40000` and one written `100664` as the file `100644`, and `git fsck` only warns about them. The engine had compared the digits, and saw no `dots/` folder in such a tree (§5).
+- Next.js 16.5.0's documentation: `src/app/` is ignored when an `app/` folder sits at the top of the project (`src-folder.md`); `proxy.ts`, formerly middleware, sits at the top or in `src/` and can answer any address (`proxy.md`); `route.go` defines an experimental Go route handler (`route-go.md`). Hence the sources H2 refuses (§8.4).
 
 Not yet verified:
 
@@ -769,6 +788,11 @@ Not yet verified:
 | Ids could be `index` | `index` is reserved: never an id or an asset's name (§5, W3) | Vercel also serves anything stored as `<path>/index` at `<path>`, so a dot named `index` replaced the homepage (§19) |
 | H2 read the top level of `src/app/`, looking through route groups | H2 also looks through slots and checks what the dot route's folder serves | Verified against Next.js: a slot can add a URL and a route inside `[id]/` silently replaced a dot's asset (§19) |
 | Parse required a core-schema mapping with no duplicate keys or custom tags | Also no tags outside the core schema, no aliases and a mapping that means exactly its JSON (§5) | Tested YAML libraries converted YAML 1.1 tags, expanded aliases and changed values on the way to JSON (§19) |
+| Parse had no limit on nesting | Collections nest at most 32 deep (§5) | YAML libraries compose recursively, so the limit was the runtime's call stack, and Bun read what Node could not (§19) |
+| Modes were compared as written | Modes are read as Git reads them (§5) | Git reads `040000` as a folder, and the engine then saw no `dots/` folder at all (§19) |
+| `near` looked only for `Dot:` lines | Any `Dot:`, `Checked:` or `Defer:` line makes a commit near (§7.4) | A review line in a maintenance commit, or under a mistyped subject, was silently ignored |
+| H2 read `src/app/` and `public/` and trusted everything else | It also fails on anything else that could serve an address (§8.4) | A top-level `app/` or `pages/`, a proxy, `vercel.json` or a link could serve a dot's address unseen |
+| A file with a repeated key still applied its entries | A file that cannot be read as a list applies none (§9.1) | With a key repeated, one of its two values is unknown |
 
 ### Earlier revision (from the first ARCHITECTURE.md design)
 

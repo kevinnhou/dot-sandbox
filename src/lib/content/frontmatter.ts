@@ -4,13 +4,16 @@
 // direction, with the dots at HEAD migrated in the same commit. The edge
 // shapes must stay as VERSION_CONTROL.md §5 defines them.
 import { z } from "zod";
+import { ID, norm } from "@/lib/history/text";
 
-const ID = /^(?!index$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const WEB = /^https?$/u;
 
-const id = z.string().regex(ID);
+const id = z.string().regex(ID); // the id pattern (VERSION_CONTROL.md §5)
 const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
-const text = z.string().trim().min(1); // not empty, nor only whitespace
+// Not empty, nor only whitespace as VERSION_CONTROL.md §5 lists it.
+const text = z
+  .string()
+  .refine((value) => norm(value) !== "", { params: { says: "is blank" } });
 const confidence = z.number().int().min(0).max(100).optional();
 const quote = z.string().min(1);
 const edge = z.union([

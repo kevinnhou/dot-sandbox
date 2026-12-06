@@ -12,7 +12,6 @@ import { openGit } from "@/lib/history/git";
 import type { Violation } from "@/lib/history/problems";
 import { malformed } from "@/lib/history/problems";
 import type { Reading } from "@/lib/history/reading";
-import { foldCase, isId } from "@/lib/history/text";
 import type { ChainCommit } from "@/lib/history/walk";
 import { sortViolations } from "@/lib/history/wellformed";
 import type { TestRepo } from "./repo";
@@ -26,6 +25,14 @@ const LEADING_ZEROS = /^0+/u;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 export const byString = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
+// The id pattern and case folding as VERSION_CONTROL.md §5 states them,
+// written out here rather than imported, so that a mistake in the engine's
+// copy shows up as a disagreement instead of hiding on both sides.
+const ID = /^(?!index$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
+const isId = (text: string) => ID.test(text);
+const foldCase = (text: string) =>
+  text.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
 
 export const extractFrom = (repo: TestRepo) =>
   extract(openGit({ cwd: repo.dir, env: repo.env }));

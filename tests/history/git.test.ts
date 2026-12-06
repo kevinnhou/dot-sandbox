@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GitObject } from "@/lib/history/git";
@@ -142,5 +142,44 @@ describe("the object reader", () => {
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
+  });
+
+  test("rejects every read when Git dies, answers garbled or answers out of turn", async () => {
+    const A = "a".repeat(40);
+    const B = "b".repeat(40);
+    const C = "c".repeat(40);
+    const reads = async (script: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "dot-test-"));
+      try {
+        // A stand-in for git that misbehaves on purpose.
+        writeFileSync(join(dir, "git"), `#!/bin/sh\n${script}\n`);
+        chmodSync(join(dir, "git"), 0o755);
+        const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+        const objects = openGit({ cwd: dir, env }).objects();
+        const settled = await Promise.allSettled([
+          objects.read(A),
+          objects.read(B),
+        ]);
+        await objects.close();
+        return settled.map((result) =>
+          result.status === "rejected" ? String(result.reason) : "read"
+        );
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    };
+    expect(await reads("read a; printf 'x'; echo oops >&2; exit 3")).toEqual([
+      expect.stringContaining("stopped (exit code 3): oops"),
+      expect.stringContaining("stopped (exit code 3): oops"),
+    ]);
+    expect(await reads("read a; echo nonsense; exec sleep 5")).toEqual([
+      expect.stringContaining("unexpected answer: nonsense"),
+      expect.stringContaining("unexpected answer: nonsense"),
+    ]);
+    // Neither read may be left waiting: the test would time out.
+    expect(await reads(`read a; echo '${C} missing'; exec sleep 5`)).toEqual([
+      expect.stringContaining(`answered ${C} out of turn`),
+      expect.stringContaining(`answered ${C} out of turn`),
+    ]);
   });
 });

@@ -46,14 +46,24 @@ interface Hook {
  * pre-push (§14.3): for each ref it is about to update, Git gives a line
  * `<local ref> <local sha> <remote ref> <remote sha>`. Each commit pushed is
  * checked with the overrides it holds, and any problem stops the push. A
- * deletion, whose local SHA is all zeros, pushes nothing to check.
+ * deletion, whose local SHA is all zeros, pushes nothing to check. A line it
+ * cannot read stops the push too: a gate that guessed would let it through.
  */
 const prePush = async (run: Run) => {
   const input = await text(process.stdin);
   const refs = new Map<string, string[]>();
   for (const line of input.split("\n")) {
-    const [, sha = "", remoteRef = ""] = line.split(" ").slice(0, 3);
-    if (SHA1.test(sha) && !ZEROS.test(sha)) {
+    if (line === "") {
+      continue;
+    }
+    const [, sha = "", remoteRef = ""] = line.split(" ");
+    if (!OBJECT_NAME.test(sha)) {
+      console.error(
+        `[dot] Push stopped: Git gave pre-push a line it cannot read: ${line}`
+      );
+      return WRONG;
+    }
+    if (!ZEROS.test(sha)) {
       refs.set(sha, [...(refs.get(sha) ?? []), shortRef(remoteRef)]);
     }
   }
@@ -92,7 +102,11 @@ const HOOKS: Record<string, Hook> = {
   "pre-push": { blocks: true, run: prePush },
 };
 
-const SHA1 = /^[0-9a-f]{40}$/u;
+/**
+ * An object name in either of Git's formats. A SHA-256 one is checked like
+ * any other, and the check reports that the repository must use SHA-1.
+ */
+const OBJECT_NAME = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const ZEROS = /^0+$/u;
 const BRANCH = /^refs\/heads\//u;
 

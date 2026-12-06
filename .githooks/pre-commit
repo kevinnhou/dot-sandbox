@@ -1,0 +1,3 @@
+#!/bin/sh
+# Formats staged site code, never dots (VERSION_CONTROL.md P5).
+exec bun run lint-staged

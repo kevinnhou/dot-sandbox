@@ -3,7 +3,14 @@
 // or diff output changes, or a package below changes version, add a reading
 // at the top; never edit one. Cached results carry the count, so a new
 // reading makes every cache entry stale at once.
-const READINGS = [{ reason: "The first reader.", yaml: "2.9.1" }] as const;
+const READINGS = [
+  {
+    reason:
+      "Frontmatter nests at most 32 deep and repeated keys are found in one pass; tree modes are read as Git reads them.",
+    yaml: "2.9.1",
+  },
+  { reason: "The first reader.", yaml: "2.9.1" },
+] as const;
 
 export const PARSER_VERSION = READINGS.length;
 

@@ -1,13 +1,13 @@
 # [dot] Architecture
 
-personal writing system for thoughts, questions and notes that can stand alone or develop into connected investigations. It preserves what the writing says, how it develops and what its reasoning relies on. Its authoring tools help recover relevant material and keep unresolved questions and dependency reviews visible.
+[dot] is a personal writing system for thoughts, questions and notes that can stand alone or develop into connected investigations. It preserves what the writing says, how it develops and what its reasoning relies on. Its authoring tools help recover relevant material and keep unresolved questions and dependency reviews visible.
 
 This document specifies the application’s intended architecture. The body states what is decided. Everything still open is listed once, in §19, and every deliberate limit once, in §20.1. [VERSION_CONTROL.md](VERSION_CONTROL.md) specifies everything that reads Git: dot identity, commit rules, history and reviews. Where the two disagree, VERSION_CONTROL.md applies.
 
 ## In short
 
 - A **dot** is one piece of writing: a file such as `on-attention.mdx` or a folder `on-attention/` holding `index.mdx` and its images. The name is the dot’s id and its address: `/on-attention`. Folders above it only organise.
-- Writing is saved with Git. Commits titled `dot:`, `revise:` or `revisit:` with a `Dot: <id>` line become **moments** in the public history. Everything else is maintenance.
+- Writing is saved with Git. Commits titled `dot:`, `revise:` or `revisit:` with a `Dot: <id>` line become **moments** in the public history. Everything else is maintenance, titled with a code type such as `fix:` or `chore:`. A title starting with any other `word:`, or a `Dot:`, `Checked:` or `Defer:` line in a maintenance commit, is rejected, so nothing meant as writing is silently ignored.
 - A dot’s frontmatter can say it **continues** another dot (develops it) or **assumes** one (relies on it). An ordinary link means it **references** one.
 - When something a dot assumes changes, the dot gets a **finding**: “re-check this”. The author answers with a commit carrying `Checked: <id>`, revises the dot or defers with `Defer: <id> <date>`. Findings are recomputed from Git on every build, so they are never lost, duplicated or silently cleared.
 - Dots are never deleted or renamed. They are marked `abandoned`.
@@ -36,7 +36,6 @@ This document specifies the application’s intended architecture. The body stat
 18. [Repository and authoring tools](#18-repository-and-authoring-tools)
 19. [Open decisions](#19-open-decisions)
 20. [Limits and excluded approaches](#20-limits-and-excluded-approaches)
-21. [Technical references](#21-technical-references)
 
 ## 1. System model
 
@@ -443,7 +442,7 @@ A rebase asks:
 
 It is the review of the findings raised by one changed dot. `bun dot review` groups them by that dot, starting with its Assumes dependants, then its continuations.
 
-Each outcome has one way to be recorded (§7.5): still holds, revised, dependency removed, reliance narrowed, deferred or left unresolved. An unchanged conclusion is still a meaningful result when its justification has been reconsidered; it is recorded with `Checked:` and a reason.
+Each outcome has one way to be recorded (§7.5): still holds, revised, dependency removed, reliance narrowed, deferred or left unresolved. An unchanged conclusion is still a meaningful result when its justification has been reconsidered; it is recorded with `Checked:`, and the commit's optional reason can say what was reconsidered.
 
 A rebase does not need to finish in one sitting or one commit. Progress is visible as the findings that remain.
 
@@ -616,7 +615,7 @@ Findings are regenerated; decisions are durable because they are commits. A deci
 | Depends on a different passage | `revise` changing the quote |
 | Left unresolved | Nothing; the finding stays and a question dot can continue the dependant if the issue needs discussion |
 | Deferred | `revisit` with `Defer: <id> <date>` |
-| Not relevant to this change | `revisit` with `Checked:` and a reason |
+| Not relevant to this change | `revisit` with `Checked:`, its optional reason saying why |
 | No longer applicable | Automatic: the target returned to its baseline state or the relationship was removed |
 
 ### 7.6 Stable outstanding work
@@ -695,7 +694,7 @@ Each build reports the whole outstanding review picture, by construction: findin
 
 ### 8.5 Structural failures and editorial attention
 
-Structural failures fail the build: invalid trees, invalid frontmatter, missing targets, broken commit rules (VERSION_CONTROL.md §6–8; §15.3).
+Structural failures fail the build: invalid trees, invalid frontmatter, missing targets, broken commit rules (VERSION_CONTROL.md §6–8) and broken content rules (§15.3).
 
 Findings and open questions never block a build or a push. Unfinished writing stays publishable while attention stays visible.
 
@@ -706,6 +705,8 @@ Optional analysis, such as semantic suggestions, is reported if it fails; it nev
 The same findings appear at different points:
 
 - **`bun dot status`:** the complete queue, grouped by changed target, with deferred findings hidden until their date (`--all` shows them), plus open questions.
+
+Every surface lists withdrawn targets first and `continues` findings after `assumes` ones. That order is all a finding's priority means: every finding stays outstanding until it is answered.
 - **After each commit:** one line with the findings the commit created and the number outstanding.
 - **Build log:** new findings, then outstanding counts.
 - **Dot pages:** a quiet indicator when a dot continues or assumes something that changed after its baseline. This is public, because it is derived from public history. Deferrals are not shown, because a static page cannot follow dates.
@@ -1084,9 +1085,12 @@ Bodies are therefore compiled with `@mdx-js/mdx` directly. `parse` splits off th
 ```ts
 import { z } from "zod";
 
-const id = z.string().regex(/^(?!index$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u);
+import { ID, norm } from "@/lib/history/text";
+
+const id = z.string().regex(ID); // the id pattern (VERSION_CONTROL.md §5)
 const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
-const text = z.string().trim().min(1); // not empty, nor only whitespace
+// Not empty, nor only whitespace as VERSION_CONTROL.md §5 lists it.
+const text = z.string().refine((value) => norm(value) !== "", { params: { says: "is blank" } });
 const confidence = z.number().int().min(0).max(100).optional();
 const quote = z.string().min(1);
 const edge = z.union([
@@ -1123,7 +1127,7 @@ export const frontmatter = z.discriminatedUnion("kind", [
 ]);
 ```
 
-The schema validates `parse(b).frontmatter` for every dot at `HEAD` (C1, §15.3) and in the working tree during development. A title is more than whitespace. A source's URL is a web address, `http` or `https`, because the page links to it: Zod's `z.url()` alone accepts `javascript:`, which would run code (VERSION_CONTROL.md §19). History depends only on `parse`, relationships and `status` (VERSION_CONTROL.md §18), so the rest of the schema can change, with current dots migrated in the same commit. Relationship shapes must stay as VERSION_CONTROL.md §5 defines them.
+The schema validates `parse(b).frontmatter` for every dot at `HEAD` (C1, §15.3) and in the working tree during development. A title is more than whitespace, as VERSION_CONTROL.md §5 lists it, and the id pattern is the one history uses, so the two can never disagree. A source's URL is a web address, `http` or `https`, because the page links to it: Zod's `z.url()` alone accepts `javascript:`, which would run code (VERSION_CONTROL.md §19). History depends only on `parse`, relationships and `status` (VERSION_CONTROL.md §18), so the rest of the schema can change, with current dots migrated in the same commit. Relationship shapes must stay as VERSION_CONTROL.md §5 defines them.
 
 ### 14.3 Compiler and historical content
 
@@ -1260,10 +1264,12 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `scripts/dot.ts` | Authoring CLI, including `check` for the hooks |
 | `scripts/network.ts` | Authoring discovery |
 | `scripts/build.ts`, `scripts/dev.ts` | Build and development orchestration |
-| `.husky/pre-commit` | Formatting for site code; excludes `dots/` (VERSION_CONTROL.md P5) |
-| `.husky/post-commit` | Rule problems, new findings and hints after each commit; quiet during a rebase |
-| `.husky/post-rewrite` | The same report, once after a rebase |
-| `.husky/pre-push` | Blocks pushes that would fail the build |
+| `.githooks/pre-commit` | Formatting for site code; never touches `dots/` (VERSION_CONTROL.md P5) |
+| `.githooks/post-commit` | Rule problems, new findings and hints after each commit; quiet during a rebase |
+| `.githooks/post-rewrite` | The same report, once after a rebase |
+| `.githooks/pre-push` | Blocks pushes that would fail the build |
+| `tests/` | `bun test`: a test for every rule and guarantee, and the test-repository helpers |
+| `.github/workflows/check.yml` | CI: `bun run check` on every push |
 | `vcs/overrides.json` | Corrections for published commits; absent when there are none |
 | `.gitattributes` | LF line endings for dot files |
 
@@ -1292,6 +1298,18 @@ The author captures a dot freely, sees relevant material while writing, adds rel
 
 Companion philosophy and introductory material should describe the same model: optional confidence, explicit dependencies, open questions and logical review rather than fading or time-gated content.
 
+### 18.4 Engineering rules
+
+These turn the principles into checks that fail loudly rather than habits that fade.
+
+- **Exact versions.** `bunfig.toml` sets `[install] exact = true` and CI installs with `--frozen-lockfile`. The YAML parser and the `diff` package affect history: they change only deliberately, with `PARSER_VERSION` incremented (VERSION_CONTROL.md §13). ROADMAP.md gives the routine for updates.
+- **The history engine stands alone.** Code in `src/lib/history/` imports only its own files and the packages it reads history with: never Next.js, React or anything else in the project. A lint rule enforces it. The CLI, the hooks and the build all use the engine the same way. It also runs on Node, because the site calls `parse` inside Next.js, so `src/lib/history/tsconfig.json` type-checks it against Node's types alone, without Bun's or the browser's, and a test runs `bun dot check`, built for Node, beside Bun on the same history. Importing the `bun` module would bring Bun's types back, so the lint rule rejects it too.
+- **Tests repeat anywhere.** The helper that builds test repositories ignores personal and system Git settings and sets its own identity, dates and branch name, with signing and hooks off. Tests use `bun test`: plain tests for pure functions and small fixture repositories for anything that reads Git. Seeded random histories, checked commit by commit against what Git itself reports, cover the combinations no one thought to write. No property-testing library.
+- **Tests say what they test.** Every rule has a test named after it that rejects, expecting that rule's problem, and one that accepts. The coverage test reads the rules from the documents and the tests with TypeScript's parser, and checks both.
+- **One shape for errors.** Every rule failure is one record: the rule, the commit, the dots involved and the likely fix. One function turns it into text for the CLI, the hooks and the build alike, so their messages cannot drift apart.
+- **No prompt without a flag.** Every question the CLI asks can also be answered with a flag, so every command can be tested without a person.
+- **A debug switch.** A flag prints how many Git processes ran and how long each stage took.
+
 ## 19. Open decisions
 
 The body states what is decided. These areas remain open. None blocks a first E2E implementation.
@@ -1307,6 +1325,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Alternative entries | Field of dots, belief snapshot, search-led entry, on-this-day view | §12.6, §13.2 |
 | Sources | Identity, equivalent URLs, editions, sources without URLs, indexing source text | §2.4 |
 | Diff display | Readable diffs of component-heavy content and changed assets | §2.6, §13.4 |
+| Bundle images | Plain Markdown images or a component, decided before pages exist; either way relative paths resolve to `/<id>/<path>` | §2.6 |
 | Historical search | Indexing every version, duplicate matches, phrase handling, interface wording | §6.8, §9.3 |
 | Query language | Phrase grammar, aliases, stemming, any review operators | §9.2 |
 | Retrieval and ranking | Lexical and semantic combination, cross-folder relevance, thresholds, evidence, uncertainty | §9.4 |
@@ -1318,7 +1337,6 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Time intentions | Return dates for dots, review intervals, resurfacing open questions, reminders during quiet periods | §8.3, §16.2 |
 | Feed | Final item limit | §13.5 |
 | Editor integration | Hints while writing, in an editor or watch mode | §8.7 |
-| Implementation verification | The items in VERSION_CONTROL.md §19 | §14, §16 |
 | Performance | Real content, index and graph sizes; compilation and semantic costs; platform limits | §17 |
 
 The build order up to a first release is in [ROADMAP.md](ROADMAP.md). The areas above are better decided with real writing in the repository.
@@ -1338,7 +1356,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Git 2.43 or later to read an empty repository, and 2.45 or later to refuse a partial clone. Older Git fetches what a partial clone lacks: slower, with the same verdict. | `show-ref --exists` and `GIT_NO_LAZY_FETCH` arrived in those versions. | VERSION_CONTROL.md §12.1 |
 | Only the first-parent chain counts. A merge commit fails the build, and work reaches `main` by rebasing locally and pushing, never by a squash merge or GitHub's rebase merge. | Squash merges turn editorial messages into rejected ones; GitHub's rebase merge changes every SHA after it was checked. | VERSION_CONTROL.md P2, G1 |
 | Published commits are never rewritten. A mistake is corrected with an override, always in a later commit: no commit can override itself. | Rewriting changes identities and obscures provenance. A commit's SHA depends on its files, so the file cannot name its own commit. | VERSION_CONTROL.md P1, §9 |
-| The overrides file is UTF-8 JSON with only the keys `commit`, `note` and `message`, no key repeated and every value text. | Each entry means exactly what it says: JSON would silently keep the last of two equal keys and ignore an unknown one. | VERSION_CONTROL.md O1 |
+| The overrides file is UTF-8 JSON with only the keys `commit`, `note` and `message`, no key repeated, nothing nested more deeply than parse allows and every value text. A file that cannot be read as a list applies no entry. | Each entry means exactly what it says: JSON would silently keep the last of two equal keys and ignore an unknown one. | VERSION_CONTROL.md O1 |
 | Replace refs are ignored. | They exist only in the clone that made them. | VERSION_CONTROL.md §12.1 |
 | Rules are checked on commits. A plain `git commit` is checked just after it is made, and `pre-push` stops it leaving the clone; only the CLI checks a commit before making it, because it makes the commit itself. | A check before `git commit` would have to predict what Git stores, and such predictions were wrong. | VERSION_CONTROL.md principle 1, §14 |
 | The report after a commit follows `commit`, `cherry-pick`, `revert` and `rebase`. A commit made by `git merge`, `git am` or `rebase --apply` is reported after the next commit, or by `pre-push`. | Those commands run other hooks. G1 rejects merge commits anyway, and none of them is part of the workflow. | VERSION_CONTROL.md A8, §14.2 |
@@ -1349,17 +1367,19 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Limit | Why | Defined in |
 | --- | --- | --- |
 | Ids use lowercase ASCII letters, digits and single hyphens, start with a letter and are never `index`. | An id is a URL and must never read as a number, a date, a file or the homepage. | VERSION_CONTROL.md §5 |
-| Dots are never renamed or deleted. Renaming removes one id and adds another, which the rules reject. A dot is retired with `status: abandoned`; taking one off the site needs an override, and its id is never reused. | Ids are URLs and relationship targets. | §2.7, VERSION_CONTROL.md G4, G5, §9.2 |
+| Dots are never renamed or deleted. Renaming removes one id and adds another, which the rules reject. A dot is retired with `status: abandoned`; taking one off the site needs an override, and its id is never reused. | Ids are URLs and relationship targets. | §2.7; VERSION_CONTROL.md G4, G5 and §9.2 |
 | A dot is its name, never its content. Moving it keeps the dot; copying its text to a new name makes a new dot. | Names are exact, and nothing guesses identity from matching content. | VERSION_CONTROL.md §12.3 |
 | Under `dots/`, only folders and ordinary files: no symlinks, executables or submodules. Paths are UTF-8 and differ by more than the case of the letters A–Z. Names that differ only in the case of other letters, such as `É` and `é`, or in how an accented letter is encoded, are not caught and can still clash on macOS and Windows. | Every checkout on every system sees the same files. Case is compared for A–Z alone so that a Unicode update cannot change a verdict. | VERSION_CONTROL.md W1, W2, §5 |
 | A bundle holds at least one asset, no `.mdx` file but its `index.mdx` and nothing named `index`. | Each content has one form, and Vercel also serves `<path>/index` at `<path>`. | VERSION_CONTROL.md W3, §5 |
+| Every file under `dots/` is a dot or inside a bundle, so a stray file such as `.DS_Store` fails the build. | Everything there is writing, and has an address. | VERSION_CONTROL.md W3 |
 
 **Content**
 
 | Limit | Why | Defined in |
 | --- | --- | --- |
 | A dot file is UTF-8 with no byte-order mark. It opens with a line `---`, and its frontmatter ends at the next line that is exactly `---`. | One reader, `parse`, defines a dot file. | VERSION_CONTROL.md §5 |
-| Frontmatter is YAML 1.2 under the core schema: no anchors or aliases, no custom or YAML 1.1 tags, no merge keys, no repeated keys, and every key is a string. | Each value means exactly the JSON it becomes. | VERSION_CONTROL.md §5 |
+| Frontmatter is YAML 1.2 under the core schema: no anchors or aliases, no custom or YAML 1.1 tags, no repeated keys, and every key is a string. `<<` is an ordinary key, never a merge. | Each value means exactly the JSON it becomes. | VERSION_CONTROL.md §5 |
+| Lists and mappings in frontmatter nest at most 32 deep. | YAML libraries read nesting recursively, so without a limit Bun and Node would accept different files. | VERSION_CONTROL.md §5 |
 | Numbers are finite, and whole numbers lie within ±(2^53 − 1). | JSON would turn the rest into `null` or lose digits. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
 | A title is more than whitespace, and a note's source URL starts `http://` or `https://`. | A blank title shows nothing, and the page links to the source, where another scheme such as `javascript:` would run code. | §14.2 |
@@ -1387,10 +1407,12 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Everything committed is public. There is no authentication, private content or access control. | The repository is public. | §16.3 |
 | The site is static and rebuilt on every push. Pages never depend on the current date; tools evaluate dates when they run. | Static pages could not stay correct between builds. | §16, VERSION_CONTROL.md §11.3 |
 | Site pages live under `/-/`, and no other site route can look like an id. | No page can ever take a dot's address. | §13.1, VERSION_CONTROL.md H2 |
-| Site routes come only from `src/app/` and `public/`, with Next.js's default page extensions. The route check reads nothing else: not a `pages/` folder, a root `app/`, rewrites in `next.config.ts` or a proxy. | Those are code or configuration, which a check of names cannot read; the site uses none of them. | VERSION_CONTROL.md H2 |
+| Site routes come only from `src/app/` and `public/`, with Next.js's default page extensions. The route check fails on anything else that could serve an address: a top-level `app/` or `pages/`, `src/pages/`, a proxy or middleware, `vercel.json`, an intercepting route or a link or submodule among the site's files. `next.config.ts` may set only options a test lists as leaving addresses alone. | Those are code or configuration, which a check of names cannot read. | VERSION_CONTROL.md H2 |
 | Past versions are shown as source diffs and changed assets, never recompiled. | History must not depend on past component code. | §2.6 |
 | Readers cannot write anything: no comments, reactions or view counts. | That would need storage beyond the design. | §17.3 |
-| History code runs on Node as well as Bun, and is type-checked with Node's types alone. | The site calls `parse` inside Next.js. | ROADMAP.md, engineering ground rules |
+| History code runs on Node as well as Bun, and is type-checked with Node's types alone. | The site calls `parse` inside Next.js. | §18.4 |
+| The local checks need Bun and a POSIX `sh`. | The hooks are shell scripts that run `bun dot`. | §18.4 |
+| The hooks run only once `bun install` has switched them on, and `--no-verify` skips them. | They are a convenience. CI and every build check everything again. | VERSION_CONTROL.md §14 |
 
 ### 20.2 Excluded and deferred approaches
 
@@ -1420,5 +1442,3 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Formatters rewriting dot files on commit | Excluded. Committed text is what the author wrote. |
 | Semantic classification of changes for review relevance | Not used. Whitespace normalisation, quotes and withdrawal are the signals; the author judges the rest. |
 | AI twin chat, portfolio or showcase-first presentation | Outside the purpose of a system centred on writing and its development. |
-
-With thought, Claude.

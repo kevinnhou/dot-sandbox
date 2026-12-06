@@ -3,9 +3,10 @@
 // means there are none.
 import { parseDocument } from "yaml";
 import type { Json, JsonObject } from "./parse";
+import { nestsTooDeep, repeatedKey } from "./parse";
 import type { Violation } from "./problems";
 import { invalid } from "./problems";
-import { norm, normaliseMessage } from "./text";
+import { lineOf, norm, normaliseMessage } from "./text";
 import type { Entry, ReadTree } from "./tree";
 import { entryIn, isTree } from "./tree";
 
@@ -127,7 +128,8 @@ function nameCommit(
 
 /**
  * The file as a JSON list, or how it is not one. JSON.parse keeps the last of
- * two equal keys, so the `yaml` package, which reads any JSON, finds them.
+ * two equal keys, so the `yaml` package, which reads any JSON, finds them,
+ * within the same limit on nesting as parse (§5).
  */
 function readList(bytes: Uint8Array): Json[] | Violation {
   let text: string;
@@ -143,13 +145,18 @@ function readList(bytes: Uint8Array): Json[] | Violation {
   } catch {
     return invalid.unreadable("json");
   }
-  const repeated = parseDocument(text, {
-    schema: "json",
-    uniqueKeys: true,
-    version: "1.2",
-  }).errors.find((e) => e.code === "DUPLICATE_KEY");
+  const deep = nestsTooDeep(text);
+  if (deep !== undefined) {
+    return invalid.unreadable({ deep: lineOf(text, deep) });
+  }
+  const repeated = repeatedKey(
+    parseDocument(text, { schema: "json", uniqueKeys: false, version: "1.2" })
+      .contents
+  );
   if (repeated) {
-    return invalid.unreadable({ line: repeated.linePos?.[0].line ?? 1 });
+    return invalid.unreadable({
+      repeated: lineOf(text, repeated.range?.[0] ?? 0),
+    });
   }
   return Array.isArray(value) ? value : invalid.unreadable("list");
 }

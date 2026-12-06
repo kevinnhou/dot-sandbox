@@ -25,6 +25,22 @@ const factsOf = async (repo: TestRepo, sha = repo.sha()) => {
 
 const dot = (title: string) => `---\ntitle: ${title}\n---\nText\n`;
 
+/**
+ * A tree object written byte for byte, with modes exactly as given, which
+ * `git mktree` would tidy. Entries must be in Git's order.
+ */
+function writeTree(repo: TestRepo, entries: [string, string, string][]) {
+  const bytes = Buffer.concat(
+    entries.flatMap(([mode, name, sha]) => [
+      Buffer.from(`${mode} ${name}\0`),
+      Buffer.from(sha, "hex"),
+    ])
+  );
+  return repo
+    .git(["hash-object", "-t", "tree", "--literally", "-w", "--stdin"], bytes)
+    .trim();
+}
+
 describe("the walk", () => {
   test("gives an empty chain for an empty repository", async () => {
     using repo = createRepo();
@@ -279,6 +295,39 @@ describe("the walk", () => {
     repo.git(["update-ref", "refs/heads/main", sha]);
     const { changes } = await factsOf(repo, sha);
     expect(changes.map((c) => c.path)).toEqual(["dots/\0caf\u00e9.mdx"]);
+  });
+
+  test("reads modes as Git does, however a tree writes them", async () => {
+    using repo = createRepo();
+    const blob = repo.git(["hash-object", "-w", "--stdin"], dot("A")).trim();
+    // Git writes `40000` and `100644`, but reads `040000` as a folder and
+    // `100664` as an ordinary file, which `git fsck` only warns about.
+    const odd = writeTree(repo, [
+      ["040000", "dots", writeTree(repo, [["100664", "a.mdx", blob]])],
+    ]);
+    const first = repo.git(["commit-tree", odd], "chore: odd modes\n").trim();
+    repo.write("dots/a.mdx", dot("A"));
+    repo.git(["add", "--all"]);
+    const tidy = repo.git(["write-tree"]).trim();
+    const second = repo
+      .git(["commit-tree", tidy, "-p", first], "chore: the same, tidily\n")
+      .trim();
+    repo.git(["update-ref", "refs/heads/main", second]);
+    const chain = await factsAgreeWithGit(repo);
+    expect(
+      chain.map((c) => c.facts.changes.map((x) => [x.path, x.to?.mode]))
+    ).toEqual([[["dots/a.mdx", BLOB]], []]);
+  });
+
+  test("refuses a tree whose mode is not a number", async () => {
+    using repo = createRepo();
+    const blob = repo.git(["hash-object", "-w", "--stdin"], dot("A")).trim();
+    const root = writeTree(repo, [["10o644", "a.mdx", blob]]);
+    const sha = repo.git(["commit-tree", root], "chore: no mode\n").trim();
+    repo.git(["update-ref", "refs/heads/main", sha]);
+    await expect(extractFrom(repo)).rejects.toThrow(
+      "a tree object cannot be read"
+    );
   });
 
   test("follows only the first parent of a merge", async () => {
