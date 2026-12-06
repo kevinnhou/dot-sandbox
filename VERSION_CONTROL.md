@@ -252,7 +252,7 @@ The reason is optional for `dot` and `revisit`.
 
 `HEAD` needs no rule of its own to be well-formed: no override can name it (§9.1), so G3 applies to it like any other commit.
 
-The content schema is checked against `HEAD` in the content build (ARCHITECTURE.md §14.2), not here.
+The content schema is checked against `HEAD` in the content build (ARCHITECTURE.md §14.2, C1 in §15.3), not here.
 
 ## 9. Overrides
 
@@ -721,10 +721,11 @@ Read in the source and documentation of Next.js 16.5.0 on 2026-12-05, for H2:
 - Next.js decides which files are metadata with `isMetadataRouteFile` (`lib/metadata/is-metadata-route.js`): icons, Apple icons, Open Graph and Twitter images, each optionally numbered with one digit (`icon1.png`), anywhere; `robots`, `manifest` and `favicon.ico` only at the top of the app; `sitemap` anywhere. A test compares H2's list with it.
 - A metadata file in a route group or slot gets a hash suffix, `/opengraph-image-<6 characters>`, except a sitemap (`getMetadataRouteSuffix` in `lib/metadata/get-metadata-route.js`). A generated image or sitemap that exports `generateImageMetadata` or `generateSitemaps` serves a folder of them, such as `/sitemap/1.xml` (`normalizeMetadataPageToRoute`, and the sitemap documentation).
 
-Checked on 2026-12-06 with Bun 1.4.4, for O1:
+Checked on 2026-12-06 with Bun 1.4.4, for O1 and the content schema:
 
 - `JSON.parse` keeps the last of two equal keys without an error and rejects a leading byte-order mark. It reads the escape `\ud800` as a string holding half a character, which `isWellFormed()` rejects.
 - `yaml` 2.9.1, reading the same text with its JSON schema and `uniqueKeys`, reports two equal keys as `DUPLICATE_KEY` with their line. That is how O1 finds them.
+- Zod 4.6.7's `z.url()` accepts `javascript:alert(1)`, so the content schema limits a source's URL to `http` and `https` (ARCHITECTURE.md §14.2).
 
 Not yet verified:
 

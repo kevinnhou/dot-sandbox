@@ -1084,8 +1084,9 @@ Bodies are therefore compiled with `@mdx-js/mdx` directly. `parse` splits off th
 ```ts
 import { z } from "zod";
 
-const id = z.string().regex(/^(?!index$)[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+const id = z.string().regex(/^(?!index$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u);
 const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
+const text = z.string().trim().min(1); // not empty, nor only whitespace
 const confidence = z.number().int().min(0).max(100).optional();
 const quote = z.string().min(1);
 const edge = z.union([
@@ -1094,7 +1095,7 @@ const edge = z.union([
 ]);
 
 const base = {
-  title: z.string().min(1),
+  title: text,
   born: date,
   continues: z.array(edge).optional(),
   assumes: z.array(edge).optional(),
@@ -1117,12 +1118,12 @@ export const frontmatter = z.discriminatedUnion("kind", [
     kind: z.literal("note"),
     confidence,
     status: z.enum(["held", "abandoned"]).default("held"),
-    source: z.strictObject({ title: z.string().min(1), url: z.url().optional() }),
+    source: z.strictObject({ title: text, url: z.url({ protocol: /^https?$/u }).optional() }),
   }),
 ]);
 ```
 
-The schema validates `parse(b).frontmatter` for every dot at `HEAD` and in the working tree during development. History depends only on `parse`, relationships and `status` (VERSION_CONTROL.md §18), so the rest of the schema can change, with current dots migrated in the same commit. Relationship shapes must stay as VERSION_CONTROL.md §5 defines them.
+The schema validates `parse(b).frontmatter` for every dot at `HEAD` (C1, §15.3) and in the working tree during development. A title is more than whitespace. A source's URL is a web address, `http` or `https`, because the page links to it: Zod's `z.url()` alone accepts `javascript:`, which would run code (VERSION_CONTROL.md §19). History depends only on `parse`, relationships and `status` (VERSION_CONTROL.md §18), so the rest of the schema can change, with current dots migrated in the same commit. Relationship shapes must stay as VERSION_CONTROL.md §5 defines them.
 
 ### 14.3 Compiler and historical content
 
@@ -1156,9 +1157,13 @@ The content build rejects:
 - Any commit that breaks VERSION_CONTROL.md §6–8 after overrides are applied: invalid trees, rejected or invalid editorial messages, dots appearing outside `dot` commits or disappearing, editorial commits touching other files and invalid review trailers.
 - An invalid overrides file (VERSION_CONTROL.md H1).
 - Site routes whose first path segment could be an id (VERSION_CONTROL.md H2).
-- Invalid frontmatter at `HEAD`.
-- Body links to ids not present at `HEAD`.
-- Disallowed MDX imports, exports, computation or non-data props.
+- A dot at `HEAD` that breaks a content rule.
+
+The content rules apply to the dots at `HEAD`. Like the rules in VERSION_CONTROL.md, each failure is a record naming its rule:
+
+- **C1.** Every dot's frontmatter satisfies the schema (§14.2).
+- **C2.** Every link in a body whose first path segment is an id names a dot at `HEAD`. By H2 no other address can look like that.
+- **C3.** Bodies keep the content rules in §2.6: no imports, exports or computation, and props that are plain data.
 
 Findings never fail the build (§8.5).
 
@@ -1249,6 +1254,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/components/` | Site UI |
 | `src/mdx/` | Components available within content |
 | `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
+| `src/lib/content/` | The content schema and the content rules checked at `HEAD` (§14.2, §15.3) |
 | `src/lib/index/` | Index construction and query language |
 | `scripts/dot.ts` | Authoring CLI, including `check` for the hooks |
 | `scripts/network.ts` | Authoring discovery |
@@ -1353,6 +1359,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Frontmatter is YAML 1.2 under the core schema: no anchors or aliases, no custom or YAML 1.1 tags, no merge keys, no repeated keys, and every key is a string. | Each value means exactly the JSON it becomes. | VERSION_CONTROL.md §5 |
 | Numbers are finite, and whole numbers lie within ±(2^53 − 1). | JSON would turn the rest into `null` or lose digits. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
+| A title is more than whitespace, and a note's source URL starts `http://` or `https://`. | A blank title shows nothing, and the page links to the source, where another scheme such as `javascript:` would run code. | §14.2 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
 | Rules compare source text as written, so a quote includes any Markdown syntax in the passage. A quote of whitespace alone is not a quote. | The source is what was committed; rendering can change. A quote that normalises to nothing would match any text. | VERSION_CONTROL.md principle 6, §5 |
 | Whitespace is a fixed list of characters. | A Unicode update must not change how history is read. | VERSION_CONTROL.md §5 |

@@ -42,6 +42,7 @@ export const RULES = {
   O3: "§9.1",
   O4: "§9.1",
   H2: "§8.4",
+  C1: "ARCHITECTURE.md §15.3",
 } as const;
 
 export type Rule = keyof typeof RULES;
@@ -594,6 +595,19 @@ export const invalid = {
       ids: [],
       problem: `Entry ${n} in ${OVERRIDES} has an empty note.`,
       rule: "O4",
+    };
+  },
+};
+
+/** The content rules checked at HEAD (ARCHITECTURE.md §15.3). */
+export const content = {
+  /** C1: frontmatter the schema rejects, each issue in plain words. */
+  frontmatter(path: string, id: string, issues: readonly string[]): Violation {
+    return {
+      fix: "Correct the frontmatter. ARCHITECTURE.md §2.2 lists the fields each kind of dot has.",
+      ids: [id],
+      problem: `In ${code(show(path))}, ${issues.join("; ")}.`,
+      rule: "C1",
     };
   },
 };

@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 4. Phases 0 to 3 are done.
-> **Next action:** Step 4.2: the content schema checked at `HEAD`, then the sandbox's override for its deliberate mistake.
+> **Next action:** Step 4.2: the sandbox's override for its deliberate mistake.
 
 ## In short
 
@@ -201,12 +201,12 @@ Done when:
 - [x] Commit messages: normalisation, grammar, trailers and classification (§7). A rejected message says why, in plain words.
 - [x] Rules for all commits, editorial commits and review trailers (§8.1–8.3). On the sandbox's 44 commits they find only Phase 1's deliberate mistake, `7f5ac83` (R4).
 - [x] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve. A test compares its list of Next.js's metadata files with Next.js's own. The rule for the overrides file (H1) is built with overrides in Step 4.2.
-- [x] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)). Every record's wording lives in `problems.ts`.
+- [x] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)). Every record's wording lives in `problems.ts`, except that C1 words each schema issue beside the schema, in `src/lib/content/check.ts`, which knows Zod's issues (Step 4.2).
 
 **Step 4.2: Overrides and content at `HEAD`**
 
 - [x] Overrides (§9), including a missing file meaning none, holding the snapshot at an overridden commit that is not well-formed (§12.4) and a fixture test of taking a dot off the site (§9.2). With them, H1: the overrides file satisfies O1–O4, which now also fix the file's form. An overridden `HEAD` needs no rule, because no override can name the commit that holds it (see the friction log). Seeded random histories end with an overrides file, and the check from scratch holds the snapshot where it says.
-- [ ] The content schema checked at `HEAD` (ARCHITECTURE.md §14.2), so hand-written dots are checked long before pages exist. Fix any sandbox dot it rejects with a `revise:`.
+- [x] The content schema checked at `HEAD` (ARCHITECTURE.md §14.2), so hand-written dots are checked long before pages exist: C1, the first content rule (§15.3), in `src/lib/content/`. Every sandbox dot passed it, so none needed a `revise:`.
 
 **Step 4.3: The gates**
 
@@ -295,8 +295,9 @@ Work:
 - [ ] Bodies compiled with `@mdx-js/mdx` after `parse` splits off the frontmatter (ARCHITECTURE.md §14.1). Error positions count from the top of the dot's file, not from the start of its body.
 - [ ] In development the content schema also checks the working tree, and a dot that is not committed yet still renders, on its first request (see the friction log).
 - [ ] Decide whether `next dev` may write `AGENTS.md` to the repository root (see the friction log).
-- [ ] MDX restrictions: no imports, exports or computation; props are plain data.
-- [ ] Body links must point to dots that exist at `HEAD`.
+- [ ] MDX restrictions: no imports, exports or computation; props are plain data (C3, ARCHITECTURE.md §15.3).
+- [ ] Body links must point to dots that exist at `HEAD` (C2).
+- [ ] The coverage test also checks the content rules C1–C3.
 - [ ] Turn off Cache Components and Partial Prefetching in `next.config.ts`. Every dynamic route sets `dynamicParams = false` and every route handler is prerendered (ARCHITECTURE.md §14.1).
 - [ ] `/<id>` showing the title and body of a dot in any folder, and bundle assets at `/<id>/<path>`. "Last revisited" comes from `history.json`, never from an MDX hook.
 - [ ] Decide whether bundle images use plain Markdown or a component (ARCHITECTURE.md §2.6), and bring the sandbox dots in line. Either way, the build resolves a dot's relative asset paths to `/<id>/<path>`: on the page `/two-paths`, a browser would resolve `sketch.svg` to `/sketch.svg` (see the friction log).
@@ -444,3 +445,4 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **Test repositories depended on the file system's letter case.** On macOS, `git init` turns on `core.ignoreCase`, and `git fast-import` then merged `a.mdx` and `A.mdx` into one file, so a seeded history differed between this laptop and CI. *Fixed: the test helper turns it off (Phase 4).*
 - **H1 could never fail.** H1 required an overridden `HEAD` to be well-formed, but no override can name the commit that holds it: a commit's SHA depends on its files, so the overrides file would have to contain a hash of itself. *Fixed in the spec: H1 now checks the overrides file, which was H3, and G3 covers `HEAD` (VERSION_CONTROL.md §8.4, §9.1; Step 4.2).*
 - **The overrides file's form was unstated.** O1–O4 checked values but not that the file is a JSON list of objects, so an unknown key would have been ignored, and `JSON.parse` keeps the last of two equal keys without a word. *Fixed in the spec: O1 now fixes the form, with no key repeated and every value text (VERSION_CONTROL.md §9.1; Step 4.2).*
+- **The content schema let two mistakes through.** A title of only spaces passed `z.string().min(1)`, and Zod's `z.url()` accepted `javascript:alert(1)` as a source URL, which the page would link to. *Fixed in the spec: titles are trimmed before the length check and source URLs must be `http` or `https` (ARCHITECTURE.md §14.2; Step 4.2).*
