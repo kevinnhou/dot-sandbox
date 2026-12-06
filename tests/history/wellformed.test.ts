@@ -326,6 +326,25 @@ describe("W8", () => {
     ]);
   });
 
+  test("follows a loop through an id that two dots share, as either comes and goes", async () => {
+    // W8 reads the edges of every dot in the tree, so the edge `a` → `b`,
+    // which both dots named `a` have at first, stays while either has it.
+    const a = text("continues: [b]\n");
+    const b = text("continues: [a]\n");
+    const lists = await malformedIn(
+      { "dots/a.mdx": a, "dots/b.mdx": b, "dots/x/a.mdx": a },
+      { "dots/b.mdx": b, "dots/x/a.mdx": a },
+      { "dots/a.mdx": text(), "dots/b.mdx": b, "dots/x/a.mdx": a },
+      { "dots/a.mdx": text(), "dots/b.mdx": b }
+    );
+    expect(lists.map((list) => list.map((v) => v.rule))).toEqual([
+      ["W5", "W8"],
+      ["W8"],
+      ["W5", "W8"],
+      [],
+    ]);
+  });
+
   test("follows a loop as it forms and breaks", async () => {
     const a = text("continues: [b]\n");
     const lists = await malformedIn(

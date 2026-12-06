@@ -76,18 +76,31 @@ describe("parse accepts", () => {
     expect(JSON.stringify(frontmatter)).toBe('{"__proto__":{"a":1}}');
   });
 
-  test("core schema tags", () => {
-    expect(accepted(dot("a: !!str 12\nb: ! 12\n")).frontmatter).toEqual({
-      a: "12",
-      b: "12",
-    });
-  });
-
   test("whole numbers up to ±(2^53 − 1)", () => {
     expect(
       accepted(dot("a: 9007199254740991\nb: -9007199254740991\nc: 1.5\n"))
         .frontmatter
     ).toEqual({ a: 9_007_199_254_740_991, b: -9_007_199_254_740_991, c: 1.5 });
+  });
+
+  test("numbers in any notation that keeps their value", () => {
+    expect(
+      accepted(
+        dot(
+          "a: 0.10\nb: 1e2\nc: -.5e3\nd: 007\ne: -0\nf: 0x1F\ng: 0o17\nh: 5e-324\ni: 0.1\n"
+        )
+      ).frontmatter
+    ).toEqual({
+      a: 0.1,
+      b: 100,
+      c: -500,
+      d: 7,
+      e: -0,
+      f: 31,
+      g: 15,
+      h: 5e-324,
+      i: 0.1,
+    });
   });
 
   test("collections nested 32 deep, block or flow", () => {
@@ -177,14 +190,22 @@ describe("parse rejects", () => {
     expect(rejected(dot(`${"k".repeat(1025)}: 1\n`))).toContain("1024");
   });
 
-  test("custom tags", () => {
-    expect(rejected(dot("a: !custom x\n"))).toContain("Unresolved tag");
-  });
-
-  test("YAML 1.1 tags", () => {
-    rejected(dot("a: !!timestamp 2026-10-15\n"));
-    rejected(dot("a: !!binary aGVsbG8=\n"));
-    rejected(dot("a: !!set {x, y}\n"));
+  test("tags of every kind, the core schema's included", () => {
+    for (const yaml of [
+      "a: !custom x\n",
+      "a: !!timestamp 2026-10-15\n",
+      "a: !!binary aGVsbG8=\n",
+      "a: !!set {x, y}\n",
+      "a: !!str 12\n",
+      "a: ! 12\n",
+      "a: !!float 1\n",
+      "a: !!null\n",
+      "a: !!map {b: 1}\n",
+      "a: !!seq [1]\n",
+      "!!str a: 1\n",
+    ]) {
+      expect(rejected(dot(yaml))).toBe("line 2: tags are not allowed");
+    }
   });
 
   test("aliases", () => {
@@ -233,6 +254,17 @@ describe("parse rejects", () => {
     rejected(dot("a: 9007199254740993\n"));
     rejected(dot("a: -9007199254740993\n"));
     rejected(dot("a: 1e20\n"));
+  });
+
+  test("numbers that would be read as another value", () => {
+    expect(rejected(dot("a: 0.1e-400\n"))).toBe(
+      "line 2: numbers must keep the value written, but 0.1e-400 would be read as 0"
+    );
+    expect(rejected(dot("a: 1.00000000000000001\n"))).toBe(
+      "line 2: numbers must keep the value written, but 1.00000000000000001 would be read as 1"
+    );
+    rejected(dot("a: 0.30000000000000001\n"));
+    rejected(dot("a: -2.4703282292062328e-324\n"));
   });
 
   test("keys that are not strings", () => {

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   COMMIT_INTERVAL,
   cloneRepo,
   createRepo,
   FIRST_COMMIT_TIME,
+  writeHostileSettings,
 } from "./repo";
 
 const saved = { ...process.env };
@@ -34,6 +36,32 @@ describe("test repositories", () => {
       .split("\n")
       .map((line) => line.split("\t")[0]);
     expect(new Set(scopes)).toEqual(new Set(["command", "local"]));
+  });
+
+  test("give the same SHAs under hostile personal and system settings", () => {
+    // CRLF text would meet the settings for line endings and the filter.
+    const crlfSteps = (repo: ReturnType<typeof createRepo>) => {
+      repo.write("dots/b.mdx", "---\r\ntitle: B\r\n---\r\nText\r\n");
+      repo.commit("dot: B\n\nDot: b\n");
+      return steps(repo);
+    };
+    using clean = createRepo();
+    const expected = crlfSteps(clean);
+
+    const home = mkdtempSync(join(tmpdir(), "dot-test-"));
+    try {
+      writeHostileSettings(home);
+      Object.assign(process.env, {
+        GIT_CONFIG_GLOBAL: join(home, ".gitconfig"),
+        GIT_CONFIG_SYSTEM: join(home, ".gitconfig"),
+        HOME: home,
+        XDG_CONFIG_HOME: join(home, ".config"),
+      });
+      using hostile = createRepo();
+      expect(crlfSteps(hostile)).toBe(expected);
+    } finally {
+      rmSync(home, { force: true, recursive: true });
+    }
   });
 
   test("keep names that differ only in letter case apart", () => {

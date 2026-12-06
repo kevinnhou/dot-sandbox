@@ -6,6 +6,11 @@
 const READINGS = [
   {
     reason:
+      "Frontmatter has no tags, and every number keeps the value it is written with.",
+    yaml: "2.9.1",
+  },
+  {
+    reason:
       "Frontmatter nests at most 32 deep and repeated keys are found in one pass; tree modes are read as Git reads them.",
     yaml: "2.9.1",
   },

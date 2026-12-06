@@ -36,7 +36,8 @@ export type Parsed =
 
 // Options chosen in VERSION_CONTROL.md §19. Without `resolveKnownTags: false`
 // the core schema still converts YAML 1.1 tags such as `!!timestamp`; with it
-// they, like custom tags, are warnings, and every warning is a failure.
+// they, like custom tags, are warnings, and every warning is a failure. Parse
+// rejects every tag itself first, so that all tags fail the same way.
 // Repeated keys are found by `repeatedKey`: the library's own check compares
 // each key with every earlier one, so many keys would take minutes.
 const options: ParseOptions & DocumentOptions & SchemaOptions = {
@@ -95,9 +96,9 @@ export function parse(bytes: Uint8Array): Parsed {
     );
   }
   const doc = parseDocument(source, options);
-  const problem = doc.errors[0] ?? doc.warnings[0];
-  if (problem) {
-    return fail(problem.message, at(source, problem.pos[0]));
+  const [error] = doc.errors;
+  if (error) {
+    return fail(error.message, at(source, error.pos[0]));
   }
   if (!isMap(doc.contents)) {
     return fail("the frontmatter is not a mapping");
@@ -109,6 +110,10 @@ export function parse(bytes: Uint8Array): Parsed {
   const meaning = checkMeaning(doc.contents);
   if (meaning) {
     return fail(meaning.problem, at(source, meaning.offset));
+  }
+  const [warning] = doc.warnings;
+  if (warning) {
+    return fail(warning.message, at(source, warning.pos[0]));
   }
 
   return { body, frontmatter: doc.toJS() as JsonObject, ok: true };
@@ -186,8 +191,8 @@ export function repeatedKey(root: Node | null): Node | undefined {
 }
 
 /**
- * Rules 3 and 4 of §5 that the YAML library does not enforce itself: no
- * aliases, and a mapping that means exactly the JSON it becomes.
+ * Rules 3 and 4 of §5 that the YAML library does not enforce itself: no tags
+ * and no aliases, and a mapping that means exactly the JSON it becomes.
  */
 function checkMeaning(
   root: Node
@@ -197,8 +202,12 @@ function checkMeaning(
     found = { offset: node.range?.[0] ?? 0, problem };
     return visit.BREAK;
   };
+  // The library gives a node a tag only when the text writes one.
+  const tagged = (node: Node) =>
+    node.tag === undefined ? undefined : report(node, "tags are not allowed");
   visit(root, {
     Alias: (_, node) => report(node, "aliases are not allowed"),
+    Map: (_, node) => tagged(node),
     Pair: (_, pair) => {
       const { key } = pair;
       if (!(isScalar(key) && typeof key.value === "string")) {
@@ -206,9 +215,9 @@ function checkMeaning(
       }
     },
     Scalar: (_, node) => {
-      const { value } = node;
-      if (typeof value !== "number") {
-        return;
+      const { source, value } = node;
+      if (node.tag !== undefined || typeof value !== "number") {
+        return tagged(node);
       }
       if (!Number.isFinite(value)) {
         return report(node, "numbers must be finite");
@@ -219,10 +228,70 @@ function checkMeaning(
           "whole numbers must be within ±(2^53 − 1), or they lose digits"
         );
       }
+      if (!keepsValue(source, value)) {
+        return report(
+          node,
+          `numbers must keep the value written, but ${source} would be read as ${value}`
+        );
+      }
     },
+    Seq: (_, node) => tagged(node),
   });
   return found;
 }
+
+/** A number in decimal notation, as the core schema writes ints and floats. */
+const DECIMAL =
+  /^[-+]?(?<whole>[0-9]*)(?:\.(?<fraction>[0-9]*))?(?:[eE](?<exponent>[-+]?[0-9]+))?$/u;
+
+/**
+ * Whether a number has the value it was written with, as the JSON it becomes
+ * shows it: `0.10` and `1e2` do, `0.1e-400`, read as 0, does not. A whole
+ * number written in hex or octal keeps its value whenever it is safe, which
+ * is checked before.
+ */
+function keepsValue(written: string | undefined, value: number): boolean {
+  const exact = written === undefined ? undefined : decimal(written);
+  const read = decimal(String(value));
+  return (
+    exact === undefined ||
+    (read !== undefined &&
+      exact.digits === read.digits &&
+      exact.exponent === read.exponent &&
+      exact.negative === read.negative)
+  );
+}
+
+/**
+ * A decimal number as `±digits × 10^exponent`, with no zero at either end of
+ * `digits`, so that equal numbers give equal parts; zero has no digits and no
+ * sign. `undefined` for text that is not in decimal notation.
+ */
+function decimal(
+  text: string
+): { digits: string; exponent: bigint; negative: boolean } | undefined {
+  const groups = DECIMAL.exec(text)?.groups;
+  if (!groups) {
+    return;
+  }
+  const { whole = "", fraction = "", exponent = "0" } = groups;
+  const all = `${whole}${fraction}`.replace(LEADING_ZEROS, "");
+  const digits = all.replace(TRAILING_ZEROS, "");
+  if (digits === "") {
+    return { digits, exponent: 0n, negative: false };
+  }
+  return {
+    digits,
+    exponent:
+      BigInt(exponent) -
+      BigInt(fraction.length) +
+      BigInt(all.length - digits.length),
+    negative: text.startsWith("-"),
+  };
+}
+
+const LEADING_ZEROS = /^0+/u;
+const TRAILING_ZEROS = /0+$/u;
 
 /** The file's line number for an offset into the frontmatter's source. */
 function at(source: string, offset: number): number {

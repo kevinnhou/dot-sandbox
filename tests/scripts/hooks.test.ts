@@ -65,6 +65,25 @@ describe("post-commit", () => {
   });
 
   test(
+    "reports a commit made from a folder inside the repository",
+    () => {
+      using repo = withA();
+      repo.write("dots/a.mdx", text("A", "Better.\n"));
+      repo.git(["add", "--all"]);
+      const result = spawnSync(
+        "git",
+        ["commit", "--quiet", "--message=revise: A\n\nDot: a"],
+        { cwd: join(repo.dir, "dots"), env: repo.env }
+      );
+      expect(result.status).toBe(0);
+      expect(result.stderr.toString()).toStartWith(
+        `${REPORT}\n\n${heading(repo)}\n  R4`
+      );
+    },
+    SLOW
+  );
+
+  test(
     "reports after an amend, once",
     () => {
       using repo = withA();
@@ -107,20 +126,24 @@ describe("post-commit", () => {
   );
 });
 
+/** A branch `side` with a revise that breaks R4, behind a new commit on main. */
+function sideBehindMain(repo: TestRepo): void {
+  repo.git(["switch", "--quiet", "-c", "side"]);
+  reviseWithoutReason(repo);
+  repo.write("README.md", "Hello\n");
+  commit(repo, "docs: add a readme\n");
+  repo.git(["switch", "--quiet", "main"]);
+  repo.write("dots/b.mdx", text("B"));
+  commit(repo, "dot: B\n\nDot: b\n");
+  repo.git(["switch", "--quiet", "side"]);
+}
+
 describe("post-rewrite", () => {
   test(
     "reports once after a rebase, during which post-commit stays quiet",
     () => {
       using repo = withA();
-      repo.git(["switch", "--quiet", "-c", "side"]);
-      reviseWithoutReason(repo);
-      repo.write("README.md", "Hello\n");
-      commit(repo, "docs: add a readme\n");
-      repo.git(["switch", "--quiet", "main"]);
-      repo.write("dots/b.mdx", text("B"));
-      commit(repo, "dot: B\n\nDot: b\n");
-      repo.git(["switch", "--quiet", "side"]);
-
+      sideBehindMain(repo);
       // Two commits are replayed, each with its own post-commit, then
       // post-rewrite runs once.
       const result = repo.run(["rebase", "main"]);
@@ -128,6 +151,55 @@ describe("post-rewrite", () => {
       expect(reports(result.stderr)).toBe(1);
       expect(result.stderr).toContain(
         `${REPORT}\n\n${heading(repo, "HEAD~1")}`
+      );
+    },
+    SLOW
+  );
+
+  test(
+    "reports once after rebase --apply, which replays without post-commit",
+    () => {
+      using repo = withA();
+      sideBehindMain(repo);
+      const result = repo.run(["rebase", "--quiet", "--apply", "main"]);
+      expect(result.code).toBe(0);
+      expect(reports(result.stderr)).toBe(1);
+      expect(result.stderr).toStartWith(
+        `${REPORT}\n\n${heading(repo, "HEAD~1")}\n  R4`
+      );
+    },
+    SLOW
+  );
+
+  test(
+    "reports once after a rebase that stops for a conflict and is continued",
+    () => {
+      using repo = withA();
+      sideBehindMain(repo);
+      // main changes the readme too, so replaying it conflicts.
+      repo.git(["switch", "--quiet", "main"]);
+      repo.write("README.md", "Hi\n");
+      commit(repo, "docs: add a greeting\n");
+      repo.git(["switch", "--quiet", "side"]);
+
+      const stopped = repo.run(["rebase", "main"]);
+      expect(stopped.code).not.toBe(0);
+      expect(reports(stopped.stderr)).toBe(0);
+      repo.write("README.md", "Hello\n");
+      repo.git(["add", "README.md"]);
+      // A commit made while the rebase is stopped stays quiet too.
+      expect(commit(repo, "docs: add a readme\n")).toBe("");
+
+      const continued = repo.run([
+        "-c",
+        "core.editor=true",
+        "rebase",
+        "--continue",
+      ]);
+      expect(continued.code).toBe(0);
+      expect(reports(continued.stderr)).toBe(1);
+      expect(continued.stderr).toContain(
+        `${REPORT}\n\n${heading(repo, "HEAD~1")}\n  R4`
       );
     },
     SLOW
@@ -295,6 +367,41 @@ describe("pre-push", () => {
       expect(check.stdout.toString()).toStartWith(
         `${heading(ci)}\n  R4 (§8.2)`
       );
+    },
+    SLOW
+  );
+});
+
+describe("a merge commit", () => {
+  test(
+    "is not reported by the merge, which runs other hooks, but by the next commit and by pre-push",
+    () => {
+      using repo = withA();
+      using remote = withRemote(repo);
+      repo.git(["switch", "--quiet", "-c", "side"]);
+      repo.write("dots/b.mdx", text("B"));
+      commit(repo, "dot: B\n\nDot: b\n");
+      repo.git(["switch", "--quiet", "main"]);
+      repo.write("README.md", "Hello\n");
+      commit(repo, "docs: add a readme\n");
+
+      const merged = repo.run([
+        "merge",
+        "--quiet",
+        "--no-ff",
+        "--no-edit",
+        "side",
+      ]);
+      expect(merged).toMatchObject({ code: 0, stderr: "" });
+      const merge = heading(repo);
+
+      repo.write("README.md", "Hello again\n");
+      const output = commit(repo, "docs: reword the readme\n");
+      expect(output).toStartWith(`${REPORT}\n\n${merge}\n  G1 (§8.1)`);
+      expect(push(repo, "main").stderr).toStartWith(
+        `${STOPPED} main.\n\n${merge}\n  G1 (§8.1)`
+      );
+      expect(remote.sha("main")).toBe("");
     },
     SLOW
   );

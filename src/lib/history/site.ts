@@ -137,14 +137,14 @@ export function routeProblems(site: Site): Violation[] {
       .filter(isId)
       .map((name) => unsafe.route(`public/${name}`, name))
   );
-  for (const { child, name, path } of site.app
+  for (const { child, grouped, name, path } of site.app
     ? lookThrough(site.app, "src/app")
     : []) {
     if (child && name === DOT_ROUTE) {
       found.push(...dotRoute(child, path));
       continue;
     }
-    const served = child ? [name] : metadataServes(name, true);
+    const served = child ? [name] : metadataServes(name, !grouped);
     for (const segment of served.filter(isId)) {
       found.push(unsafe.route(path, segment));
     }
@@ -175,19 +175,25 @@ function dotRoute(folder: Folder, path: string): Violation[] {
 
 /**
  * A folder's entries as URLs see them: a route group `(name)` or a slot
- * `@name` adds no segment, so its entries are read in its place, and a
- * private folder `_name` serves nothing.
+ * `@name` adds no segment, so its entries are read in its place, marked
+ * `grouped`, and a private folder `_name` serves nothing.
  */
 function* lookThrough(
   folder: Folder,
-  path: string
-): Generator<{ child: Folder | null; name: string; path: string }> {
+  path: string,
+  grouped = false
+): Generator<{
+  child: Folder | null;
+  grouped: boolean;
+  name: string;
+  path: string;
+}> {
   for (const [name, child] of folder.entries) {
     const at = `${path}/${name}`;
     if (child && (isGroup(name) || name.startsWith("@"))) {
-      yield* lookThrough(child, at);
+      yield* lookThrough(child, at, true);
     } else if (!(child && name.startsWith("_"))) {
-      yield { child, name, path: at };
+      yield { child, grouped, name, path: at };
     }
   }
 }
@@ -216,27 +222,33 @@ const IMAGE = /^(?<image>icon|apple-icon|opengraph-image|twitter-image)\d?$/u;
 
 /**
  * The first segments a metadata file serves, as Next.js names them (§19), or
- * none for any other file. A static file keeps its name. A generated image
- * drops its extension; in a route group or slot Next.js adds a suffix, such
- * as `/icon-1a2b3c`, which is just as id-like. A generated sitemap serves
- * `sitemap.xml` or, with `generateSitemaps`, the folder `sitemap/`. Robots,
- * the manifest and the favicon are metadata only at the top of the app.
+ * none for any other file. `root` means directly in `src/app`, not in a
+ * folder, route group or slot. A static file keeps its name. A generated
+ * image drops its extension. In a route group or slot Next.js adds a suffix
+ * to either, such as `/icon-1a2b3c`, which leaves it just as id-like. A
+ * generated sitemap serves `sitemap.xml` or, with `generateSitemaps`, the
+ * folder `sitemap/`. Robots, the manifest and the favicon are metadata only
+ * at the root.
  */
-export function metadataServes(name: string, top: boolean): string[] {
+export function metadataServes(name: string, root: boolean): string[] {
   const dot = name.lastIndexOf(".");
   const stem = name.slice(0, dot);
   const ext = name.slice(dot + 1);
   const code = dot !== -1 && CODE.includes(ext);
-  if (top && name === "favicon.ico") {
+  if (root && name === "favicon.ico") {
     return [name];
   }
-  if (top && stem === "robots" && (code || ext === "txt")) {
+  if (root && stem === "robots" && (code || ext === "txt")) {
     return ["robots.txt"];
   }
-  if (top && stem === "manifest" && (ext === "json" || ext === "webmanifest")) {
+  if (
+    root &&
+    stem === "manifest" &&
+    (ext === "json" || ext === "webmanifest")
+  ) {
     return [name];
   }
-  if (top && stem === "manifest" && code) {
+  if (root && stem === "manifest" && code) {
     return ["manifest.webmanifest"];
   }
   if (stem === "sitemap" && (ext === "xml" || code)) {

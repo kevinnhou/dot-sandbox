@@ -14,8 +14,8 @@ import { HistoryError } from "@/lib/history/repository";
 const USAGE = `Usage: bun dot check [--debug] [--hook <name> -- <argument>…]
 
 Checks every commit on HEAD's chain against the history rules, and the dots
-at HEAD against the content rules, as the build does. Exits 1 if anything
-is wrong.
+at HEAD against the content rules, as the build does. Changes not yet
+committed are not checked. Exits 1 if anything is wrong.
 
   --hook <name>  Run as the Git hook pre-push, post-commit or post-rewrite,
                  with the arguments Git gave it after --.

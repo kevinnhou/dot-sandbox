@@ -1,15 +1,34 @@
 // H2 (VERSION_CONTROL.md §8.4): no address the site serves, other than dot
 // pages and their assets, could be a dot's.
 import { describe, expect, test } from "bun:test";
-import { isMetadataRouteFile } from "next/dist/lib/metadata/is-metadata-route";
+import {
+  fillStaticMetadataSegment,
+  normalizeMetadataPageToRoute,
+  normalizeMetadataRoute,
+} from "next/dist/lib/metadata/get-metadata-route";
+import {
+  isMetadataRouteFile,
+  isStaticMetadataFile,
+} from "next/dist/lib/metadata/is-metadata-route";
+import { normalizeAppPath } from "next/dist/shared/lib/router/utils/app-paths";
 import { check } from "@/lib/history/check";
 import { metadataServes } from "@/lib/history/site";
+import { isId } from "@/lib/history/text";
 import type { Tree } from "../helpers/import";
 import { importHistory } from "../helpers/import";
 import { extractFrom } from "../helpers/oracle";
 import { createRepo } from "../helpers/repo";
 
 const DOT = { "dots/a.mdx": "---\ntitle: A\n---\nA\n" };
+
+/** Next.js's suffix in a route group or slot: `icon-1a2b3c.png`. */
+const SUFFIX = /-[0-9a-z]{1,6}(?=\.[^.]*$|$)/u;
+const SUFFIXED_ICON = /^icon-[0-9a-z]+$/u;
+const SUFFIXED_PNG = /^icon-[0-9a-z]+\.png$/u;
+
+/** Whether two lists, each without repeats, hold the same names. */
+const sameNames = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((name) => b.includes(name));
 
 /** The site as ARCHITECTURE.md §13.1 plans it, and every safe way to grow. */
 const SAFE_SITE: Tree = {
@@ -217,7 +236,6 @@ describe("metadata files", () => {
   ];
 
   test("are the ones Next.js treats as metadata, at the top and in a folder", () => {
-    const pages = ["tsx", "ts", "jsx", "js"];
     const differ = names.flatMap((name) =>
       [true, false].flatMap((top) => {
         const ours = metadataServes(name, top).length > 0;
@@ -230,6 +248,72 @@ describe("metadata files", () => {
       })
     );
     expect(differ).toEqual([]);
+  });
+
+  /** Where a file can sit and still be read as if at the root of the app. */
+  const placements = ["", "(g)/", "@s/", "(g)/(h)/", "(g)/@s/"];
+  const pages = ["tsx", "ts", "jsx", "js"];
+
+  /**
+   * The first segments Next.js serves an app file at, worked out by Next.js's
+   * own functions: none unless it is metadata where it sits. A generated
+   * file serves its address, and its folder for `generateImageMetadata` or
+   * `generateSitemaps`.
+   */
+  function nextServes(path: string): string[] {
+    if (!isMetadataRouteFile(path, pages, true)) {
+      return [];
+    }
+    const slash = path.lastIndexOf("/");
+    const addresses = isStaticMetadataFile(path)
+      ? [
+          fillStaticMetadataSegment(
+            path.slice(0, slash) || "/",
+            path.slice(slash + 1)
+          ),
+        ]
+      : [false, true].map((generated) =>
+          normalizeAppPath(
+            normalizeMetadataPageToRoute(
+              normalizeMetadataRoute(path.slice(0, path.lastIndexOf("."))),
+              generated
+            )
+          )
+        );
+    return [
+      ...new Set(addresses.map((address) => address.split("/")[1] ?? "")),
+    ];
+  }
+
+  test("serve the addresses Next.js gives them, wherever they sit", () => {
+    const differ = placements.flatMap((placement) =>
+      names.flatMap((name) => {
+        const next = nextServes(`/${placement}${name}`);
+        const ours = metadataServes(name, placement === "");
+        const unsuffixed =
+          placement === ""
+            ? next
+            : next.map((segment) => segment.replace(SUFFIX, ""));
+        // H2 reads only whether each is id-like, which the suffix keeps.
+        const same =
+          sameNames(unsuffixed, ours) &&
+          next.filter(isId).length === ours.filter(isId).length;
+        return same ? [] : [`/${placement}${name}: ${next} but ${ours}`];
+      })
+    );
+    expect(differ).toEqual([]);
+  });
+
+  test("get a suffix in a route group or slot, except the sitemap", () => {
+    expect(nextServes("/(g)/icon.tsx")).toEqual([
+      expect.stringMatching(SUFFIXED_ICON),
+    ]);
+    expect(nextServes("/@s/icon.png")).toEqual([
+      expect.stringMatching(SUFFIXED_PNG),
+    ]);
+    expect(nextServes("/(g)/sitemap.ts")).toEqual(["sitemap.xml", "sitemap"]);
+    expect(nextServes("/(g)/robots.ts")).toEqual([]);
+    expect(metadataServes("robots.ts", false)).toEqual([]);
   });
 
   test("keep their name when static and drop the extension when generated", () => {

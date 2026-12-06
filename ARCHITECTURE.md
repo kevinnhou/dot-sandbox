@@ -1060,17 +1060,14 @@ Feed generation uses build-time history. Rewriting published commits could make 
 | Layer | Design |
 | --- | --- |
 | Framework | Next.js 16 on Vercel |
-| Rendering | Every page prerendered at build time; Cache Components off |
+| Rendering | Every page prerendered at build time, and only the search function runs on request (§16.1); Cache Components off |
 | Content | `@mdx-js/mdx` 3, compiling bodies that `parse` has split from their frontmatter |
-| Utilities | Selected fumadocs-core 16 helpers |
-| UI | Custom; no fumadocs-ui |
+| UI | Custom |
 | Validation | Zod 4 |
 | Frontmatter | `yaml` 2 with the YAML 1.2 core schema, only through `parse` (VERSION_CONTROL.md §5) |
 | Content format | MDX with restricted computation |
 
-Fumadocs is used headlessly. Its docs-oriented sidebar, page tree and built-in search presentation do not define the site.
-
-Cache Components is off. With it on, Next.js requires every dynamic route to prerender at least one page, so a site with no dots cannot build, and an unknown id is rendered on request and answers `200` before it answers `404` (VERSION_CONTROL.md §19). Pages here come from history at build time and never from the request (§16.2), so nothing needs request-time rendering. Dynamic routes set `dynamicParams = false`, so an unknown address is a `404` without running any code.
+Cache Components is off. With it on, Next.js requires every dynamic route to prerender at least one page, so a site with no dots cannot build, and an unknown id is rendered on request and answers `200` before it answers `404` (VERSION_CONTROL.md §19). Pages here come from history at build time and never from the request (§16.2), so no page needs request-time rendering. Dynamic routes set `dynamicParams = false`, so an unknown address is a `404` without running any code.
 
 Whatever compiles MDX must meet three requirements:
 
@@ -1226,7 +1223,7 @@ Synthetic measurements of the earlier `git log` approach, with about 3,650 dots 
 
 They show what to avoid, not what the current design costs.
 
-The object reads of the current design were measured on the same scale (VERSION_CONTROL.md §19). Git is not the bottleneck: a full walk took about 1.4 s with dots in folders, and the last 20 commits took 45–70 ms. With every dot directly in `dots/`, the full walk took about 7 s, most of it spent decoding that 160 KB tree in JavaScript at every commit. Full extraction, with parsing, the fold and caches, is timed in Phase 5 of the roadmap.
+The object reads of the current design were measured on the same scale (VERSION_CONTROL.md §19). Git is not the bottleneck: a full walk took about 1.4 s with dots in folders, and the last 20 commits took 45–70 ms. With every dot directly in `dots/`, the full walk took about 7 s, most of it spent decoding that 160 KB tree in JavaScript at every commit. That harness decoded every tree entry; the reader compares trees on their raw bytes and never decodes an entry that has not changed. Full extraction, with parsing, the fold and caches, is timed in Phase 5 of the roadmap.
 
 ### 17.2 Performance constraints
 
@@ -1290,7 +1287,7 @@ Paths for saved investigations, graph positions, suggestion feedback and semanti
 
 Every committing command validates the exact commit before making it (VERSION_CONTROL.md §14.1).
 
-`bun dot status` replaces the earlier `stale` command: it lists what needs attention for a reason, not by age. Last-revisited age remains available for browsing through `bun dot find`, as context rather than evidence. An orphan listing can support exploration, but an orphan is not an error.
+`bun dot status` replaces the earlier `stale` command: it lists what needs attention for a reason, not by age. Last-revisited age remains available as context rather than evidence: each dot page shows it (§13.3), and the full query language of `bun dot find`, after the MVP, can browse by it. An orphan listing can support exploration, but an orphan is not an error.
 
 ### 18.3 Authoring flow
 
@@ -1359,7 +1356,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | The overrides file is UTF-8 JSON with only the keys `commit`, `note` and `message`, no key repeated, nothing nested more deeply than parse allows and every value text. A file that cannot be read as a list applies no entry. | Each entry means exactly what it says: JSON would silently keep the last of two equal keys and ignore an unknown one. | VERSION_CONTROL.md O1 |
 | Replace refs are ignored. | They exist only in the clone that made them. | VERSION_CONTROL.md §12.1 |
 | Rules are checked on commits. A plain `git commit` is checked just after it is made, and `pre-push` stops it leaving the clone; only the CLI checks a commit before making it, because it makes the commit itself. | A check before `git commit` would have to predict what Git stores, and such predictions were wrong. | VERSION_CONTROL.md principle 1, §14 |
-| The report after a commit follows `commit`, `cherry-pick`, `revert` and `rebase`. A commit made by `git merge`, `git am` or `rebase --apply` is reported after the next commit, or by `pre-push`. | Those commands run other hooks. G1 rejects merge commits anyway, and none of them is part of the workflow. | VERSION_CONTROL.md A8, §14.2 |
+| The report after a commit follows `commit`, `cherry-pick`, `revert` and `rebase`, `rebase --apply` included. A commit made by `git merge` or `git am` is reported after the next commit, or by `pre-push`. | Those commands run other hooks. G1 rejects merge commits anyway, and none of them is part of the workflow. | VERSION_CONTROL.md A8, §14.2 |
 | The build cannot check branch protection, merge settings, LF line endings or that no tool rewrites `dots/`. The guarantees that depend on them say so. | They are repository settings and habits, outside any commit. | VERSION_CONTROL.md §4.2, §17 |
 
 **Dots and files**
@@ -1378,9 +1375,9 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Limit | Why | Defined in |
 | --- | --- | --- |
 | A dot file is UTF-8 with no byte-order mark. It opens with a line `---`, and its frontmatter ends at the next line that is exactly `---`. | One reader, `parse`, defines a dot file. | VERSION_CONTROL.md §5 |
-| Frontmatter is YAML 1.2 under the core schema: no anchors or aliases, no custom or YAML 1.1 tags, no repeated keys, and every key is a string. `<<` is an ordinary key, never a merge. | Each value means exactly the JSON it becomes. | VERSION_CONTROL.md §5 |
+| Frontmatter is YAML 1.2 under the core schema: no anchors or aliases, no tags of any kind, no repeated keys, and every key is a string. `<<` is an ordinary key, never a merge. | Each value means exactly the JSON it becomes, and YAML libraries read tags differently. | VERSION_CONTROL.md §5 |
 | Lists and mappings in frontmatter nest at most 32 deep. | YAML libraries read nesting recursively, so without a limit Bun and Node would accept different files. | VERSION_CONTROL.md §5 |
-| Numbers are finite, and whole numbers lie within ±(2^53 − 1). | JSON would turn the rest into `null` or lose digits. | VERSION_CONTROL.md §5 |
+| Numbers are finite, whole numbers lie within ±(2^53 − 1), and every number keeps the value it is written with: `0.1e-400`, which would become `0`, fails. | JSON would turn the rest into `null`, lose digits or change the value. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
 | A title is more than whitespace, and a note's source URL starts `http://` or `https://`. | A blank title shows nothing, and the page links to the source, where another scheme such as `javascript:` would run code. | §14.2 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
@@ -1432,6 +1429,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Raw commit order as thought ancestry | Insufficient. Repository snapshots include unrelated writing. |
 | Other YAML parsers (`js-yaml`, `Bun.YAML`) | Not used. Each accepted frontmatter that `parse` must reject (VERSION_CONTROL.md §19). |
 | fumadocs-mdx for compiling dots | Excluded. Its loader reads frontmatter with its own parser, so `parse` would not be the only reader (§14.1). |
+| fumadocs-core helpers and fumadocs-ui | Not used. Nothing needed them once fumadocs-mdx was excluded; one can be added when a phase finds a use for it. |
 | Per-file or per-commit Git processes | Excluded. Repeated history traversal scales poorly. |
 | Parsing `git log -p` output | Replaced by reading Git objects directly (VERSION_CONTROL.md §12). It missed moves in untagged commits and had no reliable framing. |
 | An `id` field separate from the filename | Replaced. Two names for one thing drift and YAML can read ids as numbers or dates. The name is the id. |

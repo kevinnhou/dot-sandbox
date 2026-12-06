@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, Step 5.0. Phases 0 to 4 are done, and so is the [check-up after Phase 4](#check-up-after-phase-4), apart from what it [left](#left-from-the-check-up).
-> **Next action:** The items left from the check-up, starting with the four that need the author. Then Step 5.0: settle the open questions in the Phase 5 spec. Then Step 5.1, after the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)).
+> **Where I am:** Phase 5, Step 5.0. Phases 0 to 4 are done, and so is the [check-up after Phase 4](#check-up-after-phase-4), apart from three checks [left](#left-from-the-check-up) for the author.
+> **Next action:** Step 5.0: settle the open questions in the Phase 5 spec, while the author makes the three checks. Then Step 5.1, after the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)).
 
 ## In short
 
@@ -244,22 +244,22 @@ What it found for Phase 5 is Step 5.0 below; smaller items are in the friction l
 Needs the author:
 
 - [ ] Vercel refuses a bad commit: push one past the hook to a throwaway branch (`git push --no-verify`), see its preview fail, then delete the branch. The permission system stops Claude from making that push.
-- [ ] Vercel runs the `build` script, not plain `next build`: its build log for `7bd9d1d` shows "Checked 53 commits and 6 dots: no problems." If it does not, set the build command in Vercel's dashboard.
+- [ ] Vercel runs the `build` script, not plain `next build`: the build log of any commit from `7bd9d1d` on shows the line `bun dot check` prints, with "no problems" in it. If it does not, set the build command in Vercel's dashboard. A failed preview in the check above shows this too, since plain `next build` checks no history.
 - [ ] The two settings of the repository setup checklist that no record shows: email on failed builds, and squash merging and merge commits off (VERSION_CONTROL.md §19).
-- [ ] Whether the stack keeps "selected fumadocs-core 16 helpers" (ARCHITECTURE.md §14.1). Nothing uses or plans them since fumadocs-mdx was ruled out.
+- [x] The stack no longer lists "selected fumadocs-core 16 helpers": nothing used or planned them once fumadocs-mdx was ruled out (ARCHITECTURE.md §14.1, §20.2).
 
-Smaller fixes:
+Smaller fixes, done on 2026-12-06:
 
-- [ ] `bun dot check` says "no problems" while ignoring uncommitted edits. Say that it checked `HEAD`.
-- [ ] Parse reads `0.1e-400` as `0`, silently changing a value, which rule 4 of VERSION_CONTROL.md §5 exists to prevent. It changes which files parse, so it is decided before go-live.
-- [ ] Hook tests for `git merge`, `rebase --apply`, a rebase that stops for a conflict and is continued, and the CLI run from a subfolder (VERSION_CONTROL.md A8).
-- [ ] A test that dots sharing an id and continuing the same target agree between the incremental check and the check from scratch (W5 with W8).
-- [ ] A test that plants hostile personal Git settings and shows test repositories ignore them, and one that runs the CLI in an ordinary user's environment rather than the tests' own.
-- [ ] The metadata test compares only which files Next.js treats as metadata. It should also compare the address each serves, where each may sit and the suffix added in route groups.
-- [ ] Only the number of Git processes shows that extraction stays linear in commits; nothing tests its time.
-- [ ] Stale text: the "about 7 s decoding 160 KB trees" timing in ARCHITECTURE.md §17 and VERSION_CONTROL.md §19 describes the reader before unchanged entries were skipped. ARCHITECTURE.md §14.1 says every page is prerendered, where §16 excepts the search function, and §18.2 says last-revisited age is browsable with `bun dot find`, which Phase 6 makes a basic search.
-- [ ] Readability: VERSION_CONTROL.md §8–12 use symbols such as `⊥`, `Δ` and `⊄`. Add a line in plain words under each family of rules.
-- [ ] Nits: CI sets no `timeout-minutes`; `.gitattributes` fixes line endings for `.mdx` files only, so a text asset such as an SVG can arrive with CRLF; `!!float 1` fails with an unclear message.
+- [x] `bun dot check` says it checked `HEAD`, and that changes not yet committed are not checked.
+- [x] Parse rejects a number that would be read as another value, such as `0.1e-400`, which became `0`, and tags of every kind, so that `!!float 1` fails clearly and the YAML library's own reading of tags never decides which files parse. Both were decided with the author and make a new reading of history (VERSION_CONTROL.md §5).
+- [x] Hook tests for `git merge`, `rebase --apply`, a rebase that stops for a conflict and is continued, and a commit and the CLI from a folder inside the repository. `rebase --apply` turned out to report once, through `post-rewrite`, and the spec now says so (VERSION_CONTROL.md A8, §14.2).
+- [x] A test follows a `continues` loop through an id that two dots share as each comes and goes, and the check from scratch agrees at every commit (W5 with W8).
+- [x] Under planted hostile personal Git settings, test repositories give the same SHAs and `bun dot check`, run in an ordinary user's environment, gives the same verdict.
+- [x] The metadata test compares the address Next.js's own functions give each metadata file at the root, in route groups and in slots, suffix included. Robots, the manifest and the favicon in a route group are not metadata, as Next.js reads them.
+- [x] A test checks histories of 250 and 1,000 commits over the same dots: four times the commits must take less than eight times as long. It measures about 2.5 times.
+- [x] Stale text corrected in ARCHITECTURE.md §14.1, §17 and §18.2 and VERSION_CONTROL.md §19.
+- [x] A line in plain words under each family of rules in VERSION_CONTROL.md §8–12.
+- [x] Nits: CI stops a run after 15 minutes. `.gitattributes` stores SVG assets with LF and every other asset byte for byte, so `core.autocrlf` cannot alter a binary asset it takes for text, and a test confirms it (VERSION_CONTROL.md P4).
 
 ## Phase 5: Moments, findings and speed
 
@@ -481,6 +481,7 @@ GitHub Actions, in `.github/workflows/check.yml`:
 - [ ] Checks out the pushed commit with full history (`fetch-depth: 0`).
 - [ ] Installs with `bun install --frozen-lockfile`.
 - [ ] Has read-only permissions (`permissions: contents: read`), no secrets and no `pull_request_target`.
+- [ ] Stops a run after 15 minutes (`timeout-minutes`), so a hung process fails the push quickly.
 
 Vercel:
 

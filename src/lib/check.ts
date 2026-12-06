@@ -44,14 +44,15 @@ export async function checkChain(git: Git, tip?: string): Promise<Verdict> {
 }
 
 /**
- * The verdict as text: one line when there is nothing wrong, or else every
- * problem and how to correct the commits they are in.
+ * The verdict as text: one line when there is nothing wrong, which says that
+ * only HEAD was checked, or else every problem and how to correct the commits
+ * they are in.
  */
 export function renderVerdict({ commits, dots, problems }: Verdict): string {
   if (problems.length === 0) {
     return commits === 0
       ? "No commits yet, so there is nothing to check."
-      : `Checked ${count(commits, "commit")} and ${count(dots, "dot")}: no problems.`;
+      : `Checked HEAD, ${count(commits, "commit")} and ${count(dots, "dot")}: no problems. ${UNCOMMITTED}`;
   }
   const where = new Set(problems.map((problem) => problem.commit)).size;
   return [
@@ -59,6 +60,9 @@ export function renderVerdict({ commits, dots, problems }: Verdict): string {
     `${count(problems.length, "problem")} in ${count(where, "commit")}. ${CORRECTING}`,
   ].join("\n\n");
 }
+
+/** History is what is committed, so edits not yet committed are not read. */
+const UNCOMMITTED = "Changes not yet committed are not checked.";
 
 /** How a problem is put right, which depends on whether it is published. */
 const CORRECTING =

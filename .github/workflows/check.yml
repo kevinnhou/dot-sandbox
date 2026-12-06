@@ -13,6 +13,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # A few minutes is normal. GitHub's own limit is six hours, which a hung
+    # Git process would otherwise use up before the push is reported.
+    timeout-minutes: 15
     steps:
       - name: Check out the pushed commit with full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,10 +1,13 @@
 // The walk and each commit's facts (VERSION_CONTROL.md §12.2–12.3), checked
 // against Git's own `diff-tree` wherever Git can say the same thing.
 import { describe, expect, test } from "bun:test";
+import { check } from "@/lib/history/check";
 import { extract } from "@/lib/history/extract";
 import { EMPTY_TREE } from "@/lib/history/facts";
 import type { Git } from "@/lib/history/git";
 import { openGit } from "@/lib/history/git";
+import type { ImportedCommit } from "../helpers/import";
+import { importHistory } from "../helpers/import";
 import { extractFrom, factsAgreeWithGit } from "../helpers/oracle";
 import type { TestRepo } from "../helpers/repo";
 import { createRepo } from "../helpers/repo";
@@ -377,6 +380,59 @@ describe("the walk", () => {
     expect(longGit.processes).toHaveLength(2);
   });
 });
+
+/**
+ * A history of `commits` commits over the same DOTS dots: each is added, then
+ * they are revised in turn, so every tree is the same size.
+ */
+function revisedInTurn(commits: number): TestRepo {
+  const files: Record<string, string> = {};
+  const history: ImportedCommit[] = [];
+  for (let i = 0; i < commits; i += 1) {
+    const id = `d${i % DOTS}`;
+    files[`dots/${id}.mdx`] =
+      `---\nkind: thought\ntitle: ${id}\nborn: 2026-12-06\n---\nVersion ${i}.\n`;
+    history.push({
+      files: { ...files },
+      message:
+        i < DOTS
+          ? `dot: ${id}\n\nDot: ${id}\n`
+          : `revise: ${id}\n\nWhy.\n\nDot: ${id}\n`,
+    });
+  }
+  return importHistory(history);
+}
+
+const DOTS = 40;
+
+test(
+  "takes time in proportion to the number of commits",
+  async () => {
+    using short = revisedInTurn(250);
+    using long = revisedInTurn(1000);
+    const time = async (repo: TestRepo) => {
+      const start = performance.now();
+      const checked = check(
+        await extract(openGit({ cwd: repo.dir, env: repo.env }))
+      );
+      expect(checked.problems).toEqual([]);
+      return performance.now() - start;
+    };
+    // Each history's fastest run, taken in turns, so that a pause in one run
+    // or a busy machine for a while counts for little.
+    let shortest = Number.POSITIVE_INFINITY;
+    let longest = Number.POSITIVE_INFINITY;
+    for (let run = 0; run < 3; run += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: runs are timed one at a time
+      shortest = Math.min(shortest, await time(short));
+      longest = Math.min(longest, await time(long));
+    }
+    // Four times the commits: work in proportion to them takes about four
+    // times as long, and work that grows with their square sixteen times.
+    expect(longest / shortest).toBeLessThan(8);
+  },
+  { timeout: 30_000 }
+);
 
 test("the root commit's parent tree is Git's empty tree", () => {
   using repo = createRepo();

@@ -318,3 +318,30 @@ function linkProjectCli(dir: string, exclude: string): void {
   mkdirSync(dirname(ignore), { recursive: true });
   appendFileSync(ignore, "/package.json\n");
 }
+
+/**
+ * Writes personal Git settings into `home` that would change what Git
+ * stores or prints, as someone's own settings might: another identity, line
+ * endings and a filter that rewrite file contents, a different encoding and
+ * branch name, signing that fails, colour, quoting and short SHAs. Tests set
+ * HOME to `home` to show that neither test repositories nor the CLI depend
+ * on settings like these.
+ */
+export function writeHostileSettings(home: string): void {
+  const attributes = join(home, "attributes");
+  writeFileSync(attributes, "* filter=shout\n");
+  const config = [
+    "[user]\n\tname = Someone Else\n\temail = else@example.com",
+    `[core]\n\tautocrlf = true\n\teol = crlf\n\tattributesFile = ${attributes}\n\tquotePath = true\n\tabbrev = 4\n\tignoreCase = true\n\thooksPath = ${join(home, "no-hooks")}`,
+    '[filter "shout"]\n\tclean = tr a-z A-Z\n\tsmudge = tr A-Z a-z',
+    "[i18n]\n\tcommitEncoding = ISO-8859-1\n\tlogOutputEncoding = ISO-8859-1",
+    "[init]\n\tdefaultBranch = trunk",
+    "[commit]\n\tgpgSign = true\n\tcleanup = strip",
+    "[gpg]\n\tprogram = false",
+    "[color]\n\tui = always",
+    "[log]\n\tshowSignature = true",
+  ].join("\n");
+  writeFileSync(join(home, ".gitconfig"), `${config}\n`);
+  mkdirSync(join(home, ".config", "git"), { recursive: true });
+  writeFileSync(join(home, ".config", "git", "config"), `${config}\n`);
+}

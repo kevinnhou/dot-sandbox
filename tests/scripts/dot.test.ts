@@ -2,11 +2,18 @@
 // content together, run from the command line on a repository's commits.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkChain, renderVerdict } from "@/lib/check";
 import { openGit } from "@/lib/history/git";
 import type { TestRepo } from "../helpers/repo";
-import { cloneRepo, createRepo, PROJECT } from "../helpers/repo";
+import {
+  cloneRepo,
+  createRepo,
+  PROJECT,
+  writeHostileSettings,
+} from "../helpers/repo";
 
 const CLI = join(PROJECT, "scripts", "dot.ts");
 
@@ -51,10 +58,13 @@ describe("bun dot check", () => {
     repo.commit("dot: A\n\nDot: a\n");
     repo.write("README.md", "Hello\n");
     repo.commit("docs: add a readme\n");
+    // An edit not yet committed, which the content rules would reject.
+    repo.write("dots/a.mdx", thought("A", "confidence: 200\n"));
     expect(dot(repo, "check")).toEqual({
       code: 0,
       stderr: "",
-      stdout: "Checked 2 commits and 1 dot: no problems.\n",
+      stdout:
+        "Checked HEAD, 2 commits and 1 dot: no problems. Changes not yet committed are not checked.\n",
     });
   });
 
@@ -69,6 +79,42 @@ describe("bun dot check", () => {
     expect(stdout).toEndWith(
       "2 problems in 1 commit. A commit that is not pushed yet can be amended, or rebased if it is further back. A commit on the remote's `main` is never rewritten: fix what HEAD holds in a new commit, and correct an earlier commit with an override (VERSION_CONTROL.md §9).\n"
     );
+  });
+
+  test("gives the same verdict from a folder inside the repository", () => {
+    using repo = createRepo();
+    withMistake(repo);
+    const inside = spawnSync("bun", [CLI, "check"], {
+      cwd: join(repo.dir, "dots"),
+      env: repo.env,
+    });
+    expect(inside.status).toBe(1);
+    expect(inside.stdout.toString()).toBe(dot(repo, "check").stdout);
+  });
+
+  test("gives the same verdict in an ordinary user's environment, with their own Git settings", () => {
+    using repo = createRepo();
+    withMistake(repo);
+    const home = mkdtempSync(join(tmpdir(), "dot-test-"));
+    try {
+      writeHostileSettings(home);
+      // Only what a shell gives everyone, none of the tests' own settings.
+      const env = { ...process.env };
+      for (const key of Object.keys(env)) {
+        delete env[key];
+      }
+      Object.assign(env, {
+        HOME: home,
+        LANG: "de_DE.UTF-8",
+        PATH: process.env.PATH,
+        TZ: "Pacific/Kiritimati",
+      });
+      const ordinary = spawnSync("bun", [CLI, "check"], { cwd: repo.dir, env });
+      expect(ordinary.status).toBe(1);
+      expect(ordinary.stdout.toString()).toBe(dot(repo, "check").stdout);
+    } finally {
+      rmSync(home, { force: true, recursive: true });
+    }
   });
 
   test("has nothing to check in an empty repository", () => {
