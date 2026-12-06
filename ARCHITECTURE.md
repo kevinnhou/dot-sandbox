@@ -1072,7 +1072,7 @@ Feed generation uses build-time history. Rewriting published commits could make 
 | Frontmatter | `yaml` 2 with the YAML 1.2 core schema, only through `parse` (VERSION_CONTROL.md §5) |
 | Content format | MDX with restricted computation |
 
-Cache Components is off. With it on, Next.js requires every dynamic route to prerender at least one page, so a site with no dots cannot build, and an unknown id is rendered on request and answers `200` before it answers `404` (VERSION_CONTROL.md §19). Pages here come from history at build time and never from the request (§16.2), so no page needs request-time rendering. Dynamic routes set `dynamicParams = false`, so an unknown address is a `404` without running any code.
+Cache Components is off. With it on, Next.js 16.4 required every dynamic route to prerender at least one page, so a site with no dots could not build, and an unknown id was rendered on request and answered `200` before it answered `404`; 16.5 refuses `dynamicParams` outright (VERSION_CONTROL.md §19). Pages here come from history at build time and never from the request (§16.2), so no page needs request-time rendering. Dynamic routes set `dynamicParams = false`, so an unknown address is a `404` without running any code.
 
 Whatever compiles MDX must meet three requirements:
 
@@ -1256,18 +1256,20 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | Path | Responsibility |
 | --- | --- |
 | `dots/` | Dots: `<id>.mdx` files and `<id>/` bundles, in any folders |
-| `src/app/` | The homepage, the dot route and `feed.xml` at the top level; every other route under `src/app/-/` |
+| `src/app/` | The homepage, the dot route `[id]/` with its file route `[...path]/`, and `feed.xml` at the top level; every other route under `src/app/-/` |
 | `src/components/` | Site UI |
-| `src/mdx/` | Components available within content |
+| `src/mdx/` | Components available within content, registered by the name a dot writes them with |
 | `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
-| `src/lib/content/` | The content schema and the content rules checked at `HEAD` (§14.2, §15.3) |
+| `src/lib/content/` | The content schema, the content rules checked at `HEAD` (§14.2, §15.3), the reading of a body they share and the compiler (§14.1) |
+| `src/lib/site/` | What pages read: the dots the build exported, or the working tree in development (§15.1), and the media type of a bundle's file |
 | `src/lib/authoring/` | What the CLI needs to write: an id proposed from a title, the text of a new dot's file, finding a dot written but not committed, and the checked commit (VERSION_CONTROL.md §14.1) |
 | `src/lib/check.ts` | Everything the build rejects, history and content rules together: the one verdict for `bun dot check`, the hooks and the build |
+| `src/lib/build.ts`, `src/lib/unshallow.ts` | What the build and the development server do before Next.js starts: complete the history, reach the verdict, write what pages read (VERSION_CONTROL.md §15) |
 | `src/lib/index/` | Index construction and query language |
 | `scripts/dot.ts`, `scripts/commands/` | Authoring CLI: `dot.ts` reads the command line, opens the repository and gives each command what it works with; one file per command, `check` for the hooks included |
 | `scripts/synthetic.ts`, `scripts/timings.ts` | A synthetic repository of the size the author expects, every commit keeping every rule, and the timings taken on it |
 | `scripts/network.ts` | Authoring discovery |
-| `scripts/build.ts`, `scripts/dev.ts` | Build and development orchestration |
+| `scripts/build.ts`, `scripts/dev.ts`, `scripts/next.ts` | `build` and `dev` run the history step, then Next.js on the Node `package.json` names; `dev` runs it again whenever `HEAD` moves |
 | `.githooks/pre-commit` | Formatting for site code; never touches `dots/` (VERSION_CONTROL.md P5) |
 | `.githooks/post-commit` | Rule problems, new findings and hints after each commit; quiet during a rebase |
 | `.githooks/post-rewrite` | The same report, once after a rebase |
@@ -1275,7 +1277,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `tests/` | `bun test`: a test for every rule and guarantee, and the test-repository helpers |
 | `.github/workflows/check.yml` | CI: `bun run check` on every push |
 | `vcs/overrides.json` | Corrections for published commits; absent when there are none |
-| `.generated/` | `history.json` and each moment's word diffs, written by the build and never committed (VERSION_CONTROL.md §10) |
+| `.generated/` | `history.json`, each moment's word diffs and `content/`, the dots as pages read them, written by the build and never committed (VERSION_CONTROL.md §10, §15.3) |
 | `.next/cache/dot/` | The history caches, never committed and always safe to delete (VERSION_CONTROL.md §13) |
 | `.gitattributes` | LF line endings for dot files |
 
