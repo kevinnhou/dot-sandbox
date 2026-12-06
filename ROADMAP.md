@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 4. Phases 0 to 3 are done.
-> **Next action:** Step 4.2: the sandbox's override for its deliberate mistake.
+> **Where I am:** Phase 4, Step 4.3. Phases 0 to 3 and Steps 4.1 and 4.2 are done.
+> **Next action:** Step 4.3: `scripts/dot.ts` with `bun dot check`, running the history check and the content check together.
 
 ## In short
 
@@ -218,7 +218,7 @@ Done when:
 Done when:
 
 - [ ] Every rule has at least one test that accepts and one that rejects.
-- [ ] The sandbox's history passes, with Phase 1's deliberate mistake fixed by an override.
+- [x] The sandbox's history passes, with Phase 1's deliberate mistake fixed by an override.
 - [ ] `pre-push` blocks a bad commit.
 - [ ] `post-commit` reports a bad commit after `commit`, `commit --amend`, `cherry-pick` and `revert`. During a rebase it stays quiet and `post-rewrite` reports once.
 - [ ] A bad commit pushed with `--no-verify` fails CI.
@@ -432,7 +432,7 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **Quotes match the source, not the page.** A quote is compared with the dot's source, so a passage containing Markdown such as `*emphasis*` or a link must be quoted with that syntax. *Fixed in the spec: rules compare source text as written (VERSION_CONTROL.md §3 principle 6, ARCHITECTURE.md §3.4).*
 - **Retiring a dot had no stated commit type.** It wasn't clear whether a frontmatter-only change such as `status: abandoned` counts as a revision. *Fixed in the spec: retire with a `revise:` whose reason says why, and frontmatter is part of a dot's content (ARCHITECTURE.md §2.7, VERSION_CONTROL.md §5).*
 - **Each writing commit repeats things by hand.** The id appears in the filename and the `Dot:` line, the title in the frontmatter and the subject, and a plain revisit needs `git commit --allow-empty`. Easy to mistype. *Moved to Phase 6: the CLI writes these.*
-- **Nothing caught the deliberate mistake.** `7f5ac83` is a `revise:` with no reason. *Expected; Phase 4 must reject it and fix it with an override.*
+- **Nothing caught the deliberate mistake.** `7f5ac83` is a `revise:` with no reason. *Fixed: Phase 4 rejects it (R4), and `vcs/overrides.json` gives it a message with its reason (Step 4.2).*
 - **A new dot is a 404 at first in `next dev`.** In the Phase 2 MDX experiment, a dot created while the dev server was running was a 404 on its first request and rendered from the second. *Moved to Phase 7.*
 - **`next dev` writes `AGENTS.md`.** Next.js 16.4 adds an `AGENTS.md` for AI coding tools to the repository root whenever the dev server starts. *Moved to Phase 7: commit it, or set `agentRules: false` in `next.config.ts`.*
 - **Stale dev types break `typecheck` after switching branches.** `next dev` writes route types to `.next/dev/types/`, which `tsconfig.json` includes and `next typegen` does not refresh. Back on `main` after the MDX experiment, they still named the spike's routes and `bun run check` failed until the folder was deleted. *Moved to Phase 7, with `scripts/dev.ts`.*
