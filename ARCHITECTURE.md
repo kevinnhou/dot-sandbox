@@ -1285,11 +1285,11 @@ Paths for saved investigations, graph positions, suggestion feedback and semanti
 | Command | Responsibility |
 | --- | --- |
 | `bun dot new [<title>] [--question \| --note --source <title>] [--continues <id>]` | Create a dot and commit it as `dot:`. It proposes the id from the title, refuses any id ever used and opens the author's editor on the file unless `--body` gives the text. A dot already written but not committed is committed as it is with `--id` |
-| `bun dot revise <id>` | Commit a meaningful revision with a reason, offering `Checked:` for the dot’s findings |
-| `bun dot revisit <id>` | Record an empty revisit |
-| `bun dot review [<id>]` | Work through findings, grouped by changed dot or for one dependant: show the change, then record still holds, defer or open the dot to revise |
-| `bun dot status` | Outstanding findings by changed dot, due deferrals, open questions |
-| `bun dot find <query>` | Search and print ready-to-paste links |
+| `bun dot revise <id>…` | Commit a meaningful revision with a reason, offering `Checked:` for the dot’s findings. It stages the named dots as they are in the working tree, bundles included, and takes `--summary`, `--reason`, `--checked` and `--defer` |
+| `bun dot revisit <id>…` | Record an empty revisit, with the same `--checked` and `--defer` |
+| `bun dot review [<id>]` | Work through findings, grouped by changed dot or for one dependant: show the change as a word diff since the baseline, then record still holds (`revisit:` with `Checked:`), defer (`Defer:`) or open the dot to revise (`revise:` with `Checked:`), each as a commit of its own. Without a terminal it only shows the changes; `review <id> --checked <target>` records a decision for a finding the dot has |
+| `bun dot status [--all]` | Outstanding findings by changed dot, due deferrals, open questions; `--all` also lists findings deferred to a later date and those of abandoned dots |
+| `bun dot find <word>…` | Search ids, titles and current text for every word and print ready-to-paste links, with a passage when only the text matches |
 | `bun dot network <id>` | Inspect the discovery network |
 | `bun dot check [--debug]` | Run the build’s checks locally: the history rules on every commit and the content rules at `HEAD`. `bun run check` runs it, and the hooks run it with `--hook <name>`. `--debug` prints each Git process, what the caches spared and how long each stage took |
 

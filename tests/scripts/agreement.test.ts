@@ -13,7 +13,7 @@ import { checkChain } from "@/lib/check";
 import { openGit } from "@/lib/history/git";
 import { dot } from "../helpers/cli";
 import type { TestRepo } from "../helpers/repo";
-import { cloneRepo, createRepo, PROJECT } from "../helpers/repo";
+import { createRepo, PROJECT } from "../helpers/repo";
 
 const text = (title: string, body = "Text.", extra = "") =>
   `---\ntitle: ${title}\nkind: thought\nborn: 2026-12-06\n${extra}---\n\n${body}\n`;
@@ -24,6 +24,13 @@ function history(repo: TestRepo) {
   repo.commit("dot: A\n\nDot: a\n");
   repo.write("dots/b.mdx", text("B", "Text.", "assumes:\n  - a\n"));
   repo.commit("dot: B\n\nDot: b\n");
+}
+
+/** `history`, then a change to `a`, which `b` assumes: a finding for `b`. */
+function changed(repo: TestRepo) {
+  history(repo);
+  repo.write("dots/a.mdx", text("A", "Changed."));
+  repo.commit("revise: a\n\nWhy.\n\nDot: a\n");
 }
 
 const amend = (repo: TestRepo, message: string) =>
@@ -186,6 +193,31 @@ const SCENARIOS: Scenario[] = [
     stage: [],
   },
   {
+    command: ["review", "b", "--checked", "a"],
+    message: "revisit: still holds against a\n\nDot: b\nChecked: a\n",
+    name: "a review that says a changed dot still holds",
+    setup: changed,
+    stage: [],
+  },
+  {
+    command: ["review", "b", "--defer", "a:2027-02-30"],
+    message: "revisit: review of a postponed\n\nDot: b\nDefer: a 2027-02-30\n",
+    name: "a review that defers to a date that does not exist",
+    setup: changed,
+    stage: [],
+  },
+  {
+    command: ["review", "b", "--checked", "a"],
+    message: "revisit: still holds against a\n\nDot: b\nChecked: a\n",
+    name: "a review with a change staged",
+    setup(repo) {
+      changed(repo);
+      repo.write("dots/b.mdx", text("B", "Edited.", "assumes:\n  - a\n"));
+      repo.git(["add", "dots/b.mdx"]);
+    },
+    stage: [],
+  },
+  {
     command: ["new", "--id", "c"],
     message: "dot: C\n\nDot: c\n",
     name: "a new dot written by hand",
@@ -217,11 +249,14 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-/** What the build says of a commit: in a fresh clone, with no caches. */
+/**
+ * What the build says of a commit: its own function, on the commit's chain,
+ * through a new Git process and with no caches, which can only spare reads
+ * (T7). It reads Git's objects and never the files, so no clone is needed.
+ */
 async function buildAccepts(source: TestRepo, sha: string): Promise<boolean> {
-  using fresh = cloneRepo(source.dir);
   const { problems } = await checkChain(
-    openGit({ cwd: fresh.dir, env: fresh.env }),
+    openGit({ cwd: source.dir, env: source.env }),
     sha
   );
   return problems.length === 0;

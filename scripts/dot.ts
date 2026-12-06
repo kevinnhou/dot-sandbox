@@ -13,13 +13,24 @@ import { isCalendarDate } from "@/lib/history/rules";
 import type { Command, Context, Values } from "./cli";
 import { Declined, MISUSED, misuse, OK, WRONG } from "./cli";
 import check from "./commands/check";
+import find from "./commands/find";
 import newDot from "./commands/new";
+import review from "./commands/review";
 import revise from "./commands/revise";
 import revisit from "./commands/revisit";
+import status from "./commands/status";
 import { openEditor, openTerminal } from "./prompt";
 
 /** In the order the list of commands shows them. */
-const COMMANDS: readonly Command[] = [newDot, revise, revisit, check];
+const COMMANDS: readonly Command[] = [
+  newDot,
+  revise,
+  revisit,
+  review,
+  status,
+  find,
+  check,
+];
 
 const OVERVIEW = `Usage: bun dot <command> [options]
 
