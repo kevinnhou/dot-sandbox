@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, Step 5.1. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, and Step 5.0 has settled the Phase 5 spec.
-> **Next action:** the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)), then Step 5.1: moments and `history.json`.
+> **Where I am:** Phase 5, Step 5.2. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec and Step 5.1 makes moments and `history.json`.
+> **Next action:** Step 5.2: findings.
 
 ## In short
 
@@ -287,8 +287,8 @@ The check-up found questions that §10–13 and §17 left open. Each is answered
 
 **Step 5.1: Moments**
 
-- [ ] Moments: field changes, word diffs with the `diff` package, asset changes and versions (§10). `diff` is pinned exactly, and a new reading names it (§13).
-- [ ] `history.json` written to `.generated/`, which `.gitignore` lists, with each moment's word diffs in a file of their own beside it, and only for a chain that keeps every rule (§10).
+- [x] Moments: field changes, word diffs with the `diff` package, asset changes and versions (§10). `diff` 9.0.0 is pinned exactly, and a new reading names it (§13).
+- [x] `history.json` written to `.generated/`, which `.gitignore` lists, with each moment's word diffs in a file of their own beside it, and only for a chain that keeps every rule (§10). `writeHistory` writes them, and removes them for a chain that breaks a rule; Phase 7's `scripts/build.ts` runs it.
 
 **Step 5.2: Findings**
 
@@ -352,7 +352,7 @@ Done when:
 
 Work:
 
-- [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The build reaches its verdict through `checkChain`, as `bun dot check` does. The `build` and `dev` scripts use them; until then `build` runs `bun dot check` before `next build`.
+- [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The build reaches its verdict through `checkChain`, as `bun dot check` does, then writes `.generated/` with `writeHistory`. The `build` and `dev` scripts use them; until then `build` runs `bun dot check` before `next build`.
 - [ ] The route behaviour VERSION_CONTROL.md §19 records against Next.js 16.4.6 is checked again on the version in use.
 - [ ] The build log prints the findings totals.
 - [ ] The unshallow fallback from Phase 2, with the owner and repository taken from the build environment.

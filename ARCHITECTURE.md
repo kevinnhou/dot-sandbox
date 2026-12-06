@@ -1272,6 +1272,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `tests/` | `bun test`: a test for every rule and guarantee, and the test-repository helpers |
 | `.github/workflows/check.yml` | CI: `bun run check` on every push |
 | `vcs/overrides.json` | Corrections for published commits; absent when there are none |
+| `.generated/` | `history.json` and each moment's word diffs, written by the build and never committed (VERSION_CONTROL.md §10) |
 | `.gitattributes` | LF line endings for dot files |
 
 Paths for saved investigations, graph positions, suggestion feedback and semantic caches are open (§19).

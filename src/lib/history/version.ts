@@ -1,9 +1,15 @@
 // PARSER_VERSION (VERSION_CONTROL.md §13) counts the changes to how history
 // is read. Whenever parse, normalisation, edge extraction, fact extraction
 // or diff output changes, or a package below changes version, add a reading
-// at the top; never edit one. Cached results carry the count, so a new
-// reading makes every cache entry stale at once.
+// at the top that names both packages; never edit one. Cached results carry
+// the count, so a new reading makes every cache entry stale at once. Older
+// readings name only what history was read with then.
 const READINGS = [
+  {
+    reason: "Moments record word diffs, made with the diff package.",
+    diff: "9.0.0",
+    yaml: "2.9.1",
+  },
   {
     reason:
       "Frontmatter has no tags, and every number keeps the value it is written with.",

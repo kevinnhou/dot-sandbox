@@ -372,9 +372,9 @@ Construction for `x` in `T(c)`, with `old = S(p)(x)` and `new = S(c)(x)`:
 
 - `fields` contains every frontmatter key whose value differs between `old` and `new` under JSON deep equality. A key missing on one side has that side omitted, so adding confidence is `{ to: 60 }` and removing it is `{ from: 60 }`. Edges are frontmatter, so relationship changes appear here. For `dot`, `old` is empty, so every field appears with only `to`.
 - `assets` lists the asset paths added, deleted or modified.
-- The word diff of `old.body` and `new.body` uses `diffWordsWithSpace` from the `diff` package, pinned to an exact version. For `dot`, it is one `ins` of the whole body.
+- The word diff of `old.body` and `new.body` uses `diffWordsWithSpace` from the `diff` package, pinned to an exact version. For `dot`, `old` is empty, so it is one `ins` of the whole body, or nothing when the body is empty.
 
-Word diffs are kept out of the fold, every check and `history.json`. A diff depends only on two text blobs, so the step that writes `history.json` computes each moment's diffs from them and writes them beside it, in a file of the moment's own, `.generated/diffs/<sha>.json`, mapping each id in its `changes` to its `Diff`. So `history.json` stays small, a page reads only the diffs it shows and the reports after a commit never compute one.
+Word diffs are kept out of the fold, every check and `history.json`. A diff depends only on two text blobs, so the step that writes `history.json` computes each moment's diffs from them and writes them beside it, in a file of the moment's own, `.generated/diffs/<sha>.json`, mapping each id in its `changes` to its `Diff`. So `history.json` stays small, a page reads only the diffs it shows and the reports after a commit never compute one. For a chain that breaks a rule the step removes both, so `.generated/` holds the history of the chain it last wrote, or nothing, never one the build rejects.
 
 Order is chain order: moments oldest first, and findings as §11.3 says. `at` is for display only; committer times need not increase along the chain.
 

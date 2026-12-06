@@ -3,8 +3,7 @@
 import type { Edge } from "./edges";
 import { edgeKey } from "./edges";
 import type { Step } from "./fold";
-import type { Editorial } from "./message";
-import { classify } from "./message";
+import type { Classification, Editorial } from "./message";
 import type { Violation } from "./problems";
 import { broken } from "./problems";
 import type { Reading } from "./reading";
@@ -21,14 +20,12 @@ export class CommitRules {
     this.texts = texts;
   }
 
-  /** Every rule the commit breaks, in rule order. */
-  check(step: Step): Violation[] {
+  /**
+   * Every rule the commit breaks, in rule order, given the class of the
+   * message the rules read (§9.1).
+   */
+  check(step: Step, message: Classification): Violation[] {
     const { facts } = step.commit;
-    const read = messageOf(step);
-    if (!read) {
-      return [];
-    }
-    const message = classify(read.text, read.isUtf8);
     const found: Violation[] = [];
     if (facts.parents.length > 1) {
       found.push(broken.merge());
