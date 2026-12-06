@@ -197,7 +197,7 @@ Every subject word outside `CodeTypes` is either a kind or rejected. Words for f
 
 ## 8. Commit rules
 
-Rules are evaluated for every commit on the chain except overridden ones (§9). A violation fails the build and names the commit, the rule and the ids involved; a commit that breaks G3 is reported through the W rules it breaks. `p` is the first parent of `c`.
+Rules are evaluated for every commit on the chain, with overrides applied (§9.1): an override with a message replaces the message the rules read, and one without exempts its commit. A violation fails the build and names the commit, the rule and the ids involved; a commit that breaks G3 is reported through the W rules it breaks, and an overrides file that breaks H1 through the O rules. `p` is the first parent of `c`.
 
 ### 8.1 All commits
 
@@ -247,9 +247,10 @@ The reason is optional for `dot` and `revisit`.
 
 ### 8.4 HEAD
 
-- **H1.** `HEAD` is well-formed, even if it is overridden.
+- **H1.** The overrides file satisfies O1–O4 (§9.1).
 - **H2.** No URL the site serves, other than dot pages and their assets, has a first path segment that matches the id pattern. Like every rule, it reads Git objects: `src/app/` and `public/` as `HEAD` holds them. The homepage `/` has no first segment, pages live under `/-/`, files such as `/feed.xml` and `/favicon.ico` contain `.` and Next.js serves its own files under `/_next/`; none of these can be an id. The check reads what `src/app/` and `public/` serve, as verified against Next.js (§19). An entry of `public/` serves its own name. A folder in `src/app/` serves its own name, except that a route group `(name)/` or a slot `@name/` adds no segment, so its entries are read in its place, and a private folder `_name/` serves nothing. A metadata file serves its own name, except that a generated image such as `icon.tsx`, `apple-icon.tsx` or `opengraph-image.tsx` drops its extension (`/icon`; in a route group or slot Next.js adds a suffix, `/icon-<hash>`, which is just as id-like) and a generated `sitemap.ts` can also serve the folder `/sitemap/`. Which files are metadata files, numbered ones such as `icon1.png` included, follows Next.js's own list with its default page extensions (`.js`, `.jsx`, `.ts`, `.tsx`), and a test compares the two. A route handler serves its folder's address. Other files, such as `layout.tsx` or `globals.css`, serve nothing. The check fails if a top-level entry serves a name that matches the id pattern, or if anything in the dot route `[id]/` other than its page and its asset route `[...path]/` serves a URL, because that URL would sit among the dot's assets. Next.js reports none of these collisions itself: it silently serves one of the two or fails with an internal error (§19). No dot can therefore collide with a site route, now or later.
-- **H3.** The overrides file satisfies O1–O4 (§9).
+
+`HEAD` needs no rule of its own to be well-formed: no override can name it (§9.1), so G3 applies to it like any other commit.
 
 The content schema is checked against `HEAD` in the content build (ARCHITECTURE.md §14.2), not here.
 
@@ -259,7 +260,7 @@ The content schema is checked against `HEAD` in the content build (ARCHITECTURE.
 
 Published commits are never rewritten (P1). A commit that breaks a rule after it is pushed, for example through a web edit that skipped the local checks, is corrected with an override.
 
-Overrides live in `vcs/overrides.json` and are read from `HEAD` only. A missing file means there are no overrides, so the file exists only once one is needed:
+Overrides live in `vcs/overrides.json` and are read only from the tip of the chain being checked, `HEAD` in the build, never from earlier commits. A missing file means there are no overrides, so the file exists only once one is needed:
 
 ```json
 [
@@ -271,17 +272,22 @@ Overrides live in `vcs/overrides.json` and are read from `HEAD` only. A missing 
 ]
 ```
 
-- **O1.** `commit` is 40 lowercase hex characters and names a commit on the chain.
-- **O2.** No two entries name the same commit.
-- **O3.** `note` is a non-empty string.
-- **O4.** `message`, if present, is a string.
+- **O1.** The file is UTF-8 JSON in which no object repeats a key. It is a list of entries, each an object with the keys `commit` and `note`, an optional `message` and no others. Every value is a string of Unicode text, which rules out an escape such as `\ud800` that stands for half a character.
+- **O2.** `commit` is 40 lowercase hex characters and names a commit on the chain.
+- **O3.** No two entries name the same commit.
+- **O4.** `note` contains a character that is not whitespace.
 
 Semantics:
 
-- With `message`, the commit is classified and validated using that message instead of its own. All rules apply.
-- Without `message`, the commit is non-editorial and exempt from every rule in §8.1–8.3. Its file changes still apply to the fold (§12.4). If it is not well-formed, its snapshot is its parent's (`S(c) = S(p)`), so the next well-formed commit is compared with the last valid state. A dot that first becomes valid after such a commit is born in that next commit, which must therefore be its `dot` commit.
+- With `message`, the commit is classified and validated using that message, normalised as in §7.1, instead of its own. All rules apply.
+- Without `message`, the commit is non-editorial and exempt from every rule in §8.1–8.3. Its file changes still apply to the fold (§12.4).
+- Either way, an overridden commit that is not well-formed keeps its parent's snapshot (`S(c) = S(p)`), so the next well-formed commit is compared with the last valid state. A dot that first becomes valid after such a commit is born in that next commit, which must therefore be its `dot` commit.
 
-O1 makes a stale override fail the build rather than do nothing, so a typo in a SHA or a rewrite that P1 failed to prevent, is reported.
+No override can name the commit whose tree holds it. A commit's name is the SHA-1 of an object that names its tree (A1, A3), so the file would have to contain a hash of itself. The tip being checked is therefore never overridden, and a mistake is always corrected by a later commit.
+
+O1 applies the principle behind parse (§5): each value means exactly what it says. JSON itself would keep the last of two equal keys without a word, and an unknown key would be ignored. When the file breaks O1–O4, every entry that names a commit on the chain still applies, the first if several name it, unless its message is not text, so that one build reports every problem.
+
+O2 makes a stale override fail the build rather than do nothing, so a typo in a SHA or a rewrite that P1 failed to prevent, is reported.
 
 Editing the overrides file is a non-editorial commit. It may be pushed together with the commit it overrides, because every check reads overrides from the tip it is checking.
 
@@ -464,7 +470,7 @@ A commit that is neither well-formed nor overridden fails the build, and its sna
 
 The snapshot is kept apart from the dots in the tree. It follows them except where §9.1 holds it at `S(p)`, and an id whose dot changes while it is held is brought up to date when it next follows them. Δ, `ever` and `versions` are all read from the snapshot, so a held stretch hides no change from them.
 
-The fold is pure: its output depends only on the chain's objects, the overrides at `HEAD`, `PARSER_VERSION` and the rule code.
+The fold is pure: its output depends only on the chain's objects, the overrides at its tip (`HEAD` in the build), `PARSER_VERSION` and the rule code.
 
 ### 12.5 Cost
 
@@ -577,9 +583,9 @@ Each statement holds whenever the build succeeds.
 
 *Proof.* §12.2 fails on any missing object on the chain. ∎
 
-**T3. Every commit is a valid state.** Every commit on the chain that is not overridden is well-formed, so any of them can be checked out and built.
+**T3. Every commit is a valid state.** Every commit on the chain that is not overridden is well-formed, so any of them can be checked out and built. `HEAD`, which the site is built from, is always well-formed.
 
-*Proof.* G3 for non-overridden commits. §9.1 defines `S` for overridden ones, so the snapshot is always defined. ∎
+*Proof.* G3 for non-overridden commits. §9.1 defines `S` for overridden ones, so the snapshot is always defined. No override can name `HEAD` (§9.1), so G3 applies to it. ∎
 
 **T4. Faithful moments.** For a moment at `c` with first parent `p`: every `x` in `ids` changed between `p` and `c` (for `dot` and `revise`); no other dot changed; no path outside `dots/` changed; and `changes[x]` is computed from `S(p)(x)` and `S(c)(x)` alone.
 
@@ -625,7 +631,7 @@ Combined with P1, a moment's `sha` never changes, so moment URLs and RSS GUIDs a
 
 Guarantees that depend on preconditions:
 
-- Moment URL stability (after T8) needs P1. Without it, a force push changes SHAs; O1 then reports affected overrides, but moments without overrides change silently.
+- Moment URL stability (after T8) needs P1. Without it, a force push changes SHAs; O2 then reports affected overrides, but moments without overrides change silently.
 - G1 makes a merge commit fail the build. P2 stops one reaching `main` and stops squash merges from composing rejected messages.
 - Without P4, the same text with different line endings has different versions. R2 and `rel` still ignore the difference.
 - T9 for the CLI needs P5.
@@ -715,6 +721,11 @@ Read in the source and documentation of Next.js 16.5.0 on 2026-12-05, for H2:
 - Next.js decides which files are metadata with `isMetadataRouteFile` (`lib/metadata/is-metadata-route.js`): icons, Apple icons, Open Graph and Twitter images, each optionally numbered with one digit (`icon1.png`), anywhere; `robots`, `manifest` and `favicon.ico` only at the top of the app; `sitemap` anywhere. A test compares H2's list with it.
 - A metadata file in a route group or slot gets a hash suffix, `/opengraph-image-<6 characters>`, except a sitemap (`getMetadataRouteSuffix` in `lib/metadata/get-metadata-route.js`). A generated image or sitemap that exports `generateImageMetadata` or `generateSitemaps` serves a folder of them, such as `/sitemap/1.xml` (`normalizeMetadataPageToRoute`, and the sitemap documentation).
 
+Checked on 2026-12-06 with Bun 1.4.4, for O1:
+
+- `JSON.parse` keeps the last of two equal keys without an error and rejects a leading byte-order mark. It reads the escape `\ud800` as a string holding half a character, which `isWellFormed()` rejects.
+- `yaml` 2.9.1, reading the same text with its JSON schema and `uniqueKeys`, reports two equal keys as `DUPLICATE_KEY` with their line. That is how O1 finds them.
+
 Not yet verified:
 
 - Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
@@ -739,6 +750,8 @@ Not yet verified:
 | H2 compared dot ids with a listing of routes | No site route's first segment can be an id (H2) | Collisions impossible rather than detected; one rule covers `/`, `/-/`, files with `.` and `/_next/` |
 | Pull requests were rebase-merged on GitHub | Branches are rebased locally and pushed (P2) | GitHub's rebase merge rewrites every SHA, so the commits checked locally were not the ones published |
 | The overrides file always existed | A missing file means no overrides (§9.1) | Nothing to create, and nothing that names one repository's commits to carry into another |
+| O1–O4 checked only the values in the overrides file | O1 also fixes its form: UTF-8 JSON, a list of objects with only known keys, no key repeated, every value text (§9.1) | JSON keeps the last of two equal keys silently and an unknown key would be ignored, so an entry could say less than it seems to |
+| H1 required an overridden `HEAD` to be well-formed, and H3 checked the overrides file | H1 checks the overrides file; G3 covers `HEAD` (§8.4) | No override can name the commit that holds it (§9.1), so the old H1 could never fail |
 | No rule about formatters | P5 | Committed text is what the author wrote; T9 holds for the CLI |
 | Guarantees assumed the rule code never changes | §18 | Rule changes are checked against all history and made by addition |
 | Ids could be `index` | `index` is reserved: never an id or an asset's name (§5, W3) | Vercel also serves anything stored as `<path>/index` at `<path>`, so a dot named `index` replaced the homepage (§19) |

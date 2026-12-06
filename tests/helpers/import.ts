@@ -28,14 +28,23 @@ export interface ImportedCommit {
 /** `data` in fast-import's format: a byte count, then the bytes. */
 const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
 
-/** fast-import's stream for commits on `main`, dated as TestRepo dates them. */
-export function importStream(commits: readonly ImportedCommit[]): string {
+/**
+ * fast-import's stream for commits on `main`, dated as TestRepo dates them.
+ * `after` is the number of commits already on `main`, which these follow.
+ */
+export function importStream(
+  commits: readonly ImportedCommit[],
+  after = 0
+): string {
   let stream = "";
   commits.forEach(({ files, message }, i) => {
-    const time = FIRST_COMMIT_TIME + i * COMMIT_INTERVAL;
+    const time = FIRST_COMMIT_TIME + (after + i) * COMMIT_INTERVAL;
     stream += "commit refs/heads/main\n";
     stream += `committer Test Author <author@example.com> ${time} +0000\n`;
     stream += data(message);
+    if (i === 0 && after > 0) {
+      stream += "from refs/heads/main^0\n";
+    }
     stream += "deleteall\n";
     for (const [path, file] of Object.entries(files)) {
       if (typeof file === "string") {
@@ -55,4 +64,13 @@ export function importHistory(commits: readonly ImportedCommit[]): TestRepo {
   const repo = createRepo();
   repo.git(["fast-import", "--quiet"], importStream(commits));
   return repo;
+}
+
+/** Adds commits, oldest first, after those already on `main`. */
+export function appendHistory(
+  repo: TestRepo,
+  commits: readonly ImportedCommit[]
+): void {
+  const after = Number(repo.git(["rev-list", "--count", "main"]).trim());
+  repo.git(["fast-import", "--quiet"], importStream(commits, after));
 }

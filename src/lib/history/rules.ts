@@ -24,7 +24,11 @@ export class CommitRules {
   /** Every rule the commit breaks, in rule order. */
   check(step: Step): Violation[] {
     const { facts } = step.commit;
-    const message = classify(facts.message, facts.messageIsUtf8);
+    const read = messageOf(step);
+    if (!read) {
+      return [];
+    }
+    const message = classify(read.text, read.isUtf8);
     const found: Violation[] = [];
     if (facts.parents.length > 1) {
       found.push(broken.merge());
@@ -217,6 +221,23 @@ export class CommitRules {
     }
     return true;
   }
+}
+
+/**
+ * The message the rules read (§9.1): the one the commit's override gives, or
+ * its own. Undefined when an override without a message exempts the commit
+ * from every rule.
+ */
+export function messageOf({
+  commit,
+  override,
+}: Step): { isUtf8: boolean; text: string } | undefined {
+  if (!override) {
+    return { isUtf8: commit.facts.messageIsUtf8, text: commit.facts.message };
+  }
+  return override.message === undefined
+    ? undefined
+    : { isUtf8: true, text: override.message };
 }
 
 /** D1–D2. */

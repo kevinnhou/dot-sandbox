@@ -126,9 +126,14 @@ describe("the fold", () => {
   test("gives an empty history for an empty repository", async () => {
     using repo = createRepo();
     const extraction = await extractFrom(repo);
-    expect(extraction).toEqual({ chain: [], texts: new Map() } as Extraction);
+    expect(extraction).toEqual({
+      chain: [],
+      overrides: { byCommit: new Map(), problems: [] },
+      texts: new Map(),
+    } as Extraction);
     expect(fold(extraction)).toEqual({
       ever: new Set(),
+      snapshot: new Map(),
       versions: new Map(),
     } as Folded);
   });

@@ -9,6 +9,9 @@ export interface Entry {
   sha: string;
 }
 
+/** Reads a tree object by SHA. */
+export type ReadTree = (sha: string) => Promise<Uint8Array>;
+
 /** An entry name present, with different content, in either tree or both. */
 export interface Difference {
   from: Entry | null;
@@ -104,6 +107,21 @@ export function diffTrees(from: Uint8Array, to: Uint8Array): Difference[] {
     record(b, span, "to");
   }
   return [...byName.values()];
+}
+
+const NOTHING = new Uint8Array(0);
+
+/** Every entry of a tree, in Git's order. */
+export function listTree(tree: Uint8Array): { entry: Entry; name: string }[] {
+  return diffTrees(NOTHING, tree).map(({ name, to }) => ({
+    entry: to as Entry,
+    name,
+  }));
+}
+
+/** The entry a tree holds under a name. */
+export function entryIn(tree: Uint8Array, name: string): Entry | undefined {
+  return listTree(tree).find((e) => e.name === name)?.entry;
 }
 
 function asBuffer(data: Uint8Array): Buffer {

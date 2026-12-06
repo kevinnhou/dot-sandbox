@@ -412,7 +412,8 @@ export interface FoldedStep {
 
 /**
  * Folds the repository's history and checks every commit's snapshot,
- * changes and well-formedness, and the versions and ids, against ls-tree.
+ * changes and well-formedness, and the versions and ids, against ls-tree,
+ * with the overrides at HEAD applied.
  */
 export async function foldAgreesWithGit(repo: TestRepo): Promise<{
   extraction: Extraction;
@@ -440,7 +441,12 @@ export async function foldAgreesWithGit(repo: TestRepo): Promise<{
   let previous = new Map<string, Plain>();
   const versions = new Map<string, Map<string, string>>();
   for (const step of steps) {
-    const expected = dotsFromGit(repo, step.sha);
+    const broken = malformedFromGit(repo, step.sha, extraction);
+    // An overridden commit that is not well-formed keeps its parent's
+    // snapshot (§9.1); every other commit's is the dots in its tree.
+    const held =
+      extraction.overrides.byCommit.has(step.sha) && broken.length > 0;
+    const expected = held ? previous : dotsFromGit(repo, step.sha);
     expect({ sha: step.sha, snapshot: step.snapshot }).toEqual({
       sha: step.sha,
       snapshot: expected,
@@ -465,10 +471,7 @@ export async function foldAgreesWithGit(repo: TestRepo): Promise<{
     expect({
       malformed: loopAsPresence(step.malformed),
       sha: step.sha,
-    }).toEqual({
-      malformed: malformedFromGit(repo, step.sha, extraction),
-      sha: step.sha,
-    });
+    }).toEqual({ malformed: broken, sha: step.sha });
     previous = expected;
   }
   expect(folded.versions).toEqual(versions);

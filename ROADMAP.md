@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 4. Phases 0 to 3 are done.
-> **Next action:** Step 4.2: overrides (§9), starting with reading `vcs/overrides.json` from `HEAD`.
+> **Next action:** Step 4.2: the content schema checked at `HEAD`, then the sandbox's override for its deliberate mistake.
 
 ## In short
 
@@ -200,12 +200,12 @@ Done when:
 - [x] Well-formed trees (§6), kept up to date one change at a time and compared on every commit of the seeded random histories with a check from scratch. A repeated id is an error (W5); the fold still lets the dot with the first path stand for it, so one build reports every problem.
 - [x] Commit messages: normalisation, grammar, trailers and classification (§7). A rejected message says why, in plain words.
 - [x] Rules for all commits, editorial commits and review trailers (§8.1–8.3). On the sandbox's 44 commits they find only Phase 1's deliberate mistake, `7f5ac83` (R4).
-- [x] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve. A test compares its list of Next.js's metadata files with Next.js's own. H1 and H3 differ from the other rules only once overrides exist, so they are built and tested with overrides in Step 4.2.
+- [x] Rules for `HEAD` (§8.4), including the route check over what `src/app/` and `public/` serve. A test compares its list of Next.js's metadata files with Next.js's own. The rule for the overrides file (H1) is built with overrides in Step 4.2.
 - [x] Error records and their one renderer (see [engineering ground rules](#engineering-ground-rules)). Every record's wording lives in `problems.ts`.
 
 **Step 4.2: Overrides and content at `HEAD`**
 
-- [ ] Overrides (§9), including a missing file meaning none, holding the snapshot at an overridden commit that is not well-formed (§12.4) and a fixture test of taking a dot off the site (§9.2). With them, H1 (an overridden `HEAD` must still be well-formed) and H3 (the overrides file satisfies O1–O4).
+- [x] Overrides (§9), including a missing file meaning none, holding the snapshot at an overridden commit that is not well-formed (§12.4) and a fixture test of taking a dot off the site (§9.2). With them, H1: the overrides file satisfies O1–O4, which now also fix the file's form. An overridden `HEAD` needs no rule, because no override can name the commit that holds it (see the friction log). Seeded random histories end with an overrides file, and the check from scratch holds the snapshot where it says.
 - [ ] The content schema checked at `HEAD` (ARCHITECTURE.md §14.2), so hand-written dots are checked long before pages exist. Fix any sandbox dot it rejects with a `revise:`.
 
 **Step 4.3: The gates**
@@ -442,3 +442,5 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **`cat-file --batch` flushes after every object.** On this repository the object reader kept pace with Git alone, about 80,000 small objects a second, well short of the 210,000 measured in Phase 2. `git cat-file --batch-command --buffer`, which flushes only when asked, was about 25% faster on the same reads. *Moved to Phase 5: measure it on the synthetic repository before changing the protocol in §12.1.*
 - **A copy of the sandbox history would have crossed into the real repo.** Phase 3 first saved the sandbox's history, dots included, as a test fixture. Go-live copies everything but `dots/` and `vcs/`, so the copy would have become a permanent part of the real repo's history, with another binary copy for every refresh. *Fixed: Principle 9 now covers history, test data included. Tests build every repository they read, seeded random histories replace the copy, and from Phase 4 the sandbox's own build reads its real history.*
 - **Test repositories depended on the file system's letter case.** On macOS, `git init` turns on `core.ignoreCase`, and `git fast-import` then merged `a.mdx` and `A.mdx` into one file, so a seeded history differed between this laptop and CI. *Fixed: the test helper turns it off (Phase 4).*
+- **H1 could never fail.** H1 required an overridden `HEAD` to be well-formed, but no override can name the commit that holds it: a commit's SHA depends on its files, so the overrides file would have to contain a hash of itself. *Fixed in the spec: H1 now checks the overrides file, which was H3, and G3 covers `HEAD` (VERSION_CONTROL.md §8.4, §9.1; Step 4.2).*
+- **The overrides file's form was unstated.** O1–O4 checked values but not that the file is a JSON list of objects, so an unknown key would have been ignored, and `JSON.parse` keeps the last of two equal keys without a word. *Fixed in the spec: O1 now fixes the form, with no key repeated and every value text (VERSION_CONTROL.md §9.1; Step 4.2).*

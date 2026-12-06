@@ -1,13 +1,11 @@
 // What the site serves at HEAD, as far as H2 needs it (VERSION_CONTROL.md
 // §8.4): the names in `src/app/` and `public/`, read from HEAD's tree like
 // everything else, so the check sees exactly what was committed.
-import { decodeCommit } from "./commit";
-import type { ObjectReader } from "./git";
 import type { Violation } from "./problems";
 import { unsafe } from "./problems";
-import { requireObject } from "./repository";
 import { isId } from "./text";
-import { diffTrees, isTree } from "./tree";
+import type { ReadTree } from "./tree";
+import { entryIn, isTree, listTree } from "./tree";
 
 /** A folder's entries by name: a folder, or null for anything else. */
 export interface Folder {
@@ -21,45 +19,32 @@ export interface Site {
   public: readonly string[];
 }
 
-const NOTHING = new Uint8Array(0);
-
-/** Reads `src/app/` and the top of `public/` from a commit's tree. */
+/** Reads `src/app/` and the top of `public/` from a commit's root tree. */
 export async function readSite(
-  objects: ObjectReader,
-  commit: string
+  readTree: ReadTree,
+  root: Uint8Array
 ): Promise<Site> {
-  const readTree = (sha: string) => requireObject(objects, sha, "tree");
-  const { tree } = decodeCommit(
-    commit,
-    await requireObject(objects, commit, "commit")
-  );
-  const root = await readTree(tree);
   const src = folderIn(root, "src");
   const app = src && folderIn(await readTree(src), "app");
   const pub = folderIn(root, "public");
   return {
     app: app ? await readFolder(readTree, app) : undefined,
-    public: pub
-      ? diffTrees(NOTHING, await readTree(pub)).map((e) => e.name)
-      : [],
+    public: pub ? listTree(await readTree(pub)).map((e) => e.name) : [],
   };
 }
 
 function folderIn(tree: Uint8Array, name: string): string | undefined {
-  const entry = diffTrees(NOTHING, tree).find((e) => e.name === name)?.to;
+  const entry = entryIn(tree, name);
   return entry && isTree(entry) ? entry.sha : undefined;
 }
 
-async function readFolder(
-  readTree: (sha: string) => Promise<Uint8Array>,
-  sha: string
-): Promise<Folder> {
-  const listed = diffTrees(NOTHING, await readTree(sha));
+async function readFolder(readTree: ReadTree, sha: string): Promise<Folder> {
+  const listed = listTree(await readTree(sha));
   const entries = await Promise.all(
     listed.map(
-      async ({ name, to }): Promise<[string, Folder | null]> => [
+      async ({ entry, name }): Promise<[string, Folder | null]> => [
         name,
-        to && isTree(to) ? await readFolder(readTree, to.sha) : null,
+        isTree(entry) ? await readFolder(readTree, entry.sha) : null,
       ]
     )
   );

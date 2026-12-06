@@ -47,7 +47,7 @@ async function routeProblems(files: Tree): Promise<string[]> {
     { files: { ...DOT, ...files }, message: "dot: A\n\nDot: a\n" },
   ]);
   return check(await extractFrom(repo))
-    .filter((p) => p.rule === "H2")
+    .problems.filter((p) => p.rule === "H2")
     .map((p) => p.problem);
 }
 
@@ -110,14 +110,14 @@ describe("H2", () => {
     repo.write("src/app/-/about/page.tsx", "");
     repo.commit("fix: move the about page under /-/\n");
     repo.write("src/app/later/page.tsx", "");
-    expect(check(await extractFrom(repo))).toEqual([]);
+    expect(check(await extractFrom(repo)).problems).toEqual([]);
   });
 
   test("names the commit at HEAD", async () => {
     using repo = importHistory([
       { files: { "src/app/about/page.tsx": "" }, message: "feat: about\n" },
     ]);
-    const [problem] = check(await extractFrom(repo));
+    const [problem] = check(await extractFrom(repo)).problems;
     expect([problem?.commit, problem?.subject]).toEqual([
       repo.sha(),
       "feat: about",

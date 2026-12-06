@@ -4,8 +4,10 @@
 
 /**
  * Each rule a record can name, in the order a commit's problems are listed,
- * with the section of VERSION_CONTROL.md that states it. G3, "every commit
- * is well-formed", is broken through W1–W8, so its records name those.
+ * with the section of VERSION_CONTROL.md that states it, or the document and
+ * section for a rule stated elsewhere. G3, "every commit is well-formed", is
+ * broken through W1–W8, and H1, "the overrides file is valid", through
+ * O1–O4, so their records name those.
  */
 export const RULES = {
   G1: "§8.1",
@@ -35,6 +37,10 @@ export const RULES = {
   K2: "§8.3",
   K3: "§8.3",
   K4: "§8.3",
+  O1: "§9.1",
+  O2: "§9.1",
+  O3: "§9.1",
+  O4: "§9.1",
   H2: "§8.4",
 } as const;
 
@@ -55,8 +61,21 @@ export interface Violation {
 export interface Problem extends Violation {
   /** The commit's full SHA. */
   readonly commit: string;
-  /** The first line of the commit's message. */
+  /** The first line of the message the rules read. */
   readonly subject: string;
+}
+
+/**
+ * Violations at a commit, as problems. `message` is the one the rules read:
+ * the commit's own, or the one its override gives (§9.1).
+ */
+export function at(
+  commit: string,
+  message: string,
+  violations: readonly Violation[]
+): Problem[] {
+  const [subject = ""] = message.split("\n", 1);
+  return violations.map((violation) => ({ ...violation, commit, subject }));
 }
 
 const MODES: Record<string, { what: string; fix: string }> = {
@@ -473,6 +492,112 @@ export const unsafe = {
   },
 };
 
+const OVERRIDES = "`vcs/overrides.json`";
+
+/** What can stand where the overrides file should be, other than a file. */
+const NOT_A_FILE: Record<string, string> = {
+  "40000": "a folder",
+  "120000": "a symbolic link",
+  "160000": "a submodule",
+};
+
+/** How the overrides file as a whole breaks O1. */
+const UNREADABLE = {
+  json: "is not valid JSON",
+  list: "is not a list of entries",
+  utf8: "is not valid UTF-8",
+};
+
+/** How an entry in the overrides file breaks O1. */
+type EntryForm =
+  | "object"
+  | { missing: string }
+  | { notText: string }
+  | { unknown: string };
+
+const FORM_FIX =
+  'Write it as a JSON list of entries such as `{ "commit": "<full SHA>", "note": "<why>" }`, each value text, with an optional `"message"` to read instead of the commit\'s own.';
+
+/** The overrides file (§9.1), read from the commit being checked. */
+export const invalid = {
+  /** O1: something other than a file where the file goes. */
+  notAFile(mode: string): Violation {
+    return {
+      fix: "Make it an ordinary file, or remove it if there are no overrides.",
+      ids: [],
+      problem: `${OVERRIDES} is ${NOT_A_FILE[mode] ?? `stored with mode ${mode}`}, not a file.`,
+      rule: "O1",
+    };
+  },
+
+  /** O1: a file that is not a JSON list, or that repeats a key. */
+  unreadable(why: keyof typeof UNREADABLE | { line: number }): Violation {
+    return {
+      fix: FORM_FIX,
+      ids: [],
+      problem:
+        typeof why === "string"
+          ? `${OVERRIDES} ${UNREADABLE[why]}.`
+          : `${OVERRIDES} repeats a key on line ${why.line}, so one of the two values would be lost.`,
+      rule: "O1",
+    };
+  },
+
+  /** O1: an entry of the wrong form. */
+  entry(n: number, form: EntryForm): Violation {
+    let problem: string;
+    if (form === "object") {
+      problem = "is not an object";
+    } else if ("missing" in form) {
+      problem = `has no ${code(form.missing)}`;
+    } else if ("notText" in form) {
+      problem = `has a ${code(form.notText)} that is not text`;
+    } else {
+      problem = `has the key ${code(form.unknown)}; an entry has only \`commit\`, \`note\` and \`message\``;
+    }
+    return {
+      fix: FORM_FIX,
+      ids: [],
+      problem: `Entry ${n} in ${OVERRIDES} ${problem}.`,
+      rule: "O1",
+    };
+  },
+
+  /** O2: an entry that names no commit in this history. */
+  commit(n: number, commit: string, isSha: boolean): Violation {
+    return {
+      fix: isSha
+        ? "Correct it, or remove the entry if its commit is not on this branch."
+        : "Give the commit's full SHA, as `git log --format=%H` prints it.",
+      ids: [],
+      problem: isSha
+        ? `Entry ${n} in ${OVERRIDES} names ${code(commit)}, which is not a commit in this history.`
+        : `Entry ${n} in ${OVERRIDES} names ${code(commit)}, which is not a full commit SHA: 40 lowercase hexadecimal characters.`,
+      rule: "O2",
+    };
+  },
+
+  /** O3: two entries for one commit. */
+  twice(first: number, second: number, commit: string): Violation {
+    return {
+      fix: "Keep one entry for each commit.",
+      ids: [],
+      problem: `Entries ${first} and ${second} in ${OVERRIDES} both name ${code(commit)}.`,
+      rule: "O3",
+    };
+  },
+
+  /** O4: an override that does not say why. */
+  noNote(n: number): Violation {
+    return {
+      fix: "Say in `note` why the commit is overridden.",
+      ids: [],
+      problem: `Entry ${n} in ${OVERRIDES} has an empty note.`,
+      rule: "O4",
+    };
+  },
+};
+
 /** The problems as text, grouped by commit in the order given. */
 export function renderProblems(problems: readonly Problem[]): string {
   const byCommit = new Map<string, Problem[]>();
@@ -523,14 +648,16 @@ function show(text: string): string {
     .join("/");
 }
 
-function code(text: string): string {
+/** Text set as code, as every record shows ids, paths and fields. */
+export function code(text: string): string {
   return `\`${text}\``;
 }
 
-function list(items: readonly string[]): string {
+/** Items set as code, joined with commas and a final "and" or "or". */
+export function list(items: readonly string[], last = "and"): string {
   const shown = items.map(code);
   if (shown.length <= 2) {
-    return shown.join(" and ");
+    return shown.join(` ${last} `);
   }
-  return `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+  return `${shown.slice(0, -1).join(", ")} ${last} ${shown.at(-1)}`;
 }

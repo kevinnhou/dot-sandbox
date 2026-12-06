@@ -52,7 +52,7 @@ async function problemsIn(...commits: Commit[]): Promise<string[]> {
     commits.map(([message, files]) => ({ files, message }))
   );
   const shas = repo.git(["rev-list", "--reverse", "HEAD"]).trim().split("\n");
-  return check(await extractFrom(repo)).map(
+  return check(await extractFrom(repo)).problems.map(
     (p) => `${shas.indexOf(p.commit)} ${p.rule} ${p.problem}`
   );
 }
@@ -112,7 +112,7 @@ describe("G1", () => {
     repo.write("main.txt", "main\n");
     repo.commit("chore: on main\n");
     repo.git(["merge", "--quiet", "--no-ff", "--no-edit", "side"]);
-    const problems = check(await extractFrom(repo));
+    const { problems } = check(await extractFrom(repo));
     expect(problems.map((p) => [p.commit, p.rule])).toEqual([
       [repo.sha(), "G1"],
     ]);
@@ -627,7 +627,7 @@ test("problems render as one block per commit, with each rule's section and fix"
     },
   ]);
   const head = repo.sha();
-  expect(renderProblems(check(await extractFrom(repo)))).toBe(
+  expect(renderProblems(check(await extractFrom(repo)).problems)).toBe(
     [
       `${head.slice(0, 7)} revise: A`,
       "  W3 (§6)  `dots/notes.txt` is neither a dot nor inside a bundle.",

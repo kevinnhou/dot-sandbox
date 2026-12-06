@@ -1153,7 +1153,8 @@ Generated suggestions are a separate, optional step with their own cache. If it 
 The content build rejects:
 
 - Incomplete Git history.
-- Any non-overridden commit that breaks VERSION_CONTROL.md §6–8: invalid trees, rejected or invalid editorial messages, dots appearing outside `dot` commits or disappearing, editorial commits touching other files and invalid review trailers.
+- Any commit that breaks VERSION_CONTROL.md §6–8 after overrides are applied: invalid trees, rejected or invalid editorial messages, dots appearing outside `dot` commits or disappearing, editorial commits touching other files and invalid review trailers.
+- An invalid overrides file (VERSION_CONTROL.md H1).
 - Site routes whose first path segment could be an id (VERSION_CONTROL.md H2).
 - Invalid frontmatter at `HEAD`.
 - Body links to ids not present at `HEAD`.
@@ -1247,7 +1248,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/app/` | The homepage, the dot route and `feed.xml` at the top level; every other route under `src/app/-/` |
 | `src/components/` | Site UI |
 | `src/mdx/` | Components available within content |
-| `src/lib/history/` | `parse`, Git reading, rules, moments, findings (VERSION_CONTROL.md) |
+| `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
 | `src/lib/index/` | Index construction and query language |
 | `scripts/dot.ts` | Authoring CLI, including `check` for the hooks |
 | `scripts/network.ts` | Authoring discovery |
@@ -1329,7 +1330,8 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Only full clones: a shallow or partial clone fails with "incomplete history". | Every build re-checks the whole chain, and a missing object cannot be guessed. | VERSION_CONTROL.md §12.1–12.2, §15 |
 | Git 2.43 or later to read an empty repository, and 2.45 or later to refuse a partial clone. Older Git fetches what a partial clone lacks: slower, with the same verdict. | `show-ref --exists` and `GIT_NO_LAZY_FETCH` arrived in those versions. | VERSION_CONTROL.md §12.1 |
 | Only the first-parent chain counts. A merge commit fails the build, and work reaches `main` by rebasing locally and pushing, never by a squash merge or GitHub's rebase merge. | Squash merges turn editorial messages into rejected ones; GitHub's rebase merge changes every SHA after it was checked. | VERSION_CONTROL.md P2, G1 |
-| Published commits are never rewritten. A mistake is corrected with an override. | Rewriting changes identities and obscures provenance. | VERSION_CONTROL.md P1, §9 |
+| Published commits are never rewritten. A mistake is corrected with an override, always in a later commit: no commit can override itself. | Rewriting changes identities and obscures provenance. A commit's SHA depends on its files, so the file cannot name its own commit. | VERSION_CONTROL.md P1, §9 |
+| The overrides file is UTF-8 JSON with only the keys `commit`, `note` and `message`, no key repeated and every value text. | Each entry means exactly what it says: JSON would silently keep the last of two equal keys and ignore an unknown one. | VERSION_CONTROL.md O1 |
 | Replace refs are ignored. | They exist only in the clone that made them. | VERSION_CONTROL.md §12.1 |
 | The build cannot check branch protection, merge settings, LF line endings or that no tool rewrites `dots/`. The guarantees that depend on them say so. | They are repository settings and habits, outside any commit. | VERSION_CONTROL.md §4.2, §17 |
 

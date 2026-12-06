@@ -1,6 +1,6 @@
 // Seeded random histories (tests/helpers/random-history.ts): the walk's facts
 // and the fold's dots and well-formedness agree with what Git itself reports
-// on every commit.
+// on every commit, with the snapshot held where an override says (§9.1).
 import { describe, expect, test } from "bun:test";
 import { factsAgreeWithGit, foldAgreesWithGit } from "../helpers/oracle";
 import { randomHistory } from "../helpers/random-history";
@@ -10,6 +10,7 @@ const COMMITS = 25;
 
 const seen: Record<string, number> = {
   bundles: 0,
+  "held with changes": 0,
   moves: 0,
   swaps: 0,
   "well-formed": 0,
@@ -26,8 +27,12 @@ describe("seeded random histories", () => {
     test(`agree with Git, seed ${seed}`, async () => {
       using repo = randomHistory(seed, COMMITS);
       const chain = await factsAgreeWithGit(repo);
-      const { steps } = await foldAgreesWithGit(repo);
-      for (const { facts } of chain) {
+      const { extraction, steps } = await foldAgreesWithGit(repo);
+      for (const { facts, sha } of chain) {
+        const held =
+          extraction.overrides.byCommit.has(sha) &&
+          steps.find((step) => step.sha === sha)?.malformed.length;
+        count("held with changes", held && facts.changes.length > 0 ? 1 : 0);
         count(
           "swaps",
           facts.changes.filter(
@@ -54,7 +59,7 @@ describe("seeded random histories", () => {
     });
   }
 
-  test("cover bundles, moves, swapped names, every way to be malformed and none", () => {
+  test("cover bundles, moves, swapped names, held snapshots, every way to be malformed and none", () => {
     const missing = Object.entries(seen).filter(([, n]) => n === 0);
     expect(missing).toEqual([]);
   });

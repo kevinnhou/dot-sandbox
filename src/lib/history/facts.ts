@@ -1,7 +1,7 @@
 // Each commit's facts (VERSION_CONTROL.md §12.3): what the fold needs from a
 // commit object and the trees of the commit and its first parent.
 import type { Commit } from "./commit";
-import type { Entry } from "./tree";
+import type { Entry, ReadTree } from "./tree";
 import { diffTrees, isTree } from "./tree";
 
 export interface Change {
@@ -31,9 +31,6 @@ export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 const DOTS = "dots";
 const NOTHING = new Uint8Array(0);
-
-/** Reads a tree object by SHA. */
-export type ReadTree = (sha: string) => Promise<Uint8Array>;
 
 /**
  * Compares the commit's tree with its parent tree, descending only into

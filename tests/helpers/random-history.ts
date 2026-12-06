@@ -2,10 +2,11 @@
 // appearing and dissolving, files and folders swapping names, ids repeating,
 // names differing only in case, files changing mode and edges appearing,
 // breaking and forming loops, in combinations no one would think to write.
-// The same seed gives the same history on any machine.
+// A last commit overrides about a third of the others (VERSION_CONTROL.md
+// §9.1). The same seed gives the same history on any machine.
 import { createHash } from "node:crypto";
 import type { File, ImportedCommit } from "./import";
-import { importHistory } from "./import";
+import { appendHistory, importHistory } from "./import";
 import type { TestRepo } from "./repo";
 
 const FOLDERS = ["dots", "dots/a", "dots/a/b", "dots/c", "dots/A"];
@@ -34,8 +35,9 @@ function generator(seed: number): () => number {
 }
 
 /**
- * A repository of `commits` random commits after a first one. The files
- * live in memory, and one `git fast-import` writes the whole history.
+ * A repository of `commits` random commits after a first one, then one that
+ * overrides some of them. The files live in memory, and `git fast-import`
+ * writes the history.
  */
 export function randomHistory(seed: number, commits: number): TestRepo {
   const next = generator(seed);
@@ -163,5 +165,22 @@ export function randomHistory(seed: number, commits: number): TestRepo {
       message: i === 0 ? "chore: start\n" : `chore: step ${i}\n`,
     });
   }
-  return importHistory(commitsMade);
+  const repo = importHistory(commitsMade);
+  // Overrides name commits by SHA, so they come once the commits exist.
+  const overridden = repo
+    .git(["rev-list", "--reverse", "main"])
+    .trim()
+    .split("\n")
+    .filter(() => next() < 1 / 3)
+    .map((commit) => ({ commit, note: "At random." }));
+  appendHistory(repo, [
+    {
+      files: {
+        ...commitsMade.at(-1)?.files,
+        "vcs/overrides.json": JSON.stringify(overridden),
+      },
+      message: "chore: override some commits\n",
+    },
+  ]);
+  return repo;
 }
