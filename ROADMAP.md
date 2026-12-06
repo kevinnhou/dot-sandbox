@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, Step 5.4. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec, Step 5.1 makes moments and `history.json`, Step 5.2 findings and Step 5.3 makes them fast.
-> **Next action:** Step 5.4: reviews by hand, in the sandbox, with hand-written commit messages.
+> **Where I am:** Phase 5, the end of Step 5.4. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec, Step 5.1 makes moments and `history.json`, Step 5.2 findings, Step 5.3 makes them fast and Step 5.4 has tried the reviews by hand.
+> **Next action:** finish Phase 5: a test named after every guarantee in VERSION_CONTROL.md §17, checked by the coverage test, then read the friction log through again.
 
 ## In short
 
@@ -310,16 +310,18 @@ The check-up found questions that §10–13 and §17 left open. Each is answered
 
 In the sandbox, with hand-written messages, before the CLI fixes their format in code:
 
-- [ ] Change a dot that another assumes and see the finding.
-- [ ] A `revisit:` with `Checked:`, and another with `Defer:`.
-- [ ] Change a quoted passage so the quote no longer matches.
-- [ ] Abandon a dot that another assumes and see its finding marked withdrawn.
+The trials ran on 2026-12-06 on a throwaway branch of the sandbox clone, with a scratch script that lists the findings at `HEAD`, because `bun dot check` only counts them (`bun dot status` is Phase 6). Nothing was pushed, and the branch is deleted.
+
+- [x] Change a dot that another assumes and see the finding. Revising `writing-to-think` raised a finding for a new dot that assumes it without a quote and for the dot that continues it, and none for `writes-and-write-nots`, which quotes a sentence the revision left alone (§11.2).
+- [x] A `revisit:` with `Checked:`, and another with `Defer:`. `Checked:` cleared the finding of the dependant it named and no other (F1). `Defer:` kept the finding on record, and the reports hid it until its date and showed it after (F5). A further change to the target set the deferral aside, and putting the text back brought it back. It also cleared the other dependant's finding (F7).
+- [x] Change a quoted passage so the quote no longer matches. The dependant got a finding. `Checked:` on it was refused, by `bun dot check`, `post-commit` and `pre-push` alike (K3), and the fix it printed said to requote. Revising the dependant to quote the new wording ended the finding and began a new baseline (F4).
+- [x] Abandon a dot that another assumes and see its finding marked withdrawn. All three findings on it were marked, whether the edge assumes with a quote, assumes without one or continues. Only the one that had no earlier finding was reported as new. Abandoning a dependant kept its finding, marked and out of the counts, and taking the dependant up again brought it back with its age (F8).
 
 Done when:
 
 - [x] Every question in Step 5.0 is answered in the spec.
-- [ ] Each review written by hand in Step 5.4 gives the finding, or clears it, as §11 says.
-- [ ] Every outcome in §11.3, F1–F8, has a test named after it.
+- [x] Each review written by hand in Step 5.4 gives the finding, or clears it, as §11 says.
+- [x] Every outcome in §11.3, F1–F8, has a test named after it, which the coverage test requires.
 - [ ] Every guarantee in §17 has a test named after it, and the coverage test checks guarantees and outcomes as well as rules. The CLI half of local agreement (T9) is added in Phase 6.
 - [x] Timings are recorded in VERSION_CONTROL.md §19 and `post-commit` meets its target.
 - [ ] The friction log has been read through again.
@@ -525,3 +527,5 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **Titles and source addresses may hold control characters.** C1 accepts a title with a line break or a zero-width space, and a source URL with a leading space or a tab. *Moved to Phase 8, Step 8.1, when the page first shows them.*
 - **Cold extraction with every dot directly in `dots/` takes 4 s.** Git hands over the 177 KB `dots/` tree for every commit, about 2 GB for 12,000 commits, and a folder layout takes 1.6 s. *No action: only the first build after a change of reading, or in a clone with no caches, pays it, and Vercel keeps `.next/cache/dot/`. If it ever matters, the lever is reading the next commit's trees while the last one is compared (VERSION_CONTROL.md §19).*
 - **The CLI's messages for misuse are rough.** `bun dot check --help` is an error, and outside a repository it prints Git's own error. *Moved to Phase 6.*
+- **Seeing which findings there are took a script.** `bun dot check` prints a count and the reports after a commit name only the new findings, so listing the outstanding ones in Step 5.4 needed a scratch script over the same fold. *Already in Phase 6: `bun dot status`.*
+- **A hand-written `revise:` without a reason got through the commit.** Step 5.4 left one out, and Git accepted it; `post-commit` reported R4 at once, and `bun dot check` then withheld the findings, as §14 says. *No action: this is the design, since a rule is checked after the commit and never blocks it (§14.4), and Phase 6's CLI asks for the reason before it commits.*
