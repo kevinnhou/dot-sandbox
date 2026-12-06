@@ -1,0 +1,4 @@
+#!/bin/sh
+# Reports once after a rebase, which post-commit leaves to it
+# (VERSION_CONTROL.md §14.2).
+exec bun --silent dot check --hook post-rewrite -- "$@"

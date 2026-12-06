@@ -1,0 +1,220 @@
+// The authoring CLI (ARCHITECTURE.md §18.2). Its first command, `bun dot
+// check`, checks HEAD's chain as the build does. The Git hooks run it with
+// `--hook <name>`, passing on the arguments and input Git gave them, and it
+// reads them as that hook's protocol says (VERSION_CONTROL.md §14).
+import { existsSync } from "node:fs";
+import { text } from "node:stream/consumers";
+import { parseArgs } from "node:util";
+import type { Verdict } from "@/lib/check";
+import { checkChain, renderVerdict } from "@/lib/check";
+import type { Git } from "@/lib/history/git";
+import { GitError, openGit } from "@/lib/history/git";
+import { HistoryError } from "@/lib/history/repository";
+
+const USAGE = `Usage: bun dot check [--debug] [--hook <name> -- <argument>…]
+
+Checks every commit on HEAD's chain against the history rules, and the dots
+at HEAD against the content rules, as the build does. Exits 1 if anything
+is wrong.
+
+  --hook <name>  Run as the Git hook pre-push, post-commit or post-rewrite,
+                 with the arguments Git gave it after --.
+  --debug        Also print each Git process run and how long each stage took.`;
+
+/** Exit codes: everything is right, something is wrong, or the command is. */
+const OK = 0;
+const WRONG = 1;
+const MISUSED = 2;
+
+/** What a command works with: the repository, and a way to check a chain. */
+interface Run {
+  /** Checks a chain, keeping its verdict for the debug switch. */
+  check: (tip?: string) => Promise<Verdict>;
+  git: Git;
+}
+
+/**
+ * A Git hook: reads what Git gave it and gives the hook's exit code. Only a
+ * hook that `blocks` can stop what Git is doing; the others only report.
+ */
+interface Hook {
+  blocks: boolean;
+  run: (run: Run, args: readonly string[]) => Promise<number>;
+}
+
+/**
+ * pre-push (§14.3): for each ref it is about to update, Git gives a line
+ * `<local ref> <local sha> <remote ref> <remote sha>`. Each commit pushed is
+ * checked with the overrides it holds, and any problem stops the push. A
+ * deletion, whose local SHA is all zeros, pushes nothing to check.
+ */
+const prePush = async (run: Run) => {
+  const input = await text(process.stdin);
+  const refs = new Map<string, string[]>();
+  for (const line of input.split("\n")) {
+    const [, sha = "", remoteRef = ""] = line.split(" ").slice(0, 3);
+    if (SHA1.test(sha) && !ZEROS.test(sha)) {
+      refs.set(sha, [...(refs.get(sha) ?? []), shortRef(remoteRef)]);
+    }
+  }
+  let code = OK;
+  for (const [sha, names] of refs) {
+    // biome-ignore lint/performance/noAwaitInLoops: one chain at a time keeps one object reader open at a time
+    const verdict = await run.check(sha);
+    if (verdict.problems.length > 0) {
+      code = WRONG;
+      console.error(
+        `[dot] Push stopped: the build would reject ${names.join(" and ")}.\n\n${renderVerdict(verdict)}\n`
+      );
+    }
+  }
+  return code;
+};
+
+/**
+ * post-commit (§14.2): runs after every commit and cannot stop one, so it
+ * only reports. During a rebase it stays quiet: post-rewrite reports once
+ * the rebase is done.
+ */
+const postCommit = async (run: Run) =>
+  (await rebasing(run.git)) ? OK : await report(run);
+
+/**
+ * post-rewrite (§14.2): Git names what rewrote the commits. After a rebase
+ * it reports, once. After an amend post-commit has already reported.
+ */
+const postRewrite = async (run: Run, [kind]: readonly string[]) =>
+  kind === "rebase" ? await report(run) : OK;
+
+const HOOKS: Record<string, Hook> = {
+  "post-commit": { blocks: false, run: postCommit },
+  "post-rewrite": { blocks: false, run: postRewrite },
+  "pre-push": { blocks: true, run: prePush },
+};
+
+const SHA1 = /^[0-9a-f]{40}$/u;
+const ZEROS = /^0+$/u;
+const BRANCH = /^refs\/heads\//u;
+
+/** A ref as people name it: `main` rather than `refs/heads/main`. */
+const shortRef = (ref: string) => ref.replace(BRANCH, "");
+
+/** Reports what the build would reject in HEAD's chain, and never fails. */
+async function report(run: Run): Promise<number> {
+  const verdict = await run.check();
+  if (verdict.problems.length > 0) {
+    console.error(
+      `[dot] The build would reject this history.\n\n${renderVerdict(verdict)}\n`
+    );
+  }
+  return OK;
+}
+
+/**
+ * Whether a rebase is under way. Git keeps a rebase's state in one of these
+ * folders from its start until post-rewrite has run.
+ */
+async function rebasing(git: Git): Promise<boolean> {
+  const { stdout } = await git.run([
+    "rev-parse",
+    "--git-path",
+    "rebase-merge",
+    "--git-path",
+    "rebase-apply",
+  ]);
+  return stdout.split("\n").some((path) => path !== "" && existsSync(path));
+}
+
+async function main(argv: string[]): Promise<number> {
+  const [command, ...rest] = argv;
+  if (command === "--help" || command === "-h") {
+    console.log(USAGE);
+    return OK;
+  }
+  let options: ReturnType<typeof parseCheck>;
+  try {
+    if (command !== "check") {
+      throw new Error(
+        command ? `There is no command ${command}.` : "Name a command."
+      );
+    }
+    options = parseCheck(rest);
+  } catch (error) {
+    console.error(`${(error as Error).message}\n\n${USAGE}`);
+    return MISUSED;
+  }
+
+  const git = openGit({ cwd: process.cwd() });
+  const verdicts: Verdict[] = [];
+  const run: Run = {
+    check: async (tip) => {
+      const verdict = await checkChain(git, tip);
+      verdicts.push(verdict);
+      return verdict;
+    },
+    git,
+  };
+  const hook = options.hook === undefined ? undefined : HOOKS[options.hook];
+  try {
+    if (hook) {
+      return await hook.run(run, options.args);
+    }
+    const verdict = await run.check();
+    console.log(renderVerdict(verdict));
+    return verdict.problems.length > 0 ? WRONG : OK;
+  } catch (error) {
+    if (!(error instanceof HistoryError || error instanceof GitError)) {
+      throw error;
+    }
+    console.error(`[dot] ${error.message}`);
+    return hook && !hook.blocks ? OK : WRONG;
+  } finally {
+    if (options.debug) {
+      console.error(debugReport(git, verdicts));
+    }
+  }
+}
+
+/** The options of `check`, or an Error that says what is wrong with them. */
+function parseCheck(args: string[]): {
+  args: string[];
+  debug: boolean;
+  hook?: string;
+} {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    args,
+    options: { debug: { type: "boolean" }, hook: { type: "string" } },
+  });
+  if (values.hook !== undefined && !Object.hasOwn(HOOKS, values.hook)) {
+    throw new Error(`There is no hook ${values.hook}.`);
+  }
+  if (values.hook === undefined && positionals.length > 0) {
+    throw new Error(
+      `check takes no arguments, but was given ${positionals[0]}.`
+    );
+  }
+  return { args: positionals, debug: values.debug ?? false, hook: values.hook };
+}
+
+/** Each Git process run, then how long each stage of each check took. */
+function debugReport(git: Git, verdicts: readonly Verdict[]): string {
+  const lines = [`Git processes: ${git.processes.length}`];
+  for (const args of git.processes) {
+    lines.push(`  git ${args}`);
+  }
+  for (const { commits, stages } of verdicts) {
+    lines.push(`Stages, for a chain of ${commits} commits:`);
+    for (const { ms, name } of stages) {
+      lines.push(
+        `  ${name.padEnd(NAME_WIDTH)}${ms.toFixed(1).padStart(MS_WIDTH)} ms`
+      );
+    }
+  }
+  return lines.join("\n");
+}
+
+const NAME_WIDTH = 14;
+const MS_WIDTH = 7;
+
+process.exitCode = await main(process.argv.slice(2));

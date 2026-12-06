@@ -522,7 +522,7 @@ Bulk additions and bulk revisits do not carry the same evidence of jointly chang
 VERSION_CONTROL.md §6–8 define the rules every commit on `main` satisfies, unless overridden. They are checked on real commits (VERSION_CONTROL.md §14):
 
 - The CLI checks before it commits.
-- The `post-commit` hook reports problems immediately after any commit, however it was made.
+- The `post-commit` hook reports problems right after each commit that `commit`, `cherry-pick`, `revert` or `rebase` makes, and `post-rewrite` once after a rebase.
 - The `pre-push` hook blocks a push that would fail the build.
 - Every build re-checks all history, including preview builds of branches.
 
@@ -1255,12 +1255,13 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/mdx/` | Components available within content |
 | `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
 | `src/lib/content/` | The content schema and the content rules checked at `HEAD` (§14.2, §15.3) |
+| `src/lib/check.ts` | Everything the build rejects, history and content rules together: the one verdict for `bun dot check`, the hooks and the build |
 | `src/lib/index/` | Index construction and query language |
 | `scripts/dot.ts` | Authoring CLI, including `check` for the hooks |
 | `scripts/network.ts` | Authoring discovery |
 | `scripts/build.ts`, `scripts/dev.ts` | Build and development orchestration |
 | `.husky/pre-commit` | Formatting for site code; excludes `dots/` (VERSION_CONTROL.md P5) |
-| `.husky/post-commit` | Rule problems, new findings and hints after each commit |
+| `.husky/post-commit` | Rule problems, new findings and hints after each commit; quiet during a rebase |
 | `.husky/post-rewrite` | The same report, once after a rebase |
 | `.husky/pre-push` | Blocks pushes that would fail the build |
 | `vcs/overrides.json` | Corrections for published commits; absent when there are none |
@@ -1279,7 +1280,7 @@ Paths for saved investigations, graph positions, suggestion feedback and semanti
 | `bun dot status` | Outstanding findings by changed dot, due deferrals, open questions |
 | `bun dot find <query>` | Search and print ready-to-paste links |
 | `bun dot network <id>` | Inspect the discovery network |
-| `bun dot check` | Run the build’s history checks locally; used by the hooks |
+| `bun dot check [--debug]` | Run the build’s checks locally: the history rules on every commit and the content rules at `HEAD`. `bun run check` runs it, and the hooks run it with `--hook <name>`. `--debug` prints each Git process and how long each stage took |
 
 Every committing command validates the exact commit before making it (VERSION_CONTROL.md §14.1).
 
@@ -1339,6 +1340,8 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Published commits are never rewritten. A mistake is corrected with an override, always in a later commit: no commit can override itself. | Rewriting changes identities and obscures provenance. A commit's SHA depends on its files, so the file cannot name its own commit. | VERSION_CONTROL.md P1, §9 |
 | The overrides file is UTF-8 JSON with only the keys `commit`, `note` and `message`, no key repeated and every value text. | Each entry means exactly what it says: JSON would silently keep the last of two equal keys and ignore an unknown one. | VERSION_CONTROL.md O1 |
 | Replace refs are ignored. | They exist only in the clone that made them. | VERSION_CONTROL.md §12.1 |
+| Rules are checked on commits. A plain `git commit` is checked just after it is made, and `pre-push` stops it leaving the clone; only the CLI checks a commit before making it, because it makes the commit itself. | A check before `git commit` would have to predict what Git stores, and such predictions were wrong. | VERSION_CONTROL.md principle 1, §14 |
+| The report after a commit follows `commit`, `cherry-pick`, `revert` and `rebase`. A commit made by `git merge`, `git am` or `rebase --apply` is reported after the next commit, or by `pre-push`. | Those commands run other hooks. G1 rejects merge commits anyway, and none of them is part of the workflow. | VERSION_CONTROL.md A8, §14.2 |
 | The build cannot check branch protection, merge settings, LF line endings or that no tool rewrites `dots/`. The guarantees that depend on them say so. | They are repository settings and habits, outside any commit. | VERSION_CONTROL.md §4.2, §17 |
 
 **Dots and files**

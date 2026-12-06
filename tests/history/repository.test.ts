@@ -3,11 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GitError, openGit } from "@/lib/history/git";
-import {
-  findHead,
-  HistoryError,
-  requireObject,
-} from "@/lib/history/repository";
+import { findTip, HistoryError, requireObject } from "@/lib/history/repository";
 import type { TestRepo } from "../helpers/repo";
 import { cloneRepo, createRepo, gitEnv } from "../helpers/repo";
 
@@ -22,12 +18,12 @@ function twoCommits(repo: TestRepo): string {
   return repo.commit("docs: add a readme\n");
 }
 
-describe("findHead", () => {
+describe("findTip", () => {
   test("gives HEAD's commit with one Git process", async () => {
     using repo = createRepo();
     const head = twoCommits(repo);
     const git = gitFor(repo);
-    expect(await findHead(git)).toBe(head);
+    expect(await findTip(git)).toBe(head);
     expect(git.processes).toHaveLength(1);
   });
 
@@ -35,34 +31,62 @@ describe("findHead", () => {
     using repo = createRepo();
     const head = twoCommits(repo);
     repo.git(["checkout", "--quiet", "--detach", "HEAD^"]);
-    expect(await findHead(gitFor(repo))).not.toBe(head);
-    expect(await findHead(gitFor(repo))).toBe(repo.sha("HEAD"));
+    expect(await findTip(gitFor(repo))).not.toBe(head);
+    expect(await findTip(gitFor(repo))).toBe(repo.sha("HEAD"));
+  });
+
+  test("gives the commit a revision names, and a tag's commit", async () => {
+    using repo = createRepo();
+    const head = twoCommits(repo);
+    const first = repo.sha("HEAD^");
+    repo.git(["tag", "--annotate", "--message=First", "first", first]);
+    const git = gitFor(repo);
+    expect(await findTip(git, first)).toBe(first);
+    expect(await findTip(git, repo.sha("first"))).toBe(first);
+    expect(await findTip(git, "main")).toBe(head);
+    expect(git.processes).toHaveLength(3);
+  });
+
+  test("refuses a revision that names no commit", async () => {
+    using repo = createRepo();
+    twoCommits(repo);
+    const tree = repo.sha("HEAD^{tree}");
+    const revisions = [tree, MISSING, "nowhere"];
+    const errors = await Promise.all(
+      revisions.map((revision) =>
+        findTip(gitFor(repo), revision).catch((e: unknown) => e)
+      )
+    );
+    errors.forEach((error, i) => {
+      expect(error).toBeInstanceOf(HistoryError);
+      expect(String(error)).toContain(`${revisions[i]} names no commit`);
+    });
   });
 
   test("gives no commit for an empty repository", async () => {
     using repo = createRepo();
-    expect(await findHead(gitFor(repo))).toBeUndefined();
+    expect(await findTip(gitFor(repo))).toBeUndefined();
   });
 
   test("gives no commit for an unborn branch beside others", async () => {
     using repo = createRepo();
     twoCommits(repo);
     repo.git(["checkout", "--quiet", "--orphan", "fresh"]);
-    expect(await findHead(gitFor(repo))).toBeUndefined();
+    expect(await findTip(gitFor(repo))).toBeUndefined();
   });
 
   test("refuses a damaged branch rather than read it as empty", async () => {
     using repo = createRepo();
     twoCommits(repo);
     writeFileSync(join(repo.dir, ".git", "refs", "heads", "main"), "damaged\n");
-    await expect(findHead(gitFor(repo))).rejects.toThrow(
+    await expect(findTip(gitFor(repo))).rejects.toThrow(
       "HEAD cannot be read: its branch refs/heads/main exists"
     );
   });
 
   test("refuses a repository that does not use SHA-1", async () => {
     using repo = createRepo({ objectFormat: "sha256" });
-    await expect(findHead(gitFor(repo))).rejects.toThrow(
+    await expect(findTip(gitFor(repo))).rejects.toThrow(
       "reads only SHA-1 repositories"
     );
   });
@@ -71,7 +95,7 @@ describe("findHead", () => {
     using source = createRepo();
     twoCommits(source);
     using shallow = cloneRepo(source.dir, { depth: 1 });
-    const error = await findHead(gitFor(shallow)).catch((e: unknown) => e);
+    const error = await findTip(gitFor(shallow)).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HistoryError);
     expect(String(error)).toContain("incomplete history");
   });
@@ -81,7 +105,7 @@ describe("findHead", () => {
     try {
       const env = gitEnv(dir);
       env.GIT_CEILING_DIRECTORIES = dir;
-      const error = await findHead(openGit({ cwd: dir, env })).catch(
+      const error = await findTip(openGit({ cwd: dir, env })).catch(
         (e: unknown) => e
       );
       expect(error).toBeInstanceOf(GitError);
@@ -110,7 +134,7 @@ describe("requireObject", () => {
       `${MISSING}\n`
     );
     const git = gitFor(repo);
-    const head = await findHead(git);
+    const head = await findTip(git);
     expect(head).toBe(MISSING);
     const objects = git.objects();
     await expect(requireObject(objects, MISSING, "commit")).rejects.toThrow(

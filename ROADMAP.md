@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 4, Step 4.3. Phases 0 to 3 and Steps 4.1 and 4.2 are done.
-> **Next action:** Step 4.3: `scripts/dot.ts` with `bun dot check`, running the history check and the content check together.
+> **Where I am:** Phase 4, Step 4.3. Phases 0 to 3 and Steps 4.1 and 4.2 are done; `bun dot check` and the hooks are in.
+> **Next action:** Step 4.3: the coverage test, then confirm on the sandbox that a bad commit pushed with `--no-verify` fails CI.
 
 ## In short
 
@@ -210,17 +210,18 @@ Done when:
 
 **Step 4.3: The gates**
 
-- [ ] `scripts/dot.ts` with `bun dot check`, and a `dot` script in `package.json`.
-- [ ] `bun run check` runs `bun dot check` on the whole chain, so CI enforces the rules from now on.
-- [ ] Hooks: `pre-push` blocks; `post-commit` and `post-rewrite` report rule problems. Findings join the report in Phase 5.
+- [x] `scripts/dot.ts` with `bun dot check`, and a `dot` script in `package.json`. It checks the history rules and the content rules through one function, `checkChain` in `src/lib/check.ts`, which the hooks and, from Phase 7, the build also use.
+- [x] `bun run check` runs `bun dot check` on the whole chain, so CI enforces the rules from now on.
+- [x] Hooks: `pre-push` blocks; `post-commit` and `post-rewrite` report rule problems. Findings join the report in Phase 5.
+- [x] The debug switch (see [engineering ground rules](#engineering-ground-rules)): `bun dot check --debug` prints each Git process and how long each stage took.
 - [ ] The coverage test: it reads every rule id from VERSION_CONTROL.md and fails if any rule has no test named after it.
 
 Done when:
 
 - [ ] Every rule has at least one test that accepts and one that rejects.
 - [x] The sandbox's history passes, with Phase 1's deliberate mistake fixed by an override.
-- [ ] `pre-push` blocks a bad commit.
-- [ ] `post-commit` reports a bad commit after `commit`, `commit --amend`, `cherry-pick` and `revert`. During a rebase it stays quiet and `post-rewrite` reports once.
+- [x] `pre-push` blocks a bad commit.
+- [x] `post-commit` reports a bad commit after `commit`, `commit --amend`, `cherry-pick` and `revert`. During a rebase it stays quiet and `post-rewrite` reports once.
 - [ ] A bad commit pushed with `--no-verify` fails CI.
 
 ## Phase 5: Moments, findings and speed
@@ -287,7 +288,7 @@ Done when:
 
 Work:
 
-- [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The `build` and `dev` scripts use them.
+- [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The build reaches its verdict through `checkChain`, as `bun dot check` does. The `build` and `dev` scripts use them.
 - [ ] The build log prints the findings summary.
 - [ ] The unshallow fallback from Phase 2, with the owner and repository taken from the build environment.
 - [ ] The Node version the build runs on is pinned, and `@types/node` matches it (see the friction log).
@@ -446,3 +447,5 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **H1 could never fail.** H1 required an overridden `HEAD` to be well-formed, but no override can name the commit that holds it: a commit's SHA depends on its files, so the overrides file would have to contain a hash of itself. *Fixed in the spec: H1 now checks the overrides file, which was H3, and G3 covers `HEAD` (VERSION_CONTROL.md §8.4, §9.1; Step 4.2).*
 - **The overrides file's form was unstated.** O1–O4 checked values but not that the file is a JSON list of objects, so an unknown key would have been ignored, and `JSON.parse` keeps the last of two equal keys without a word. *Fixed in the spec: O1 now fixes the form, with no key repeated and every value text (VERSION_CONTROL.md §9.1; Step 4.2).*
 - **The content schema let two mistakes through.** A title of only spaces passed `z.string().min(1)`, and Zod's `z.url()` accepted `javascript:alert(1)` as a source URL, which the page would link to. *Fixed in the spec: titles are trimmed before the length check and source URLs must be `http` or `https` (ARCHITECTURE.md §14.2; Step 4.2).*
+- **`post-commit` does not follow every commit.** The spec said Git runs it after every command that makes a commit, but `git merge`, `git am` and `rebase --apply` run other hooks instead. *Fixed in the spec: A8 names the commands that run it, and ARCHITECTURE.md §20.1 lists the limit. A merge commit still fails G1 at `pre-push` (Step 4.3).*
+- **`post-commit` would have hidden problems in published commits.** The spec had it report only commits not yet on the remote's `main`. A problem in a published commit fails the build and stops every push until an override corrects it, so hiding it only delays the news. *Fixed in the spec: it reports every problem the build would, saying how to correct each (VERSION_CONTROL.md §14.2; Step 4.3).*

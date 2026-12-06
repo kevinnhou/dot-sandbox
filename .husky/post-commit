@@ -1,0 +1,4 @@
+#!/bin/sh
+# Reports what the build would reject after every commit, quiet during a
+# rebase (VERSION_CONTROL.md §14.2).
+exec bun --silent dot check --hook post-commit -- "$@"

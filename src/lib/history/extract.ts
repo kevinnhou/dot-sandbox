@@ -6,7 +6,7 @@ import type { Overrides } from "./overrides";
 import { NO_OVERRIDES, readOverrides, readOverridesFile } from "./overrides";
 import type { Reading } from "./reading";
 import { readText } from "./reading";
-import { findHead, requireObject } from "./repository";
+import { findTip, requireObject } from "./repository";
 import type { Site } from "./site";
 import { readSite } from "./site";
 import { isBlob } from "./tree";
@@ -14,11 +14,14 @@ import type { ChainCommit } from "./walk";
 import { walkChain } from "./walk";
 
 export interface Extraction {
-  /** The first-parent chain of HEAD, oldest first; empty if HEAD is unborn. */
+  /**
+   * The first-parent chain of the tip, oldest first; empty if the tip is an
+   * unborn HEAD. The tip is HEAD unless `extract` is given another commit.
+   */
   chain: ChainCommit[];
-  /** The overrides HEAD holds (§9.1), checked against the chain. */
+  /** The overrides the tip holds (§9.1), checked against the chain. */
   overrides: Overrides;
-  /** What the site serves at HEAD (H2); absent if HEAD is unborn. */
+  /** What the site serves at the tip (H2); absent if HEAD is unborn. */
   site?: Site;
   /** The reading of every `.mdx` blob that appears on the chain, by blob SHA. */
   texts: ReadonlyMap<string, Reading>;
@@ -26,8 +29,13 @@ export interface Extraction {
 
 const TEXT = ".mdx";
 
-export async function extract(git: Git): Promise<Extraction> {
-  const head = await findHead(git);
+/**
+ * Everything the fold needs about the chain that ends at the commit `tip`
+ * names, or at HEAD. Like the build, pre-push reads a commit's chain with
+ * the overrides that commit holds (§14.3).
+ */
+export async function extract(git: Git, tip?: string): Promise<Extraction> {
+  const head = await findTip(git, tip);
   if (!head) {
     return { chain: [], overrides: NO_OVERRIDES, texts: new Map() };
   }

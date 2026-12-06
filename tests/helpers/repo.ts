@@ -1,10 +1,12 @@
 // Builds small Git repositories for tests. Every repository is made the same
 // way on any machine: personal and system Git settings are ignored, and the
 // identity, dates, branch name, line endings and letter case are fixed, with
-// signing and hooks off (ROADMAP.md, engineering ground rules). The same
-// steps therefore give the same commit SHAs everywhere.
+// signing off and hooks off unless a test asks for this project's own
+// (ROADMAP.md, engineering ground rules). The same steps therefore give the
+// same commit SHAs everywhere.
 import { spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
@@ -12,7 +14,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+
+/** This project's root folder, from which tests run its hooks and CLI. */
+export const PROJECT = join(import.meta.dirname, "..", "..");
+
+/** The hooks `bun install` sets up for this project (VERSION_CONTROL.md §14). */
+const HOOKS = ["post-commit", "post-rewrite", "pre-push"];
 
 /** The committer time of a repository's first commit: 2026-01-01T00:00:00Z. */
 export const FIRST_COMMIT_TIME = Date.UTC(2026, 0, 1) / 1000;
@@ -39,9 +47,10 @@ const settings: Record<string, string> = {
 /**
  * An environment for Git that ignores the caller's Git variables (a hook sets
  * GIT_DIR and GIT_INDEX_FILE, for example) and every config file outside the
- * repository, and applies `settings` instead.
+ * repository, and applies `settings` instead. `hooks` is the folder Git runs
+ * hooks from; by default it runs none.
  */
-export function gitEnv(home: string): NodeJS.ProcessEnv {
+export function gitEnv(home: string, hooks = "/dev/null"): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (key.startsWith("GIT_")) {
@@ -62,9 +71,17 @@ export function gitEnv(home: string): NodeJS.ProcessEnv {
   });
   keys.forEach((key, i) => {
     env[`GIT_CONFIG_KEY_${i}`] = key;
-    env[`GIT_CONFIG_VALUE_${i}`] = settings[key];
+    env[`GIT_CONFIG_VALUE_${i}`] =
+      key === "core.hooksPath" ? hooks : settings[key];
   });
   return env;
+}
+
+/** What a Git command printed and how it exited. */
+export interface GitResult {
+  code: number;
+  stderr: string;
+  stdout: string;
 }
 
 export interface TestRepo {
@@ -86,6 +103,8 @@ export interface TestRepo {
   move: (from: string, to: string) => void;
   /** Removes a file or folder from the working tree. */
   remove: (path: string) => void;
+  /** Runs Git in the working tree and gives what it printed, whatever its exit code. */
+  run: (args: string[], input?: string | Uint8Array) => GitResult;
   /** The SHA a revision names, such as `HEAD~1` or `HEAD:dots/a.mdx`. */
   sha: (revision?: string) => string;
   /** Writes a file in the working tree, creating its folders. */
@@ -95,19 +114,27 @@ export interface TestRepo {
 }
 
 export interface RepoOptions {
+  /**
+   * Run this project's hooks, `.husky/post-commit`, `post-rewrite` and
+   * `pre-push`, as `bun install` sets them up, with `bun dot` running this
+   * project's CLI. Default false.
+   */
+  hooks?: boolean;
   /** The repository's object format. Default "sha1". */
   objectFormat?: "sha1" | "sha256";
 }
 
 /** A new, empty repository on `main`. */
 export function createRepo(options: RepoOptions = {}): TestRepo {
-  return makeRepo((git) =>
-    git([
-      "init",
-      "--quiet",
-      `--object-format=${options.objectFormat ?? "sha1"}`,
-      ".",
-    ])
+  return makeRepo(
+    (git) =>
+      git([
+        "init",
+        "--quiet",
+        `--object-format=${options.objectFormat ?? "sha1"}`,
+        ".",
+      ]),
+    options.hooks
   );
 }
 
@@ -142,13 +169,16 @@ export function cloneRepo(
   });
 }
 
-function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
+function makeRepo(
+  init: (git: TestRepo["git"]) => void,
+  hooks = false
+): TestRepo {
   const root = mkdtempSync(join(tmpdir(), "dot-test-"));
   const home = join(root, "home");
   const dir = join(root, "repo");
   mkdirSync(home);
   mkdirSync(dir);
-  const env = gitEnv(home);
+  const env = gitEnv(home, hooks ? installHooks(root) : undefined);
 
   const run = (
     args: string[],
@@ -188,6 +218,12 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
   };
 
   init((args, input) => git(args, input));
+  if (hooks) {
+    linkProjectCli(
+      dir,
+      git(["rev-parse", "--git-path", "info/exclude"]).trim()
+    );
+  }
 
   const path = (relative: string) => join(dir, relative);
 
@@ -196,6 +232,14 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
     env,
     git: (args, input) => git(args, input),
     gitBytes: (args, input) => gitBytes(args, input),
+    run(args, input) {
+      const result = run(args, input);
+      return {
+        code: result.status ?? -1,
+        stderr: result.stderr.toString(),
+        stdout: result.stdout.toString(),
+      };
+    },
     write(file, content) {
       mkdirSync(dirname(path(file)), { recursive: true });
       writeFileSync(path(file), content);
@@ -230,4 +274,37 @@ function makeRepo(init: (git: TestRepo["git"]) => void): TestRepo {
       rmSync(root, { force: true, recursive: true });
     },
   };
+}
+
+/**
+ * A folder of hooks that run this project's own, as husky does: each runs
+ * `.husky/<name>` with `sh -e`, passing on its arguments and input.
+ */
+function installHooks(root: string): string {
+  const hooks = join(root, "hooks");
+  mkdirSync(hooks);
+  for (const name of HOOKS) {
+    const script = JSON.stringify(join(PROJECT, ".husky", name));
+    writeFileSync(join(hooks, name), `#!/bin/sh\nexec sh -e ${script} "$@"\n`, {
+      mode: 0o755,
+    });
+  }
+  return hooks;
+}
+
+/**
+ * Makes `bun dot` in the repository run this project's CLI, as it does in
+ * this project, through a `package.json` that Git ignores. Bun runs a script
+ * from the folder holding the nearest `package.json`, so the file must be in
+ * the repository itself.
+ */
+function linkProjectCli(dir: string, exclude: string): void {
+  const cli = join(PROJECT, "scripts", "dot.ts");
+  writeFileSync(
+    join(dir, "package.json"),
+    `${JSON.stringify({ private: true, scripts: { dot: `bun ${JSON.stringify(cli)}` } })}\n`
+  );
+  const ignore = resolve(dir, exclude);
+  mkdirSync(dirname(ignore), { recursive: true });
+  appendFileSync(ignore, "/package.json\n");
 }

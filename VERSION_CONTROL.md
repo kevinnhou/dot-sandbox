@@ -8,7 +8,7 @@ ARCHITECTURE.md refers here for identity, commit validation, history extraction,
 
 - A dot is a file such as `on-attention.mdx` or a folder `on-attention/` holding `index.mdx` and the dot's images. The name is the dot's id and its address: `/on-attention`. Folders above it only organise.
 - A commit titled `dot:`, `revise:` or `revisit:` with a `Dot: on-attention` line becomes a moment in the public history. Other commits are maintenance.
-- Every commit that reaches `main` must leave the collection valid. Checks run on real commits: in the CLI before it commits, after every commit (a warning), before every push (a block) and in every build (the final word).
+- Every commit that reaches `main` must leave the collection valid. Checks run on real commits: in the CLI before it commits, after committing (a warning), before every push (a block) and in every build (the final word).
 - Dots are never deleted or renamed. Retire one by marking it `abandoned`.
 - A dot can say it `continues` or `assumes` another. When an assumed dot's writing changes, the build reports a finding: "re-check this". A commit carrying `Checked: <id>` clears it. Findings are computed from Git every time, so there is no separate record to keep in sync.
 - A bad commit that gets published is never rewritten. An override says how to read it instead.
@@ -52,7 +52,7 @@ These explain why the rules look the way they do. A new problem should be solved
 - **A5.** In a shallow clone, the boundary commit still lists its parents and `cat-file` reports those parents as missing.
 - **A6.** A commit made with `--allow-empty` has the same tree as its parent.
 - **A7.** SHA-1 collisions do not occur in this repository. Hardened SHA-1 in Git detects the known attacks; this is the same assumption every Git user makes.
-- **A8.** Git runs the `post-commit` hook after every command that creates a commit, including `commit --amend`, `cherry-pick`, `revert` and each commit replayed by `rebase` and cannot be blocked by it. Git runs `post-rewrite` once after a rebase, with the argument `rebase`. Git runs `pre-push` before updating any remote ref, passes `<local ref> <local sha> <remote ref> <remote sha>` lines on stdin and aborts the push if the hook exits non-zero.
+- **A8.** Git runs the `post-commit` hook after `commit`, including `commit --amend`, after `cherry-pick` and `revert` and after each commit `rebase` replays, and cannot be blocked by it. `git merge`, `git am` and `rebase --apply` make commits without it, running other hooks. A rebase keeps its state in a `rebase-merge` or `rebase-apply` folder of the repository until it ends, and at the end runs `post-rewrite` once, with the argument `rebase`, while that folder still exists. Git runs `pre-push` before updating any remote ref, passes `<local ref> <local sha> <remote ref> <remote sha>` lines on stdin and aborts the push if the hook exits non-zero.
 
 A1–A6 were checked against Git 2.50.1 and A8 against Git 2.54.0 (§19).
 
@@ -70,7 +70,7 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 ## 5. Definitions
 
-**Chain.** For a commit `h`, the chain is `c_0, …, c_n` where `c_n = h`, `c_{i-1}` is the first parent of `c_i` and `c_0` has no parents. The build operates on the chain of `HEAD`. Under P2 every commit on it has at most one parent.
+**Chain.** For a commit `h`, the chain is `c_0, …, c_n` where `c_n = h`, `c_{i-1}` is the first parent of `c_i` and `c_0` has no parents. The build operates on the chain of `HEAD`. `pre-push` checks the chain of each commit it pushes in the same way (§14.3), so wherever this document says `HEAD`, it means the tip of the chain being checked. Under P2 every commit on it has at most one parent.
 
 **Parent tree.** `tree(p)` for the first parent `p` of `c` or the empty tree when `c` is a root commit.
 
@@ -415,7 +415,7 @@ Recording outcomes:
 
 Extraction uses a constant number of Git processes:
 
-1. `git rev-parse --show-object-format --is-shallow-repository --verify --quiet HEAD` answers three questions at once. The object format must be `sha1` (P3), the repository must not be shallow, and the third line is the starting commit.
+1. `git rev-parse --show-object-format --is-shallow-repository --verify --quiet HEAD` answers three questions at once. The object format must be `sha1` (P3), the repository must not be shallow, and the third line is the starting commit. For a commit that `pre-push` is given, `<sha>^{commit}` takes the place of `HEAD`, so a pushed tag gives the commit it names, and a name that gives no commit fails.
 2. If `HEAD` does not resolve, `rev-parse` exits 1, which it also does when `HEAD`'s branch exists but is damaged. `git symbolic-ref --quiet --no-recurse HEAD` names the branch and `git show-ref --exists <branch>` (Git 2.43) must exit 2, meaning the branch does not exist: `HEAD` is unborn and the chain is empty. Anything else fails, so a damaged repository never reads as an empty one.
 3. One `git cat-file --batch` process serves every object read.
 
@@ -495,7 +495,7 @@ A cache file that fails to load is discarded entirely. Writes go to a temporary 
 
 ## 14. Local checks and CLI
 
-Every local check runs the same fold and rules as the build, on real objects (Principle 1). The hooks call `bun dot check`.
+Every local check runs the same fold and rules as the build, on real objects (Principle 1), and reaches its verdict through the same function. `bun dot check` checks what the build checks: every commit on the chain against §6–9, then the dots at its tip against the content rules (ARCHITECTURE.md §15.3). `bun run check`, and so CI, runs it on `HEAD`. The hooks run `bun dot check --hook <name>`, passing on the arguments and input Git gives them.
 
 ### 14.1 CLI
 
@@ -509,18 +509,18 @@ If validation fails the CLI does not commit. Under P5 nothing changes the index 
 
 ### 14.2 post-commit and post-rewrite
 
-`.husky/post-commit` runs after every commit, however it was made (A8). It runs the fold on `HEAD` and reports:
+`.husky/post-commit` runs after each commit that `commit`, `cherry-pick`, `revert` or `rebase` makes (A8). It runs the fold on `HEAD` and reports:
 
-- Rule violations in commits not yet on the remote's `main`, with the likely fix (usually `git commit --amend`).
+- Every problem the build would report, wherever it is on the chain, with how to correct it: a commit not yet pushed is amended or rebased; on the remote's `main`, a problem with what `HEAD` holds is fixed by a new commit and one in an earlier commit by an override (§9). A problem in a published commit fails the build and stops every push until it is corrected, so it is reported as soon as it is known.
 - Commits that change dot files without being editorial, which will not appear as moments.
 - Findings created by the commit and the number outstanding.
 - Discovery hints for dots changed in the commit (ARCHITECTURE.md §11).
 
-It never blocks. While a rebase is in progress it stays quiet; `.husky/post-rewrite` reports once when its argument is `rebase`.
+It never blocks. While a rebase is in progress, which its `rebase-merge` or `rebase-apply` folder shows, it stays quiet; `.husky/post-rewrite` reports once when its argument is `rebase`. After `commit --amend` post-commit has already reported, so `post-rewrite` with `amend` does nothing. A commit made by `git merge`, `git am` or `rebase --apply` is first reported after a later commit or by `pre-push`.
 
 ### 14.3 pre-push
 
-`.husky/pre-push` reads the pushed refs from stdin (A8). For each ref with a non-zero local SHA, it runs the fold on that commit's chain, with overrides read from that commit and exits non-zero on any violation. This is the local gate: what it accepts, the build accepts (T9).
+`.husky/pre-push` reads the pushed refs from stdin (A8). For each ref with a non-zero local SHA, it checks that commit's chain as the build would, with overrides read from that commit and the content rules applied to it, and exits non-zero on any problem. A tag is checked as the commit it names, and a deletion pushes nothing to check. This is the local gate: what it accepts, the build accepts (T9).
 
 `git push --no-verify` skips it. The build then fails and §9 applies.
 
@@ -664,6 +664,14 @@ Checked against Git 2.54.0 in a scratch repository on 2026-12-03:
 - `post-commit` runs after `commit`, `commit --amend`, `cherry-pick`, `revert`, `merge --squash` followed by `commit` and once per commit replayed by `rebase`. During a rebase the `rebase-merge` directory exists. `post-rewrite` runs once after a rebase with argument `rebase` and after an amend with argument `amend` (A8).
 - `pre-push` receives the ref lines on stdin and a non-zero exit leaves the remote unchanged (A8).
 
+Checked against Git 2.54.0 in scratch repositories on 2026-12-06, for A8 and §14.2:
+
+- `git merge --no-ff` ran `post-merge` and not `post-commit`. `git am` and `rebase --apply` ran `post-applypatch` for each commit instead.
+- During a rebase, `post-commit` ran for each replayed commit with the `rebase-merge` folder present, and `post-rewrite` then ran once with `rebase` while the folder was still there; with `rebase --apply` the folder is `rebase-apply`. The same held for an interactive rebase stopped to amend a commit, a rebase that stopped for a conflict and `pull --rebase`. Amending while a rebase is stopped runs `post-commit` and `post-rewrite` with `amend`, both with the folder present.
+- `cherry-pick` of several commits runs `post-commit` after each, with a `sequencer` folder present, and no hook once at the end.
+
+Checked with Bun 1.4.4 on 2026-12-06, for the hooks: `bun --silent dot` runs the `dot` script without printing the command or a line about its exit code, and passes on its arguments, input and exit code. Bun runs a script from the folder of the nearest `package.json`, which in a hook is the repository's root.
+
 Checked against Git 2.54.0 in scratch repositories on 2026-12-05, for §12.1:
 
 - `git rev-parse --show-object-format --is-shallow-repository --verify --quiet HEAD` prints all three answers. With an unborn `HEAD` it prints the first two and exits 1. With `HEAD` naming a commit that is not in the repository, it prints that SHA and exits 0, so `cat-file` then reports it missing.
@@ -754,6 +762,7 @@ Not yet verified:
 | O1–O4 checked only the values in the overrides file | O1 also fixes its form: UTF-8 JSON, a list of objects with only known keys, no key repeated, every value text (§9.1) | JSON keeps the last of two equal keys silently and an unknown key would be ignored, so an entry could say less than it seems to |
 | H1 required an overridden `HEAD` to be well-formed, and H3 checked the overrides file | H1 checks the overrides file; G3 covers `HEAD` (§8.4) | No override can name the commit that holds it (§9.1), so the old H1 could never fail |
 | No rule about formatters | P5 | Committed text is what the author wrote; T9 holds for the CLI |
+| `post-commit` reported problems only in commits not yet on the remote's `main` | It reports every problem the build would, with how to correct it (§14.2) | A problem anywhere on the chain fails the build and stops every push, so hiding it only delays the news; and the hook needs no idea of which remote is published |
 | Guarantees assumed the rule code never changes | §18 | Rule changes are checked against all history and made by addition |
 | Ids could be `index` | `index` is reserved: never an id or an asset's name (§5, W3) | Vercel also serves anything stored as `<path>/index` at `<path>`, so a dot named `index` replaced the homepage (§19) |
 | H2 read the top level of `src/app/`, looking through route groups | H2 also looks through slots and checks what the dot route's folder serves | Verified against Next.js: a slot can add a URL and a route inside `[id]/` silently replaced a dot's asset (§19) |

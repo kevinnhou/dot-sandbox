@@ -1,0 +1,113 @@
+// `bun dot check` (ARCHITECTURE.md §18.2): the build's checks, history and
+// content together, run from the command line on a repository's commits.
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { checkChain, renderVerdict } from "@/lib/check";
+import { openGit } from "@/lib/history/git";
+import type { TestRepo } from "../helpers/repo";
+import { cloneRepo, createRepo, PROJECT } from "../helpers/repo";
+
+const CLI = join(PROJECT, "scripts", "dot.ts");
+
+/** What --debug adds: the Git processes, then each stage's time. */
+const DEBUG_REPORT =
+  /^Git processes: 2\n {2}git rev-parse .* HEAD\n {2}git cat-file --batch\nStages, for a chain of 2 commits:\n {2}read Git +\d+\.\d ms\n {2}history rules +\d+\.\d ms\n {2}content rules +\d+\.\d ms\n$/u;
+
+/** Runs the CLI in the repository, as `bun dot` would. */
+function dot(repo: TestRepo, ...args: string[]) {
+  const result = spawnSync("bun", [CLI, ...args], {
+    cwd: repo.dir,
+    env: repo.env,
+    input: "",
+  });
+  return {
+    code: result.status,
+    stderr: result.stderr.toString(),
+    stdout: result.stdout.toString(),
+  };
+}
+
+const thought = (title: string, extra = "") =>
+  `---\nkind: thought\ntitle: ${title}\nborn: 2026-12-06\n${extra}---\nText.\n`;
+
+/** A dot, then a revise of it that gives no reason, which breaks R4. */
+function withMistake(repo: TestRepo): void {
+  repo.write("dots/a.mdx", thought("A"));
+  repo.commit("dot: A\n\nDot: a\n");
+  repo.write("dots/a.mdx", thought("A", "confidence: 200\n"));
+  repo.commit("revise: A\n\nDot: a\n");
+}
+
+describe("bun dot check", () => {
+  test("accepts a history that keeps every rule, saying what it checked", () => {
+    using repo = createRepo();
+    repo.write("dots/a.mdx", thought("A"));
+    repo.commit("dot: A\n\nDot: a\n");
+    repo.write("README.md", "Hello\n");
+    repo.commit("docs: add a readme\n");
+    expect(dot(repo, "check")).toEqual({
+      code: 0,
+      stderr: "",
+      stdout: "Checked 2 commits and 1 dot: no problems.\n",
+    });
+  });
+
+  test("rejects a history the build would reject, listing every problem, history and content alike", async () => {
+    using repo = createRepo();
+    withMistake(repo);
+    const verdict = await checkChain(openGit({ cwd: repo.dir, env: repo.env }));
+    expect(verdict.problems.map((p) => p.rule)).toEqual(["R4", "C1"]);
+    const { code, stdout } = dot(repo, "check");
+    expect(code).toBe(1);
+    expect(stdout).toBe(`${renderVerdict(verdict)}\n`);
+    expect(stdout).toEndWith(
+      "2 problems in 1 commit. A commit that is not pushed yet can be amended, or rebased if it is further back. A commit on the remote's `main` is never rewritten: fix what HEAD holds in a new commit, and correct an earlier commit with an override (VERSION_CONTROL.md §9).\n"
+    );
+  });
+
+  test("has nothing to check in an empty repository", () => {
+    using repo = createRepo();
+    expect(dot(repo, "check")).toEqual({
+      code: 0,
+      stderr: "",
+      stdout: "No commits yet, so there is nothing to check.\n",
+    });
+  });
+
+  test("fails on a shallow clone, saying why", () => {
+    using source = createRepo();
+    withMistake(source);
+    using shallow = cloneRepo(source.dir, { depth: 1 });
+    const { code, stderr, stdout } = dot(shallow, "check");
+    expect(code).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toStartWith(
+      "[dot] incomplete history: this is a shallow clone"
+    );
+  });
+
+  test("with --debug, also prints each Git process and how long each stage took", () => {
+    using repo = createRepo();
+    withMistake(repo);
+    const { code, stderr } = dot(repo, "check", "--debug");
+    expect(code).toBe(1);
+    expect(stderr).toMatch(DEBUG_REPORT);
+  });
+
+  test("refuses a command, option or argument it does not have", () => {
+    using repo = createRepo();
+    for (const args of [
+      [],
+      ["chek"],
+      ["check", "HEAD"],
+      ["check", "--fast"],
+      ["check", "--hook", "pre-commit"],
+    ]) {
+      const { code, stderr, stdout } = dot(repo, ...args);
+      expect([code, stdout]).toEqual([2, ""]);
+      expect(stderr).toContain("\n\nUsage: bun dot check");
+    }
+    expect(dot(repo, "--help")).toMatchObject({ code: 0, stderr: "" });
+  });
+});

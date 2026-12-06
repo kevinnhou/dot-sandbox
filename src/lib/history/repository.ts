@@ -14,13 +14,17 @@ export class HistoryError extends Error {
 const ABSENT = 2;
 
 /**
- * The commit `HEAD` names, or `undefined` when `HEAD` is unborn, which gives
- * an empty chain. Throws HistoryError unless the repository uses SHA-1
- * objects and is not shallow.
+ * The commit a chain ends at: the one `tip` names, such as a commit that
+ * pre-push is given, or else `HEAD`'s. A tag gives the commit it names.
+ * `undefined` when `HEAD` is unborn, which gives an empty chain. Throws
+ * HistoryError unless the repository uses SHA-1 objects and is not shallow.
  */
-export async function findHead(git: Git): Promise<string | undefined> {
-  // One process answers all three questions. A HEAD that does not resolve
-  // exits 1 after printing the first two answers.
+export async function findTip(
+  git: Git,
+  tip?: string
+): Promise<string | undefined> {
+  // One process answers all three questions. A revision that does not
+  // resolve exits 1 after printing the first two answers.
   const result = await git.run(
     [
       "rev-parse",
@@ -28,7 +32,7 @@ export async function findHead(git: Git): Promise<string | undefined> {
       "--is-shallow-repository",
       "--verify",
       "--quiet",
-      "HEAD",
+      tip === undefined ? "HEAD" : `${tip}^{commit}`,
     ],
     [0, 1]
   );
@@ -45,6 +49,11 @@ export async function findHead(git: Git): Promise<string | undefined> {
   }
   if (result.code === 0 && head) {
     return head;
+  }
+  if (tip !== undefined) {
+    throw new HistoryError(
+      `${tip} names no commit, so there is no chain to check`
+    );
   }
   return await confirmUnborn(git);
 }

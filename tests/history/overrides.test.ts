@@ -3,6 +3,8 @@
 // Problems read as "<commit number> <rule> <problem>", numbered from 0.
 import { describe, expect, test } from "bun:test";
 import { check } from "@/lib/history/check";
+import { extract } from "@/lib/history/extract";
+import { openGit } from "@/lib/history/git";
 import { renderProblems } from "@/lib/history/problems";
 import type { Tree } from "../helpers/import";
 import { importHistory } from "../helpers/import";
@@ -220,6 +222,26 @@ describe("H1", () => {
 });
 
 describe("an override", () => {
+  test("is read from the commit being checked, as pre-push checks each commit it pushes", async () => {
+    using repo = withMistake();
+    const fixed = override(repo, [
+      {
+        commit: repo.mistake,
+        message: REASON,
+        note: "Pushed without a reason.",
+      },
+    ]);
+    repo.write("README.md", "Hello\n");
+    repo.commit("docs: add a readme\n");
+    const at = async (tip?: string) =>
+      check(
+        await extract(openGit({ cwd: repo.dir, env: repo.env }), tip)
+      ).problems.map((p) => p.rule);
+    expect(await at(repo.mistake)).toEqual(["R4"]);
+    expect(await at(fixed)).toEqual([]);
+    expect(await at()).toEqual([]);
+  });
+
   test("with a message reads the commit with it, normalised", async () => {
     using repo = withMistake();
     override(repo, [

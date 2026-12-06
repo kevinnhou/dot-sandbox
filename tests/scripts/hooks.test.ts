@@ -1,0 +1,301 @@
+// The Git hooks (VERSION_CONTROL.md §14.2–14.3), run by Git itself in test
+// repositories exactly as this project runs them: `.husky/<name>` calling
+// `bun dot check --hook <name>`. post-commit and post-rewrite report what the
+// build would reject, and pre-push stops it.
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { TestRepo } from "../helpers/repo";
+import { cloneRepo, createRepo, gitEnv, PROJECT } from "../helpers/repo";
+
+/** Each hook starts Bun, so a test that makes many commits takes a while. */
+const SLOW = { timeout: 30_000 };
+
+const REPORT = "[dot] The build would reject this history.";
+const STOPPED = "[dot] Push stopped: the build would reject";
+
+const text = (title: string, body = "Text.\n") =>
+  `---\nkind: thought\ntitle: ${title}\nborn: 2026-12-06\n---\n${body}`;
+
+/** Stages everything and commits it, giving what the hooks printed. */
+function commit(repo: TestRepo, message: string, ...args: string[]): string {
+  repo.git(["add", "--all"]);
+  const result = repo.run(
+    ["commit", "--quiet", "--cleanup=verbatim", "--file=-", ...args],
+    message
+  );
+  expect(result.code).toBe(0);
+  return result.stderr;
+}
+
+/** How many times the post-commit and post-rewrite report appears. */
+const reports = (output: string) => output.split(REPORT).length - 1;
+
+/** The line a problem is listed under: its commit's short SHA and subject. */
+const heading = (repo: TestRepo, revision = "HEAD") =>
+  repo.git(["log", "-1", "--format=%h %s", revision]).trim();
+
+/** A repository with the hooks on, holding `a` as its first dot. */
+function withA(): TestRepo {
+  const repo = createRepo({ hooks: true });
+  repo.write("dots/a.mdx", text("A"));
+  commit(repo, "dot: A\n\nDot: a\n");
+  return repo;
+}
+
+/** A revise of `a` that gives no reason, which breaks R4. */
+function reviseWithoutReason(repo: TestRepo, body = "Better.\n"): string {
+  repo.write("dots/a.mdx", text("A", body));
+  return commit(repo, "revise: A\n\nDot: a\n");
+}
+
+describe("post-commit", () => {
+  test("reports a commit the build would reject, and nothing for one it accepts", () => {
+    using repo = withA();
+    repo.write("dots/b.mdx", text("B"));
+    expect(commit(repo, "dot: B\n\nDot: b\n")).toBe("");
+
+    const output = reviseWithoutReason(repo);
+    expect(output).toStartWith(`${REPORT}\n\n${heading(repo)}\n  R4 (§8.2)`);
+    expect(reports(output)).toBe(1);
+    // It reports, but cannot stop the commit.
+    expect(heading(repo)).toEndWith("revise: A");
+  });
+
+  test(
+    "reports after an amend, once",
+    () => {
+      using repo = withA();
+      reviseWithoutReason(repo);
+      const output = commit(repo, "revise: A, again\n\nDot: a\n", "--amend");
+      expect(output).toStartWith(`${REPORT}\n\n${heading(repo)}\n  R4`);
+      expect(reports(output)).toBe(1);
+      // Amending in the reason leaves nothing to report.
+      expect(
+        commit(repo, "revise: A\n\nSaid better.\n\nDot: a\n", "--amend")
+      ).toBe("");
+    },
+    SLOW
+  );
+
+  test(
+    "reports after a cherry-pick",
+    () => {
+      using repo = withA();
+      repo.git(["switch", "--quiet", "-c", "side"]);
+      reviseWithoutReason(repo);
+      repo.git(["switch", "--quiet", "main"]);
+      const result = repo.run(["cherry-pick", "side"]);
+      expect(result.code).toBe(0);
+      expect(result.stderr).toContain(`${REPORT}\n\n${heading(repo)}\n  R4`);
+    },
+    SLOW
+  );
+
+  test(
+    "reports after a revert",
+    () => {
+      using repo = withA();
+      // Reverting the dot's own commit deletes it, which G4 forbids.
+      const result = repo.run(["revert", "--no-edit", "HEAD"]);
+      expect(result.code).toBe(0);
+      expect(result.stderr).toContain(`${REPORT}\n\n${heading(repo)}\n  G4`);
+    },
+    SLOW
+  );
+});
+
+describe("post-rewrite", () => {
+  test(
+    "reports once after a rebase, during which post-commit stays quiet",
+    () => {
+      using repo = withA();
+      repo.git(["switch", "--quiet", "-c", "side"]);
+      reviseWithoutReason(repo);
+      repo.write("README.md", "Hello\n");
+      commit(repo, "docs: add a readme\n");
+      repo.git(["switch", "--quiet", "main"]);
+      repo.write("dots/b.mdx", text("B"));
+      commit(repo, "dot: B\n\nDot: b\n");
+      repo.git(["switch", "--quiet", "side"]);
+
+      // Two commits are replayed, each with its own post-commit, then
+      // post-rewrite runs once.
+      const result = repo.run(["rebase", "main"]);
+      expect(result.code).toBe(0);
+      expect(reports(result.stderr)).toBe(1);
+      expect(result.stderr).toContain(
+        `${REPORT}\n\n${heading(repo, "HEAD~1")}`
+      );
+    },
+    SLOW
+  );
+
+  test(
+    "stays quiet after a rebase that leaves nothing to report",
+    () => {
+      using repo = withA();
+      repo.git(["switch", "--quiet", "-c", "side"]);
+      repo.write("README.md", "Hello\n");
+      commit(repo, "docs: add a readme\n");
+      repo.git(["switch", "--quiet", "main"]);
+      repo.write("dots/b.mdx", text("B"));
+      commit(repo, "dot: B\n\nDot: b\n");
+      repo.git(["switch", "--quiet", "side"]);
+      expect(repo.run(["rebase", "--quiet", "main"])).toMatchObject({
+        code: 0,
+        stderr: "",
+      });
+    },
+    SLOW
+  );
+});
+
+/** A bare repository for pushing to, as `origin`. */
+function withRemote(repo: TestRepo) {
+  const root = mkdtempSync(join(tmpdir(), "dot-test-"));
+  const dir = join(root, "remote.git");
+  const env = gitEnv(join(root, "home"));
+  const git = (...args: string[]) =>
+    spawnSync("git", args, { cwd: root, env }).stdout.toString().trim();
+  git("init", "--quiet", "--bare", dir);
+  repo.git(["remote", "add", "origin", dir]);
+  return {
+    dir,
+    /** What the remote's ref names, or "" if it has no such ref. */
+    sha: (ref: string) =>
+      git("--git-dir", dir, "rev-parse", "--verify", "--quiet", ref),
+    [Symbol.dispose]: () => rmSync(root, { force: true, recursive: true }),
+  };
+}
+
+const push = (repo: TestRepo, ...args: string[]) =>
+  repo.run(["push", "--quiet", "origin", ...args]);
+
+describe("pre-push", () => {
+  test(
+    "lets through a push the build would accept",
+    () => {
+      using repo = withA();
+      using remote = withRemote(repo);
+      expect(push(repo, "main")).toMatchObject({ code: 0, stderr: "" });
+      expect(remote.sha("main")).toBe(repo.sha());
+    },
+    SLOW
+  );
+
+  test(
+    "stops a push the build would reject, leaving the remote as it was",
+    () => {
+      using repo = withA();
+      using remote = withRemote(repo);
+      push(repo, "main");
+      const before = remote.sha("main");
+      reviseWithoutReason(repo);
+
+      const result = push(repo, "main");
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toStartWith(
+        `${STOPPED} main.\n\n${heading(repo)}\n  R4 (§8.2)`
+      );
+      expect(remote.sha("main")).toBe(before);
+    },
+    SLOW
+  );
+
+  test(
+    "checks the commit pushed, not HEAD",
+    () => {
+      using repo = withA();
+      using remote = withRemote(repo);
+      reviseWithoutReason(repo);
+      repo.git(["switch", "--quiet", "--detach", "HEAD~1"]);
+
+      expect(push(repo, "main").stderr).toStartWith(`${STOPPED} main.`);
+      expect(push(repo, "HEAD:refs/heads/earlier").code).toBe(0);
+      expect(remote.sha("earlier")).toBe(repo.sha());
+    },
+    SLOW
+  );
+
+  test(
+    "reads the overrides the pushed commit holds",
+    () => {
+      using repo = withA();
+      using remote = withRemote(repo);
+      reviseWithoutReason(repo);
+      const mistake = repo.sha();
+      repo.write(
+        "vcs/overrides.json",
+        JSON.stringify([
+          {
+            commit: mistake,
+            message: "revise: A\n\nSaid better.\n\nDot: a\n",
+            note: "Pushed without a reason.",
+          },
+        ])
+      );
+      commit(repo, "chore: give the revise its reason\n");
+      expect(push(repo, "main").code).toBe(0);
+      expect(remote.sha("main")).toBe(repo.sha());
+    },
+    SLOW
+  );
+
+  test(
+    "checks the commit a pushed tag names",
+    () => {
+      using repo = withA();
+      using remote = withRemote(repo);
+      reviseWithoutReason(repo);
+      repo.git(["tag", "--annotate", "--message=Tagged", "mistake"]);
+      expect(push(repo, "mistake").stderr).toStartWith(
+        `${STOPPED} refs/tags/mistake.`
+      );
+      expect(remote.sha("mistake")).toBe("");
+    },
+    SLOW
+  );
+
+  test(
+    "deletes a branch without checking anything",
+    () => {
+      using repo = withA();
+      using remote = withRemote(repo);
+      reviseWithoutReason(repo);
+      expect(push(repo, "--no-verify", "main:side").code).toBe(0);
+      expect(push(repo, "--delete", "side")).toMatchObject({ code: 0 });
+      expect(remote.sha("side")).toBe("");
+    },
+    SLOW
+  );
+
+  test(
+    "is skipped by --no-verify, and the build then fails",
+    () => {
+      using repo = withA();
+      using remote = withRemote(repo);
+      reviseWithoutReason(repo);
+      expect(push(repo, "--no-verify", "main")).toMatchObject({
+        code: 0,
+        stderr: "",
+      });
+      expect(remote.sha("main")).toBe(repo.sha());
+
+      // A fresh full clone, as CI checks out what was pushed.
+      using ci = cloneRepo(remote.dir);
+      const check = spawnSync(
+        "bun",
+        [join(PROJECT, "scripts", "dot.ts"), "check"],
+        { cwd: ci.dir, env: ci.env }
+      );
+      expect(check.status).toBe(1);
+      expect(check.stdout.toString()).toStartWith(
+        `${heading(ci)}\n  R4 (§8.2)`
+      );
+    },
+    SLOW
+  );
+});
