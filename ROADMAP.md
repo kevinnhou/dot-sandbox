@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, Step 5.0. Phases 0 to 4 are done, and so is the [check-up after Phase 4](#check-up-after-phase-4).
-> **Next action:** Step 5.0: settle the open questions in the Phase 5 spec. Then Step 5.1, after the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)).
+> **Where I am:** Phase 5, Step 5.0. Phases 0 to 4 are done, and so is the [check-up after Phase 4](#check-up-after-phase-4), apart from what it [left](#left-from-the-check-up).
+> **Next action:** The items left from the check-up, starting with the four that need the author. Then Step 5.0: settle the open questions in the Phase 5 spec. Then Step 5.1, after the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)).
 
 ## In short
 
@@ -237,7 +237,29 @@ Before Phase 5, seven reviews read everything built so far: the history reader, 
 - [x] The coverage test checks that each rule's rejecting test expects that rule's problem and each accepting test expects something, and that every id the documents mention is defined. New tests close each gap a mutation run found.
 - [x] The engineering rules moved to ARCHITECTURE.md §18.4, and the docs were corrected where they had drifted.
 
-What it found for Phase 5 is Step 5.0 below; smaller items are in the friction log.
+What it found for Phase 5 is Step 5.0 below; smaller items are in the friction log, each moved to a phase.
+
+#### Left from the check-up
+
+Needs the author:
+
+- [ ] Vercel refuses a bad commit: push one past the hook to a throwaway branch (`git push --no-verify`), see its preview fail, then delete the branch. The permission system stops Claude from making that push.
+- [ ] Vercel runs the `build` script, not plain `next build`: its build log for `7bd9d1d` shows "Checked 53 commits and 6 dots: no problems." If it does not, set the build command in Vercel's dashboard.
+- [ ] The two settings of the repository setup checklist that no record shows: email on failed builds, and squash merging and merge commits off (VERSION_CONTROL.md §19).
+- [ ] Whether the stack keeps "selected fumadocs-core 16 helpers" (ARCHITECTURE.md §14.1). Nothing uses or plans them since fumadocs-mdx was ruled out.
+
+Smaller fixes:
+
+- [ ] `bun dot check` says "no problems" while ignoring uncommitted edits. Say that it checked `HEAD`.
+- [ ] Parse reads `0.1e-400` as `0`, silently changing a value, which rule 4 of VERSION_CONTROL.md §5 exists to prevent. It changes which files parse, so it is decided before go-live.
+- [ ] Hook tests for `git merge`, `rebase --apply`, a rebase that stops for a conflict and is continued, and the CLI run from a subfolder (VERSION_CONTROL.md A8).
+- [ ] A test that dots sharing an id and continuing the same target agree between the incremental check and the check from scratch (W5 with W8).
+- [ ] A test that plants hostile personal Git settings and shows test repositories ignore them, and one that runs the CLI in an ordinary user's environment rather than the tests' own.
+- [ ] The metadata test compares only which files Next.js treats as metadata. It should also compare the address each serves, where each may sit and the suffix added in route groups.
+- [ ] Only the number of Git processes shows that extraction stays linear in commits; nothing tests its time.
+- [ ] Stale text: the "about 7 s decoding 160 KB trees" timing in ARCHITECTURE.md §17 and VERSION_CONTROL.md §19 describes the reader before unchanged entries were skipped. ARCHITECTURE.md §14.1 says every page is prerendered, where §16 excepts the search function, and §18.2 says last-revisited age is browsable with `bun dot find`, which Phase 6 makes a basic search.
+- [ ] Readability: VERSION_CONTROL.md §8–12 use symbols such as `⊥`, `Δ` and `⊄`. Add a line in plain words under each family of rules.
+- [ ] Nits: CI sets no `timeout-minutes`; `.gitattributes` fixes line endings for `.mdx` files only, so a text asset such as an SVG can arrive with CRLF; `!!float 1` fails with an unclear message.
 
 ## Phase 5: Moments, findings and speed
 
@@ -254,7 +276,15 @@ The check-up found questions that §10–13 and §17 leave open. Each is answere
 - [ ] Word diffs: where they are computed and kept, so that `history.json` stays small and `post-commit` never pays for them.
 - [ ] Deferrals: the state is the test, so a revert to the deferred state brings the deferral back, and the deferring commit must be editorial after overrides. The §11.3 table lists `revise` with `Defer:` too.
 - [ ] Ids for the §11.3 outcomes, and a test form for guarantees, so that the coverage test can check both.
-- [ ] Which parts of `history.json` this phase fixes (moments, findings, their order) and which Phase 7 decides.
+- [ ] Which parts of `history.json` this phase fixes (moments, findings, their order) and which Phase 7 decides. Order is chain order throughout, and "last revisited" is the latest moment in chain order, not the latest time.
+- [ ] No silent acknowledgement (T12): quotes compare as written, so rewrapping a quote, or removing an edge and adding it back, starts a new baseline. Compare quotes after normalising, or list the gap in ARCHITECTURE.md §20.1. The §11.3 row for "still holds" says that a quote that has gone is requoted, not checked (K3).
+- [ ] A baseline or `since` can be a maintenance commit, which has no moment page. A finding records its commits and whether each is a moment, and the §11.3 table's "revise" means any commit.
+- [ ] A dependant that is itself withdrawn keeps its findings, marked and left out of the counts. `withdrawn` applies to `continues` as well as `assumes`.
+- [ ] What `post-commit` and `bun dot check` print about findings, including nothing when nothing is new or outstanding, and which maintenance commits that change dots they report. Findings never count as problems, so exit codes stay as they are.
+- [ ] Findings and `history.json` are produced only when the chain has no problems, and §12.5's cost covers a target with many dependants.
+- [ ] T3 says every commit "can be checked out and built", but the content rules apply only at `HEAD`: it means well-formed. T1's classes overlap where overrides apply: state them as a partition by classification.
+- [ ] A cache entry carries its shape, so that a change to `Reading` or `Facts` without a new reading cannot load stale values. `diff` is pinned exactly and joins the readings.
+- [ ] What happens if `post-commit` misses its one-second target, and what go-live freezes: the trailers and K1–K4 are permanent once real commits use them, while `rel`, `since` and the shapes of moments and findings stay cheap to change.
 
 **Step 5.1: Moments**
 
