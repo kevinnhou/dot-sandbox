@@ -103,6 +103,39 @@ describe("H2", () => {
     ]);
   });
 
+  test("accepts the dot route in a route group, and dynamic routes under /-/", async () => {
+    expect(
+      await routeProblems({
+        ...SAFE_SITE,
+        "src/app/(site)/[id]/page.tsx": "",
+        "src/app/-/[...rest]/page.tsx": "",
+        "src/app/-/[[...maybe]]/page.tsx": "",
+      })
+    ).toEqual([]);
+  });
+
+  test("rejects a dynamic folder at the top of the site other than the dot route", async () => {
+    expect(
+      await routeProblems({
+        ...SAFE_SITE,
+        "src/app/(group)/[name]/page.tsx": "",
+        "src/app/[...rest]/page.tsx": "",
+        "src/app/[[...maybe]]/page.tsx": "",
+        "src/app/[slug]/page.tsx": "",
+      })
+    ).toEqual([
+      "H2 `src/app/(group)/[name]` is a dynamic route that serves every address, a dot's included.",
+      "H2 `src/app/[...rest]` is a dynamic route that serves every address, a dot's included.",
+      "H2 `src/app/[[...maybe]]` is a dynamic route that serves every address, a dot's included.",
+      "H2 `src/app/[slug]` is a dynamic route that serves every address, a dot's included.",
+    ]);
+    // Without a dot route there is no clash for Next.js to refuse, so the
+    // check is the only one that notices.
+    expect(await routeProblems({ "src/app/[slug]/page.tsx": "" })).toEqual([
+      "H2 `src/app/[slug]` is a dynamic route that serves every address, a dot's included.",
+    ]);
+  });
+
   test("rejects anything in the dot route but its page and asset route", async () => {
     expect(
       await routeProblems({

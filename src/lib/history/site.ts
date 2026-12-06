@@ -144,6 +144,11 @@ export function routeProblems(site: Site): Violation[] {
       found.push(...dotRoute(child, path));
       continue;
     }
+    // A dynamic folder serves any address, including every dot's own.
+    if (child && DYNAMIC.test(name)) {
+      found.push(unsafe.dynamicRoute(path));
+      continue;
+    }
     const served = child ? [name] : metadataServes(name, !grouped);
     for (const segment of served.filter(isId)) {
       found.push(unsafe.route(path, segment));
@@ -154,6 +159,8 @@ export function routeProblems(site: Site): Violation[] {
 
 /** The dot route and the asset route inside it (ARCHITECTURE.md §13.1). */
 const DOT_ROUTE = "[id]";
+/** `[name]`, `[...name]` or `[[...name]]`: a folder that serves any address. */
+const DYNAMIC = /^\[.+\]$/u;
 const ASSET_ROUTE = "[...path]";
 
 /**

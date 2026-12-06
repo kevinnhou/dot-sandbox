@@ -506,6 +506,16 @@ export const unsafe = {
         };
   },
 
+  /** H2: a dynamic folder at the top of the site, other than the dot route. */
+  dynamicRoute(path: string): Violation {
+    return {
+      fix: "Name the dot route `[id]`, and put any other dynamic page under `src/app/-/`, where it cannot serve a dot's address.",
+      ids: [],
+      problem: `${code(path)} is a dynamic route that serves every address, a dot's included.`,
+      rule: "H2",
+    };
+  },
+
   /** H2: something in the dot route that serves an address among the assets. */
   dotRoute(path: string): Violation {
     return {
