@@ -143,6 +143,12 @@ interface GitEntry {
  * as §12.3 says.
  */
 function entriesFromGit(repo: TestRepo, sha: string): Map<string, GitEntry> {
+  // A commit's tree never changes, and each commit is asked about by several
+  // checks, so Git is asked once.
+  const known = trees.get(repo)?.get(sha);
+  if (known) {
+    return known;
+  }
   const entries = new Map<string, GitEntry>();
   const out = repo.gitBytes(["ls-tree", "-r", "-t", "-z", sha, "--", "dots"]);
   for (let start = 0; start < out.length; ) {
@@ -161,8 +167,12 @@ function entriesFromGit(repo: TestRepo, sha: string): Map<string, GitEntry> {
       });
     }
   }
+  trees.set(repo, (trees.get(repo) ?? new Map()).set(sha, entries));
   return entries;
 }
+
+/** What Git said of each commit's tree, by repository. */
+const trees = new WeakMap<TestRepo, Map<string, Map<string, GitEntry>>>();
 
 function splitNames(path: Buffer): string[] {
   const names: string[] = [];

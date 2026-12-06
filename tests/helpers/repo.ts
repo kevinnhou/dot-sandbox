@@ -9,19 +9,23 @@ import {
   appendFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 
 /** This project's root folder, from which tests run its hooks and CLI. */
 export const PROJECT = join(import.meta.dirname, "..", "..");
 
 /** The hooks `bun install` sets up for this project (VERSION_CONTROL.md §14). */
 const HOOKS = ["post-commit", "post-rewrite", "pre-push"];
+
+const SYMBOLIC = /^ref: (?<name>.+)$/u;
+const OBJECT_NAME = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
 /** The committer time of a repository's first commit: 2026-01-01T00:00:00Z. */
 export const FIRST_COMMIT_TIME = Date.UTC(2026, 0, 1) / 1000;
@@ -215,7 +219,16 @@ function makeRepo(
     extraEnv?: Record<string, string>
   ) => gitBytes(args, input, extraEnv).toString();
 
+  // Each commit the helper makes is dated COMMIT_INTERVAL after HEAD, so
+  // the time of each is kept and HEAD is read from the files in `.git`,
+  // which saves two Git processes per commit. Any other HEAD is asked for.
+  const gitDir = join(dir, ".git");
+  const times = new Map<string, number>();
   const nextCommitTime = () => {
+    const known = times.get(readHead(gitDir) ?? "");
+    if (known !== undefined) {
+      return known + COMMIT_INTERVAL;
+    }
     const head = run(["log", "-1", "--format=%ct", "HEAD"]);
     return head.status === 0
       ? Number(head.stdout.toString()) + COMMIT_INTERVAL
@@ -226,10 +239,7 @@ function makeRepo(
   // As in this project, whose `.gitignore` lists `/.next/`: the CLI keeps its
   // caches there (VERSION_CONTROL.md §13), and `git add --all` must not take
   // them.
-  const exclude = resolve(
-    dir,
-    git(["rev-parse", "--git-path", "info/exclude"]).trim()
-  );
+  const exclude = join(gitDir, "info", "exclude");
   ignore(exclude, "/.next/");
   if (hooks === true) {
     linkProjectCli(dir, exclude);
@@ -263,7 +273,8 @@ function makeRepo(
     },
     commit(message, options = {}) {
       git(["add", "--all"]);
-      const date = `@${nextCommitTime()} +0000`;
+      const time = nextCommitTime();
+      const date = `@${time} +0000`;
       const args = [
         "commit",
         "--quiet",
@@ -275,7 +286,9 @@ function makeRepo(
         args.push("--allow-empty");
       }
       git(args, message, { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
-      return git(["rev-parse", "HEAD"]).trim();
+      const sha = readHead(gitDir) ?? git(["rev-parse", "HEAD"]).trim();
+      times.set(sha, time);
+      return sha;
     },
     sha(revision = "HEAD") {
       return git(["rev-parse", "--verify", revision]).trim();
@@ -305,6 +318,22 @@ function installHooks(root: string): string {
     symlinkSync(join(PROJECT, ".githooks", name), join(hooks, name));
   }
   return hooks;
+}
+
+/**
+ * The commit `HEAD` names, read from the files in `gitDir` without starting
+ * Git; undefined where they do not say, such as an unborn branch or a packed
+ * ref, when Git is asked instead.
+ */
+function readHead(gitDir: string): string | undefined {
+  try {
+    const head = readFileSync(join(gitDir, "HEAD"), "utf8").trim();
+    const ref = SYMBOLIC.exec(head)?.groups?.name;
+    const sha = ref ? readFileSync(join(gitDir, ref), "utf8").trim() : head;
+    return OBJECT_NAME.test(sha) ? sha : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Has Git leave the paths matching `pattern` out of `git add --all`. */

@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, Step 5.3. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec, Step 5.1 makes moments and `history.json` and Step 5.2 findings. Step 5.3 has the generator, the caches, the fingerprint and the timings.
-> **Next action:** Step 5.3's last item: keep the test suite quick.
+> **Where I am:** Phase 5, Step 5.4. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec, Step 5.1 makes moments and `history.json`, Step 5.2 findings and Step 5.3 makes them fast.
+> **Next action:** Step 5.4: reviews by hand, in the sandbox, with hand-written commit messages.
 
 ## In short
 
@@ -304,7 +304,7 @@ The check-up found questions that §10–13 and §17 left open. Each is answered
 - [x] A test fingerprints what parse, normalisation, edge extraction and facts return on fixed inputs and compares it with the newest reading, so that changing a reader, not only a package, needs a new `PARSER_VERSION` (see the friction log).
 - [x] `git cat-file --batch-command --buffer` timed against `--batch` on it. It gave no gain through the object reader, so §12.1 keeps `--batch` (see the friction log).
 - [x] Full and incremental extraction timed on it, on this laptop, by `scripts/timings.ts`. Timings are recorded in §19, not pass-or-fail, except one: `post-commit` must finish in under a second with warm caches (ARCHITECTURE.md §17.2). It takes about a third.
-- [ ] The test suite stays quick as it grows: fewer Git processes per test commit, and each seeded history built once (see the friction log).
+- [x] The test suite stays quick as it grows: a helper commit starts two Git processes, not four, the oracle asks Git once about each commit's tree, and each seeded history is built once by the tests that only read it. The suite took 52.7 s and now takes about 44 s, with 29 more tests (see the friction log).
 
 **Step 5.4: Reviews by hand**
 
@@ -520,7 +520,7 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **`post-commit` would have hidden problems in published commits.** The spec had it report only commits not yet on the remote's `main`. A problem in a published commit fails the build and stops every push until an override corrects it, so hiding it only delays the news. *Fixed in the spec: it reports every problem the build would, saying how to correct each (VERSION_CONTROL.md §14.2; Step 4.3).*
 - **Some fixes assume the commit is not pushed yet.** W4 and W5 say to rename a dot, which G4 forbids once it is published; G5 says to add a dot "in a commit of its own", though one `dot:` commit may add several; G1 says to rebase. The closing paragraph of every report says how a published commit is corrected, but the fix lines do not. *Moved to Phase 6, where the review commands reword fixes with what they know of the push.*
 - **`PARSER_VERSION` watched only package versions.** A test fails when the installed `yaml` differs from the newest reading, but nothing fails when the reading code itself changes, and `diff` has no check yet. *Fixed in Phase 5 (Step 5.3): each cache file records a fingerprint of the readers' output on fixed inputs, and a test compares it with the newest reading, so changing a reader, or the shape of what it returns, needs a new reading (VERSION_CONTROL.md §13). `diff` was already checked by the moments test.*
-- **The tests are getting slower.** About 33 seconds, most of it starting Git and Bun: each test commit runs four Git processes, and each seeded history is rebuilt by each file that needs it. Phase 5 adds findings to every hook test and an oracle to every random commit. *Moved to Phase 5, Step 5.3.*
+- **The tests are getting slower.** About 33 seconds, most of it starting Git and Bun: each test commit runs four Git processes, and each seeded history is rebuilt by each file that needs it. Phase 5 adds findings to every hook test and an oracle to every random commit. *Fixed in Phase 5 (Step 5.3): a helper commit starts two processes, not four, it reads its parent's time from what it made, the oracle asks Git once per commit's tree, and the suite went from 52.7 s to about 44 s while gaining 29 tests. What is left is Bun and Git starting, mostly in the hook tests, which run the real hooks.*
 - **The build fetches fonts from Google.** The layout Next.js generated loads its fonts with `next/font/google`, so every build needs Google to answer. *Moved to Phase 8, Step 8.1: the design serves its fonts from the repository.*
 - **Titles and source addresses may hold control characters.** C1 accepts a title with a line break or a zero-width space, and a source URL with a leading space or a tab. *Moved to Phase 8, Step 8.1, when the page first shows them.*
 - **Cold extraction with every dot directly in `dots/` takes 4 s.** Git hands over the 177 KB `dots/` tree for every commit, about 2 GB for 12,000 commits, and a folder layout takes 1.6 s. *No action: only the first build after a change of reading, or in a clone with no caches, pays it, and Vercel keeps `.next/cache/dot/`. If it ever matters, the lever is reading the next commit's trees while the last one is compared (VERSION_CONTROL.md §19).*
