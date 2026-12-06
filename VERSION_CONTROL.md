@@ -531,12 +531,15 @@ Extraction has been measured on a history of 12,000 commits and 3,650 dots (§19
 
 `PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `yaml` or `diff` version. It counts those changes: each adds a reading that names the pinned versions of both packages and the readers' fingerprint, and a test fails if an installed version or the fingerprint differs from the newest reading.
 
-There are two caches, one file each in `.next/cache/dot/` at the root of the working tree being checked:
+There are two caches of history, and a third for the content rules, one file each in `.next/cache/dot/` at the root of the working tree being checked:
 
 | Cache | File | Key | Value |
 | --- | --- | --- | --- |
 | Blob | `blobs.json` | blob sha | `parse(b)`, its edges, the digests of its normalised text and body and whether it is withdrawn |
 | Fact | `facts.json` | commit sha | `Facts` |
+| Body | `bodies.json` | blob sha | What the body was found to use: its links, the components it names and the content rules it breaks whatever else the site holds (ARCHITECTURE.md §15.3) |
+
+The body cache is the content layer's, not history's: it is opened beside the other two and is not read by the fold. Whether a link goes anywhere, and whether a component is registered, depend on the rest of the site at `HEAD`, so they are decided on every run from what the cache holds. Its file records `PARSER_VERSION`, because a body is what `parse` gives, and a fingerprint of its own: a digest of what the body reader returns on fixed bodies, and of the MDX package's version, which a test compares with the one recorded in `src/lib/content/fingerprint.ts`. Changing the reader or the package changes it, with no reading added, because what the content rules find may change in either direction without changing what history means (§18).
 
 Every value is a function of its key and of how history is read, so a key needs no more than the object's SHA; `PARSER_VERSION` and the fingerprint below are recorded once, in the file's header, which also holds a digest of its entries.
 

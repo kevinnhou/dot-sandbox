@@ -1,8 +1,7 @@
 // What every command of the authoring CLI shares (ARCHITECTURE.md §18.2): the
 // context it runs in, how it is declared, and the two ways it can decline.
 import type { ParseArgsConfig } from "node:util";
-import type { Verdict } from "@/lib/check";
-import type { Caches } from "@/lib/history/cache";
+import type { ProjectCaches, Verdict } from "@/lib/check";
 import type { Git } from "@/lib/history/git";
 
 /** Exit codes: everything is right, something is wrong, or the command is. */
@@ -44,7 +43,7 @@ export type Ask = (question: string, fallback?: string) => Promise<string>;
 /** What a command works with. */
 export interface Context {
   ask?: Ask;
-  caches?: Caches;
+  caches?: ProjectCaches;
   /** Checks a chain, keeping its verdict for the debug switch. */
   check: (tip?: string) => Promise<Verdict>;
   /**

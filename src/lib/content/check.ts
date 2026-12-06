@@ -3,17 +3,33 @@
 // said in plain words. Like the history rules, it reads only what HEAD's
 // commit holds.
 import type { z } from "zod";
+import type { Memo } from "@/lib/history/cache";
 import type { Extraction } from "@/lib/history/extract";
-import type { Folded } from "@/lib/history/fold";
+import type { Dot, Folded } from "@/lib/history/fold";
 import type { Problem, Violation } from "@/lib/history/problems";
 import { at, code, content, list } from "@/lib/history/problems";
 import { byCodeUnits } from "@/lib/history/wellformed";
+import { components } from "@/mdx/components";
+import type { Analysis, Place } from "./body";
+import { analyse } from "./body";
 import { frontmatter } from "./frontmatter";
+import type { Dots } from "./links";
+import { resolve } from "./links";
+
+export interface Options {
+  /** What a body was found to use, by the SHA of its text, kept between runs. */
+  analyses?: Memo<Analysis>;
+  /** The names of the components the site has. */
+  components?: ReadonlySet<string>;
+}
+
+const REGISTERED: ReadonlySet<string> = new Set(Object.keys(components));
 
 /** The problems with the dots at HEAD, whose snapshot the fold gives. */
 export function checkContent(
   { chain, texts }: Extraction,
-  { snapshot }: Pick<Folded, "snapshot">
+  { snapshot }: Pick<Folded, "snapshot">,
+  { analyses, components: registered = REGISTERED }: Options = {}
 ): Problem[] {
   const head = chain.at(-1);
   if (!head) {
@@ -23,21 +39,70 @@ export function checkContent(
   const dots = [...snapshot.values()].sort((a, b) =>
     byCodeUnits(a.path, b.path)
   );
+  const assets = new Map<string, ReadonlySet<string>>();
+  const named: Dots = (id) => {
+    const dot = snapshot.get(id);
+    if (!dot) {
+      return;
+    }
+    if (!assets.has(id)) {
+      assets.set(id, new Set(dot.assets.keys()));
+    }
+    return { assets: assets.get(id) as ReadonlySet<string> };
+  };
   for (const dot of dots) {
     const reading = texts.get(dot.text);
     // A text that does not parse, or whose edges are not well-shaped, is W6's.
-    if (!(reading?.parsed.ok && reading.edges?.ok)) {
+    if (!reading?.parsed.ok) {
       continue;
     }
-    const result = frontmatter.safeParse(reading.parsed.frontmatter, {
-      error: plainWords,
-    });
-    if (!result.success) {
-      const issues = result.error.issues.map((issue) => issue.message);
-      found.push(content.frontmatter(dot.path, dot.id, issues));
+    if (reading.edges?.ok) {
+      const result = frontmatter.safeParse(reading.parsed.frontmatter, {
+        error: plainWords,
+      });
+      if (!result.success) {
+        const issues = result.error.issues.map((issue) => issue.message);
+        found.push(content.frontmatter(dot.path, dot.id, issues));
+      }
     }
+    const { body, bodyLine } = reading.parsed;
+    const analysis = analyses?.get(dot.text) ?? analyse(body, bodyLine);
+    analyses?.set(dot.text, analysis);
+    found.push(...bodyViolations(dot, analysis, named, registered));
   }
   return at(head.sha, head.facts.message, found);
+}
+
+/**
+ * C2 and C3 for one body, from what it was found to use: top to bottom, as
+ * a person would read the file.
+ */
+export function bodyViolations(
+  { bundle, id, path }: Pick<Dot, "bundle" | "id" | "path">,
+  { issues, links, uses }: Analysis,
+  dots: Dots,
+  registered: ReadonlySet<string>
+): Violation[] {
+  // Positions are in the text, which a bundle keeps in `index.mdx`.
+  const file = bundle ? `${path}/index.mdx` : path;
+  const found: [Place, Violation][] = [];
+  for (const issue of issues) {
+    found.push([issue, content.body(file, id, issue, issue.says)]);
+  }
+  for (const use of uses) {
+    if (!registered.has(use.name)) {
+      found.push([use, content.component(file, id, use, use.name)]);
+    }
+  }
+  for (const link of links) {
+    const resolved = resolve(link.url, { bundle, id }, dots);
+    if ("problem" in resolved) {
+      found.push([link, content.link(file, id, link, resolved.problem)]);
+    }
+  }
+  return found
+    .sort(([a], [b]) => a.line - b.line || a.column - b.column)
+    .map(([, violation]) => violation);
 }
 
 const TYPES: Record<string, string> = {

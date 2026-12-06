@@ -3,9 +3,8 @@
 // in `scripts/commands/`. `check` is also what the Git hooks run
 // (VERSION_CONTROL.md §14).
 import { parseArgs } from "node:util";
-import type { Verdict } from "@/lib/check";
+import type { ProjectCaches, Verdict } from "@/lib/check";
 import { checkChain, projectCaches, projectRoot } from "@/lib/check";
-import type { Caches } from "@/lib/history/cache";
 import type { Git } from "@/lib/history/git";
 import { GitError, openGit } from "@/lib/history/git";
 import { HistoryError } from "@/lib/history/repository";
@@ -201,7 +200,7 @@ function localDate(): string {
 function debugReport(
   git: Git,
   verdicts: readonly Verdict[],
-  caches?: Caches
+  caches?: ProjectCaches
 ): string {
   const lines = [`Git processes: ${git.processes.length}`];
   for (const args of git.processes) {
@@ -209,6 +208,7 @@ function debugReport(
   }
   if (caches) {
     for (const [name, { hits, misses }] of Object.entries({
+      "bodies' uses": caches.analyses,
       "commits' facts": caches.facts,
       "texts' readings": caches.blobs,
     })) {

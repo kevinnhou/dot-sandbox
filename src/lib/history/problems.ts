@@ -44,6 +44,8 @@ export const RULES = {
   O4: "§9.1",
   H2: "§8.4",
   C1: "ARCHITECTURE.md §15.3",
+  C2: "ARCHITECTURE.md §15.3",
+  C3: "ARCHITECTURE.md §15.3",
 } as const;
 
 export type Rule = keyof typeof RULES;
@@ -651,7 +653,56 @@ export const content = {
       rule: "C1",
     };
   },
+
+  /** C2: an address in a body that names nothing, `problem` saying which and why. */
+  link(
+    path: string,
+    id: string,
+    place: { column: number; line: number },
+    problem: string
+  ): Violation {
+    return {
+      fix: "Link to a dot as `/<id>` and to a file in its bundle as `/<id>/<file>`; `bun dot find <word>` prints links ready to paste. A relative address names a file beside the dot's own text.",
+      ids: [id],
+      problem: `In ${code(path)} at ${position(place)}, ${problem}.`,
+      rule: "C2",
+    };
+  },
+
+  /** C3: a body that is not MDX, or breaks the content rules; `says` says how. */
+  body(
+    path: string,
+    id: string,
+    place: { column: number; line: number },
+    says: string
+  ): Violation {
+    return {
+      fix: "Write Markdown and the components the site has, with plain-data props and no imports, exports or computation (ARCHITECTURE.md §2.6).",
+      ids: [id],
+      problem: `In ${code(path)} at ${position(place)}, ${says}.`,
+      rule: "C3",
+    };
+  },
+
+  /** C3: a component that the site does not have. */
+  component(
+    path: string,
+    id: string,
+    place: { column: number; line: number },
+    name: string
+  ): Violation {
+    return {
+      fix: "Add the component to `src/mdx/` and commit it before the dot that uses it, or write HTML elements, which need nothing.",
+      ids: [id],
+      problem: `In ${code(path)} at ${position(place)}, ${code(`<${name}>`)} is not a component the site has.`,
+      rule: "C3",
+    };
+  },
 };
+
+/** A place in a file, for people. */
+const position = ({ column, line }: { column: number; line: number }) =>
+  `line ${line}, column ${column}`;
 
 /**
  * Where a report's commits stand, which decides how a commit that is already

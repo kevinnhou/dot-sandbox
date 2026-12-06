@@ -5,9 +5,11 @@
 // (VERSION_CONTROL.md T9).
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Analysis } from "./content/body";
 import { checkContent } from "./content/check";
+import { bodyFingerprint } from "./content/fingerprint";
 import type { Caches } from "./history/cache";
-import { CACHE_DIR, openCaches } from "./history/cache";
+import { CACHE_DIR, Cache, openCaches } from "./history/cache";
 import type { Checked, Unwritten } from "./history/check";
 import { check } from "./history/check";
 import type { Extraction } from "./history/extract";
@@ -16,6 +18,7 @@ import type { Git } from "./history/git";
 import type { Problem } from "./history/problems";
 import { code, list, renderProblems, SHORT_SHA } from "./history/problems";
 import type { Finding } from "./history/reviews";
+import { PARSER_VERSION } from "./history/version";
 
 export interface Verdict {
   /** The number of commits on the chain. */
@@ -42,16 +45,46 @@ export interface Verdict {
 }
 
 /**
+ * What is kept between runs: what history is read as (VERSION_CONTROL.md §13)
+ * and, beside it, what each dot's body was found to use, which the content
+ * rules read (ARCHITECTURE.md §15.3). Like the first, the second can spare
+ * work and never change a verdict.
+ */
+export interface ProjectCaches extends Caches {
+  analyses: Cache<Analysis>;
+}
+
+/** The caches in `dir`, filled by the readers running now. */
+export async function openProjectCaches(dir: string): Promise<ProjectCaches> {
+  const [history, analyses] = await Promise.all([
+    openCaches(dir),
+    Cache.open<Analysis>(join(dir, "bodies.json"), {
+      fingerprint: bodyFingerprint(),
+      parser: PARSER_VERSION,
+    }),
+  ]);
+  return {
+    ...history,
+    analyses,
+    save: async () => {
+      await Promise.all([history.save(), analyses.save()]);
+    },
+  };
+}
+
+/**
  * The caches of the project that holds `cwd`, in `.next/cache/dot/` at its
  * root (VERSION_CONTROL.md §13): the nearest folder from `cwd` up that holds
  * a `.git`, a folder or the file of a linked worktree. None for a repository
  * without a working tree, which has no `.next/` to keep them in.
  */
-export async function projectCaches(cwd: string): Promise<Caches | undefined> {
+export async function projectCaches(
+  cwd: string
+): Promise<ProjectCaches | undefined> {
   const root = projectRoot(cwd);
   return root === undefined
     ? undefined
-    : await openCaches(join(root, CACHE_DIR));
+    : await openProjectCaches(join(root, CACHE_DIR));
 }
 
 /**
@@ -76,7 +109,7 @@ export function projectRoot(from: string): string | undefined {
 export async function checkChain(
   git: Git,
   tip?: string,
-  caches?: Caches
+  caches?: Caches | ProjectCaches
 ): Promise<Verdict> {
   const stages: Verdict["stages"] = [];
   const timed = async <T>(name: string, run: () => T | Promise<T>) => {
@@ -87,9 +120,11 @@ export async function checkChain(
   };
   const extraction = await timed("read Git", () => extract(git, tip, caches));
   const history = await timed("history rules", () => check(extraction));
+  const analyses = caches && "analyses" in caches ? caches.analyses : undefined;
   const content = await timed("content rules", () =>
-    checkContent(extraction, history)
+    checkContent(extraction, history, { analyses })
   );
+  await analyses?.save();
   const problems = [...history.problems, ...content];
   return {
     commits: extraction.chain.length,

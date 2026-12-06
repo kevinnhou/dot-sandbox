@@ -5,30 +5,18 @@ import { checkContent } from "@/lib/content/check";
 import { frontmatter } from "@/lib/content/frontmatter";
 import { check } from "@/lib/history/check";
 import { renderProblems } from "@/lib/history/problems";
+import { contentProblems, dot, THOUGHT } from "../helpers/content";
 import type { Tree } from "../helpers/import";
 import { importHistory } from "../helpers/import";
 import { extractFrom } from "../helpers/oracle";
 
-/** A dot file with this frontmatter, one YAML line per item. */
-const dot = (...lines: string[]) => `---\n${lines.join("\n")}\n---\nText.\n`;
-
-const THOUGHT = ["kind: thought", "title: T", "born: 2026-11-18"];
-
-/** The C1 problems at the head of a history of these commits' trees. */
-async function contentProblems(...trees: Tree[]): Promise<string[]> {
-  using repo = importHistory(
-    trees.map((files) => ({ files, message: "chore: dots\n" }))
-  );
-  const extraction = await extractFrom(repo);
-  return checkContent(extraction, check(extraction)).map(
-    (p) => `${p.rule} ${p.problem}`
-  );
-}
+/** The problems at the head of a history of these commits' trees. */
+const problemsAt = (...trees: Tree[]) => contentProblems(trees);
 
 describe("C1", () => {
   test("accepts every kind with every field it may have", async () => {
     expect(
-      await contentProblems({
+      await problemsAt({
         "dots/minimal.mdx": dot(...THOUGHT),
         "dots/note/index.mdx": dot(
           "kind: note",
@@ -65,7 +53,7 @@ describe("C1", () => {
 
   test("rejects frontmatter the schema does not allow, saying what is wrong in plain words", async () => {
     expect(
-      await contentProblems({
+      await problemsAt({
         "dots/a1.mdx": dot("title: No kind"),
         "dots/a2.mdx": dot("kind: essay"),
         "dots/b1.mdx": dot("kind: thought"),
@@ -127,7 +115,7 @@ describe("C1", () => {
       "mailto:a@b.com",
     ];
     expect(
-      await contentProblems({
+      await problemsAt({
         "dots/a1.mdx": dot("kind: thought", "title: true", "born: 2026-01-01"),
         "dots/a2.mdx": dot("kind: thought", "title:", "born: 2026-01-01"),
         "dots/a3.mdx": dot(
@@ -154,7 +142,7 @@ describe("C1", () => {
 
   test("lists dots by path, whatever order they arrived in", async () => {
     expect(
-      await contentProblems(
+      await problemsAt(
         { "dots/z.mdx": dot("title: Z") },
         { "dots/a.mdx": dot("title: A"), "dots/z.mdx": dot("title: Z") }
       )
@@ -166,7 +154,7 @@ describe("C1", () => {
 
   test("leaves a text that does not parse, or whose edges are not well-shaped, to W6", async () => {
     expect(
-      await contentProblems({
+      await problemsAt({
         "dots/a.mdx": "No frontmatter.\n",
         "dots/b.mdx": dot("continues: b c"),
       })
@@ -175,7 +163,7 @@ describe("C1", () => {
 
   test("reads only HEAD", async () => {
     expect(
-      await contentProblems(
+      await problemsAt(
         { "dots/a.mdx": dot("title: A") },
         { "dots/a.mdx": dot(...THOUGHT) }
       )
@@ -204,7 +192,7 @@ describe("C1", () => {
   });
 
   test("has nothing to check in an empty history", async () => {
-    expect(await contentProblems()).toEqual([]);
+    expect(await problemsAt()).toEqual([]);
   });
 });
 
