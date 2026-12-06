@@ -604,20 +604,24 @@ The build needs every commit and tree on the chain of the deployed commit. §12.
 Vercel clones about ten commits by default. Two ways to get full history, in order of preference:
 
 1. Set `VERCEL_DEEP_CLONE=true` for production and preview deployments. It is documented by third parties, not by Vercel, so the build does not rely on it alone: step 2 still runs whenever the clone is shallow.
-2. If the clone is still shallow, run `git fetch --unshallow https://github.com/<owner>/<repo>.git` before extraction. This works without credentials because the repository is public. The owner and repository come from the build environment, never from the code, so the same code builds any copy of the repository.
+2. If the clone is still shallow, run `git fetch --unshallow https://github.com/<owner>/<repo>.git` before extraction. This works without credentials because the repository is public. The owner and repository come from the build environment (`VERCEL_GIT_REPO_OWNER` and `VERCEL_GIT_REPO_SLUG`), never from the code, so the same code builds any copy of the repository. Where they are not set, or `DOT_NO_UNSHALLOW` is, nothing is fetched and the guard of §12.1 fails the build, saying the clone is shallow and to fetch the rest; setting it on a preview shows that failure there.
 
 Preview deployments of other branches run the same checks on those branches' chains.
 
 ### 15.3 Order
 
-`history.json` is written to `.generated/` (gitignored). Extraction runs before `next build` and `next dev`, because pages read it:
+`history.json` and what pages read are written to `.generated/` (gitignored). Extraction runs before `next build` and `next dev`, because pages read it:
 
 ```text
 bun scripts/build.ts  →  history  →  next build
 bun scripts/dev.ts    →  history  →  next dev, re-running history whenever HEAD moves
 ```
 
-The dev script watches `.git/logs/HEAD`, which Git appends to whenever `HEAD` moves: commits, checkouts, resets and rebases.
+The history step is the one function the rest of `bun dot check` uses (§14): make the history complete (§15.2), reach the verdict, and only if it holds no problem write `.generated/`. A history or a dot that breaks a rule stops the build in plain words before Next.js starts, and removes what an earlier run wrote, so nothing is ever built from half a history. What is written is `history.json` with each moment's diffs, and `content/`: each dot's frontmatter and body as `parse` reads them and each file of a bundle as the commit holds it. Pages read only `content/`, so the site shows exactly what was checked, however the working tree has changed since.
+
+Next.js runs on the Node that `package.json` names in `engines`, which is the line Vercel and CI use, and not on whichever `node` the shell finds first; a different one stops the build, saying which.
+
+The dev script watches `.git/logs/HEAD`, which Git appends to whenever `HEAD` moves: commits, checkouts, resets and rebases. A history that breaks a rule is reported and the server stays up. In development pages read the working tree as it is, so a dot being written shows before it is committed, and each is checked as the build would check it: a dot that breaks a content rule is an error naming the rule, not a page that hides it. A dot added or removed makes the script ask the server for two addresses no dot can have, which is what makes it rebuild its list of addresses (§19).
 
 The `.next/cache/dot/` directory is kept between builds by Vercel's build cache. Losing it costs time, not correctness (T7).
 
@@ -772,6 +776,16 @@ Checked against Next.js 16.4.6 on 2026-12-05, with `next build` and `next start`
 - Next.js reports no collision between a dot and a site route. A page in a route group and a file in `public/` with a dot's name each silently replaced the dot's page. A generated `apple-icon.tsx` beside a dot named `apple-icon` failed the build with "Invariant: Expected an HTML size for prerendered app route". `[id]/opengraph-image.tsx` silently replaced a bundle asset named `opengraph-image`. Only a second dynamic folder beside `[id]` fails clearly ("Ambiguous app routes detected"); with no `[id]` there is nothing for it to clash with and it serves every dot's address, so H2 refuses any top-level dynamic folder but `[id]` itself.
 - On Vercel, anything stored as `<path>/index` is also served at `<path>`. `/index` served the homepage, and with a dot named `index` both `/` and `/index` served the dot instead. A bundle file `sub/index` was also served at `/<id>/sub`, and a file named `index` at the top of a bundle competed with the dot's page for `/<id>`; the page won. A file named `index.txt` was served only at its own name. Under `next start`, `/index` was a 404 and nothing was served twice. Hence the reserved name (§5).
 - With `cacheComponents` on, a build with no dots fails ("When using Cache Components, all `generateStaticParams` functions must return at least one result"). `dynamicParams` is unavailable, so an unknown id is rendered on request: its first request answers 200 with the not-found page and later ones 404. The asset route was rendered on request rather than prerendered. With it off and `dynamicParams = false`, the build passes with no dots, unknown ids and moments are 404s at once and every page and asset is prerendered. A route handler without parameters, such as `feed.xml`, needs `dynamic = "force-static"` to be prerendered (ARCHITECTURE.md §14.1).
+
+Checked again against Next.js 16.5.0 on 2026-12-06, with `next build` and `next start` locally, on a throwaway site shaped like the real one (a top-level `[id]` and `[id]/[...path]` with `dynamicParams = false`, pages under `/-/`, a route group, a slot with its `default.tsx`, a private folder, metadata files and `public/` entries), and on the site itself with the sandbox's seven dots, with none, and with a bundle:
+
+- Everything the 16.4.6 check recorded about addresses held. `[id]` served each dot and `[id]/[...path]` each bundle file, prerendered, and the build with no dots passed. `/two-paths/` gave a 308 to `/two-paths`, `/Two-Paths`, `/-`, an unknown id and an unknown file gave 404, `/-/` gave a 308 to `/-`, and `/_next/` paths that do not exist and `/index` gave 404. A route group and a slot added no segment, a private folder served nothing, static metadata files kept their names (`/favicon.ico`, `/icon.svg`, `/twitter-image.png`), `robots.ts`, `manifest.ts` and `sitemap.ts` served `/robots.txt`, `/manifest.webmanifest` and `/sitemap.xml`, and every entry of `public/` served at its own name, `public/-/note.txt` under `/-/` included.
+- Next.js still reports no collision between a dot and a site route. A page in a route group and a file in `public/` with a dot's name each silently replaced the dot's page; a generated `apple-icon.tsx` beside a dot named `apple-icon` failed with "Invariant: Expected an HTML size for prerendered app route"; `[id]/opengraph-image.tsx` silently replaced a bundle file of that name. A second dynamic folder beside `[id]` failed with "Ambiguous app routes detected".
+- With `cacheComponents` on, a route that sets `dynamicParams` fails the build outright ("Route segment config \"dynamicParams\" is not compatible with `nextConfig.cacheComponents`"), so the pages could not keep an unknown id a 404 without running code. With it off and `dynamicParams = false`, `.next/prerender-manifest.json` gives both dynamic routes `fallback: false`, lists only the dots' pages and bundle files as routes, and the site with no dots builds.
+- `next dev` wrote an `AGENTS.md` to the repository's root, and rewrote `tsconfig.json`, expanding its arrays and adding `.next/dev/types/**/*.ts`, whenever its settings did not already hold what it wanted. `agentRules: false` and `experimental.agentUpgrade: false` stopped the first, and `tsconfig.json` already holding what it adds stopped the second.
+- With `dynamicParams = false`, a dev server keeps the list of addresses it made when it compiled a route, and rebuilds it only after a request for an address not on it. A dot written while it ran was therefore a 404 on its first request, and on the second too when it came straight after, and then rendered. Two requests for addresses no dot can have, `/-` and `/-/again`, made it rebuild the list before the first request for the dot, for a single file and for a bundle with its file. Touching the route files did not.
+
+Not checked again, as it needs a Vercel preview, which this session could not push (ROADMAP.md Phase 7): that anything stored as `<path>/index` is served at `<path>` there, and that every page and file is served prerendered, without running code.
 
 Checked against Next.js 16.4.6 on 2026-12-05, locally and on a Vercel preview deployment of `dot-sandbox`:
 

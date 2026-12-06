@@ -1080,7 +1080,7 @@ Whatever compiles MDX must meet three requirements:
 2. A dot’s id is its file or bundle name and its URL is `/<id>` whatever folder it is in.
 3. Dates such as “last revisited” come from `history.json` by id. No hook in the MDX layer, such as a last-modified plugin, is used.
 
-Bodies are therefore compiled with `@mdx-js/mdx` directly. `parse` splits off the frontmatter, and the dot page finds the dot by id and compiles its body at build time. fumadocs-mdx was the first choice but fails requirement 1: its loader reads every file’s frontmatter with its own parser before any setting applies, and that parser accepts files `parse` rejects, such as one with a custom YAML tag or a leading byte-order mark (VERSION_CONTROL.md §19). Remark plugins on the compiler’s syntax tree enforce the content rules in §2.6 and resolve a bundle’s relative asset paths to `/<id>/<path>`.
+Bodies are therefore compiled with `@mdx-js/mdx` directly. `parse` splits off the frontmatter, and the dot page finds the dot by id and compiles its body at build time. fumadocs-mdx was the first choice but fails requirement 1: its loader reads every file’s frontmatter with its own parser before any setting applies, and that parser accepts files `parse` rejects, such as one with a custom YAML tag or a leading byte-order mark (VERSION_CONTROL.md §19). The content rules in §2.6 are checked by reading each body once, apart from compiling it (C2, C3 in §15.3), so that the check finds what the compiler would, quickly, and keeps the result by the text’s SHA (VERSION_CONTROL.md §13). A remark plugin on the compiler’s syntax tree does the one thing the rules only check, and resolves a bundle’s relative asset paths to `/<id>/<path>`.
 
 ### 14.2 Content schema
 
@@ -1143,7 +1143,7 @@ Preserving historical source does not require recompiling historical components.
 
 1. **Guard:** require complete, SHA-1 Git history (VERSION_CONTROL.md §12.1).
 2. **History:** fold every commit, check every rule and extract moments, versions and findings (VERSION_CONTROL.md §8, §10–12).
-3. **Content:** validate frontmatter at `HEAD` with the schema, check body links and compile current MDX.
+3. **Content:** validate frontmatter at `HEAD` with the schema, check every body for broken addresses and disallowed MDX (C2, C3) and write what pages read: each dot as `parse` read it and each file of a bundle as committed. Bodies are compiled when their pages are built, from that.
 4. **Index:** resolve links, backlinks, relationships and searchable and historical content.
 5. **Render:** build pages, assets, RSS and the search function and print the findings summary.
 

@@ -1,0 +1,181 @@
+// What pages read (ARCHITECTURE.md §15.1): the dots the build exported after
+// checking them, or in development the working tree as it is, checked as the
+// build would check it.
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { prepare } from "@/lib/build";
+import { exported, workingTree } from "@/lib/site/source";
+import { mimeOf } from "@/lib/site/types";
+import type { TestRepo } from "../helpers/repo";
+import { createRepo } from "../helpers/repo";
+
+const thought = (title: string, body: string) =>
+  `---\nkind: thought\ntitle: ${title}\nborn: 2026-01-01\n---\n${body}\n`;
+
+/** Three dots, one in a folder, one a bundle with a file in a folder. */
+function dots(): TestRepo {
+  const repo = createRepo();
+  repo.write("dots/a.mdx", thought("A", "See [b](/b)."));
+  repo.write("dots/folder/c.mdx", thought("C", "Text."));
+  repo.write("dots/b/index.mdx", thought("B", "![x](parts/x.svg)"));
+  repo.write("dots/b/parts/x.svg", "<svg>x</svg>\n");
+  repo.commit("dot: Three\n\nDot: a\nDot: b\nDot: c\n");
+  return repo;
+}
+
+const byCode = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
+/** The three problems the dot below breaks, in the order they are listed. */
+const ALL_THREE =
+  /C1 {2}In `dots\/a\.mdx`, `confidence` should be a number\.[\s\S]*C2 {2}In `dots\/a\.mdx` at line 7, column 5, `\/nowhere`[\s\S]*C3 {2}In `dots\/a\.mdx` at line 7, column 23, `<Aside>` is not a component/u;
+
+const text = (bytes: Uint8Array | undefined) =>
+  bytes && new TextDecoder().decode(bytes);
+
+describe("what the build exports", () => {
+  test("is each dot's frontmatter and body, and each file of a bundle as committed", async () => {
+    using repo = dots();
+    const { verdict } = await prepare(repo.dir, repo.env);
+    expect(verdict.problems).toEqual([]);
+    const site = exported(repo.dir);
+    expect((await site.ids()).sort(byCode)).toEqual(["a", "b", "c"]);
+    expect(await site.entry("a")).toEqual({
+      assets: [],
+      body: "See [b](/b).\n",
+      bodyLine: 6,
+      bundle: false,
+      frontmatter: { born: "2026-01-01", kind: "thought", title: "A" },
+      id: "a",
+      path: "dots/a.mdx",
+    });
+    expect((await site.entry("b"))?.assets).toEqual(["parts/x.svg"]);
+    expect(text(await site.file("b", "parts/x.svg"))).toBe("<svg>x</svg>\n");
+    expect(await site.assets()).toEqual([{ id: "b", path: "parts/x.svg" }]);
+  });
+
+  test("is only what was committed, not what the working tree holds now", async () => {
+    using repo = dots();
+    await prepare(repo.dir, repo.env);
+    repo.write("dots/a.mdx", thought("A", "Changed, not committed."));
+    repo.write("dots/new.mdx", thought("New", "Not committed."));
+    const site = exported(repo.dir);
+    expect((await site.entry("a"))?.body).toBe("See [b](/b).\n");
+    expect(await site.entry("new")).toBeUndefined();
+  });
+
+  test("has nothing for an id or a file it does not hold, however it is written", async () => {
+    using repo = dots();
+    await prepare(repo.dir, repo.env);
+    const site = exported(repo.dir);
+    for (const id of ["nope", "__proto__", "constructor", "toString", "../a"]) {
+      // biome-ignore lint/performance/noAwaitInLoops: a handful of lookups
+      expect([id, await site.entry(id), await site.file(id, "x.svg")]).toEqual([
+        id,
+        undefined,
+        undefined,
+      ]);
+    }
+    for (const path of [
+      "missing.svg",
+      "../parts/x.svg",
+      "parts/../parts/x.svg",
+      "index.mdx",
+      "/parts/x.svg",
+    ]) {
+      // biome-ignore lint/performance/noAwaitInLoops: a handful of lookups
+      expect([path, await site.file("b", path)]).toEqual([path, undefined]);
+    }
+  });
+
+  test("is removed when the history breaks a rule, so no page is built from an old run", async () => {
+    using repo = dots();
+    await prepare(repo.dir, repo.env);
+    expect(
+      readFileSync(join(repo.dir, ".generated", "history.json"), "utf8")
+    ).toContain('"head"');
+    repo.write("dots/a.mdx", thought("A", "Changed."));
+    repo.commit("revise: A\n\nDot: a\n");
+    const { verdict } = await prepare(repo.dir, repo.env);
+    expect(verdict.problems.map((p) => p.rule)).toEqual(["R4"]);
+    await expect(exported(repo.dir).ids()).rejects.toThrow(
+      "There is no exported content"
+    );
+  });
+});
+
+describe("the working tree, in development", () => {
+  test("finds the dots as VERSION_CONTROL.md §5 does, wherever their folders put them", async () => {
+    using repo = dots();
+    repo.write("dots/new.mdx", thought("New", "Not committed."));
+    repo.write("dots/deeper/still/d.mdx", thought("D", "Text."));
+    const site = workingTree(repo.dir);
+    expect((await site.ids()).sort(byCode)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+      "new",
+    ]);
+    expect((await site.entry("new"))?.body).toBe("Not committed.\n");
+    expect((await site.entry("b"))?.assets).toEqual(["parts/x.svg"]);
+    expect(text(await site.file("b", "parts/x.svg"))).toBe("<svg>x</svg>\n");
+    expect(await site.entry("nope")).toBeUndefined();
+    expect(await site.file("b", "../a.mdx")).toBeUndefined();
+    expect(await site.file("a", "x")).toBeUndefined();
+  });
+
+  test("shows what is in the file now, committed or not", async () => {
+    using repo = dots();
+    repo.write("dots/a.mdx", thought("A", "Changed, not committed."));
+    expect((await workingTree(repo.dir).entry("a"))?.body).toBe(
+      "Changed, not committed.\n"
+    );
+  });
+
+  test("refuses a dot that breaks a content rule, saying which and where", async () => {
+    using repo = dots();
+    repo.write(
+      "dots/a.mdx",
+      "---\nkind: thought\ntitle: A\nborn: 2026-01-01\nconfidence: high\n---\nSee [x](/nowhere) and <Aside />.\n"
+    );
+    const site = workingTree(repo.dir);
+    await expect(site.entry("a")).rejects.toThrow(ALL_THREE);
+  });
+
+  test("refuses a file that does not parse, naming it", async () => {
+    using repo = dots();
+    repo.write("dots/a.mdx", "No frontmatter.\n");
+    await expect(workingTree(repo.dir).entry("a")).rejects.toThrow(
+      "dots/a.mdx: the file does not start with a line `---`"
+    );
+  });
+});
+
+describe("the media type of a bundle's file", () => {
+  test("is from its extension, and plain bytes when it is not known", () => {
+    expect(
+      [
+        "a.svg",
+        "a.PNG",
+        "b/c.jpeg",
+        "d.webp",
+        "e.pdf",
+        "f",
+        "g.exe",
+        "constructor",
+        "h.__proto__",
+      ].map(mimeOf)
+    ).toEqual([
+      "image/svg+xml",
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "application/pdf",
+      "application/octet-stream",
+      "application/octet-stream",
+      "application/octet-stream",
+      "application/octet-stream",
+    ]);
+  });
+});

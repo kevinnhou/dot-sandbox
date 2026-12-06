@@ -1,0 +1,50 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { compile } from "@/lib/content/compile";
+import { frontmatter } from "@/lib/content/frontmatter";
+import { site } from "@/lib/site/source";
+import { components } from "@/mdx/components";
+
+// Every page is prerendered from what the build exported, so an address that
+// is not a dot is a 404 without any code running (ARCHITECTURE.md §14.1).
+export const dynamicParams = false;
+
+export async function generateStaticParams() {
+  return (await site().ids()).map((id) => ({ id }));
+}
+
+/** The dot an address names, as the build checked it. */
+async function load(id: string) {
+  const entry = await site().entry(id);
+  if (!entry) {
+    notFound();
+  }
+  return entry;
+}
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/[id]">): Promise<Metadata> {
+  const { title } = frontmatter.parse(
+    (await load((await params).id)).frontmatter
+  );
+  return { title };
+}
+
+export default async function DotPage({ params }: PageProps<"/[id]">) {
+  const entry = await load((await params).id);
+  const { title } = frontmatter.parse(entry.frontmatter);
+  const Content = await compile(entry.body, {
+    bodyLine: entry.bodyLine,
+    dots: await site().dots(),
+    own: { bundle: entry.bundle, id: entry.id },
+  });
+  return (
+    <main>
+      <article>
+        <h1>{title}</h1>
+        <Content components={components} />
+      </article>
+    </main>
+  );
+}

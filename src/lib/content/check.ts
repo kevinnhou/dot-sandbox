@@ -57,13 +57,7 @@ export function checkContent(
       continue;
     }
     if (reading.edges?.ok) {
-      const result = frontmatter.safeParse(reading.parsed.frontmatter, {
-        error: plainWords,
-      });
-      if (!result.success) {
-        const issues = result.error.issues.map((issue) => issue.message);
-        found.push(content.frontmatter(dot.path, dot.id, issues));
-      }
+      found.push(...frontmatterViolations(dot, reading.parsed.frontmatter));
     }
     const { body, bodyLine } = reading.parsed;
     const analysis = analyses?.get(dot.text) ?? analyse(body, bodyLine);
@@ -71,6 +65,23 @@ export function checkContent(
     found.push(...bodyViolations(dot, analysis, named, registered));
   }
   return at(head.sha, head.facts.message, found);
+}
+
+/** C1 for one dot: each issue the schema finds, said once. */
+export function frontmatterViolations(
+  { id, path }: Pick<Dot, "id" | "path">,
+  given: unknown
+): Violation[] {
+  const result = frontmatter.safeParse(given, { error: plainWords });
+  return result.success
+    ? []
+    : [
+        content.frontmatter(
+          path,
+          id,
+          result.error.issues.map((issue) => issue.message)
+        ),
+      ];
 }
 
 /**

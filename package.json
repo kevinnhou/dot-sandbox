@@ -3,16 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "bun dot check && next build",
+    "build": "bun scripts/build.ts",
     "check": "bun run lint && bun run typecheck && bun run test && bun run build",
-    "dev": "next dev",
+    "dev": "bun scripts/dev.ts",
     "dot": "bun scripts/dot.ts",
     "fix": "ultracite fix",
     "lint": "ultracite check",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; git config core.hooksPath .githooks",
     "start": "next start",
     "test": "bun test",
-    "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p src/lib/history"
+    "typecheck": "rm -rf .next/dev/types && next typegen && tsc --noEmit && tsc --noEmit -p src/lib/history"
   },
   "dependencies": {
     "@mdx-js/mdx": "3.1.1",

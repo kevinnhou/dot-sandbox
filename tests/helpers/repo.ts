@@ -131,6 +131,12 @@ export interface RepoOptions {
   hooksPath?: string;
   /** The repository's object format. Default "sha1". */
   objectFormat?: "sha1" | "sha256";
+  /**
+   * The folder to make the repository's own folder in, in place of the
+   * system's temporary one: a site built in it finds this project's
+   * `node_modules` by looking upward from there.
+   */
+  parent?: string;
 }
 
 /** A new, empty repository on `main`. */
@@ -143,7 +149,8 @@ export function createRepo(options: RepoOptions = {}): TestRepo {
         `--object-format=${options.objectFormat ?? "sha1"}`,
         ".",
       ]),
-    options.hooksPath ?? options.hooks
+    options.hooksPath ?? options.hooks,
+    options.parent
   );
 }
 
@@ -180,9 +187,11 @@ export function cloneRepo(
 
 function makeRepo(
   init: (git: TestRepo["git"]) => void,
-  hooks: boolean | string = false
+  hooks: boolean | string = false,
+  parent: string = tmpdir()
 ): TestRepo {
-  const root = mkdtempSync(join(tmpdir(), "dot-test-"));
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, "dot-test-"));
   const home = join(root, "home");
   const dir = join(root, "repo");
   mkdirSync(home);
@@ -238,9 +247,11 @@ function makeRepo(
   init((args, input) => git(args, input));
   // As in this project, whose `.gitignore` lists `/.next/`: the CLI keeps its
   // caches there (VERSION_CONTROL.md §13), and `git add --all` must not take
-  // them.
+  // them, nor anything the build generates.
   const exclude = join(gitDir, "info", "exclude");
   ignore(exclude, "/.next/");
+  // The build writes what pages read there (VERSION_CONTROL.md §15.3).
+  ignore(exclude, "/.generated/");
   if (hooks === true) {
     linkProjectCli(dir, exclude);
   }
