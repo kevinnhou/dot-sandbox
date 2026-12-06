@@ -1260,9 +1260,10 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/mdx/` | Components available within content |
 | `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
 | `src/lib/content/` | The content schema and the content rules checked at `HEAD` (§14.2, §15.3) |
+| `src/lib/authoring/` | What the CLI needs to write: an id proposed from a title, the text of a new dot's file, finding a dot written but not committed, and the checked commit (VERSION_CONTROL.md §14.1) |
 | `src/lib/check.ts` | Everything the build rejects, history and content rules together: the one verdict for `bun dot check`, the hooks and the build |
 | `src/lib/index/` | Index construction and query language |
-| `scripts/dot.ts` | Authoring CLI, including `check` for the hooks |
+| `scripts/dot.ts`, `scripts/commands/` | Authoring CLI: `dot.ts` reads the command line, opens the repository and gives each command what it works with; one file per command, `check` for the hooks included |
 | `scripts/synthetic.ts`, `scripts/timings.ts` | A synthetic repository of the size the author expects, every commit keeping every rule, and the timings taken on it |
 | `scripts/network.ts` | Authoring discovery |
 | `scripts/build.ts`, `scripts/dev.ts` | Build and development orchestration |
@@ -1283,7 +1284,7 @@ Paths for saved investigations, graph positions, suggestion feedback and semanti
 
 | Command | Responsibility |
 | --- | --- |
-| `bun dot new [--question] [--continues <id>]` | Create a dot and commit it as `dot:` |
+| `bun dot new [<title>] [--question \| --note --source <title>] [--continues <id>]` | Create a dot and commit it as `dot:`. It proposes the id from the title, refuses any id ever used and opens the author's editor on the file unless `--body` gives the text. A dot already written but not committed is committed as it is with `--id` |
 | `bun dot revise <id>` | Commit a meaningful revision with a reason, offering `Checked:` for the dot’s findings |
 | `bun dot revisit <id>` | Record an empty revisit |
 | `bun dot review [<id>]` | Work through findings, grouped by changed dot or for one dependant: show the change, then record still holds, defer or open the dot to revise |
@@ -1292,7 +1293,9 @@ Paths for saved investigations, graph positions, suggestion feedback and semanti
 | `bun dot network <id>` | Inspect the discovery network |
 | `bun dot check [--debug]` | Run the build’s checks locally: the history rules on every commit and the content rules at `HEAD`. `bun run check` runs it, and the hooks run it with `--hook <name>`. `--debug` prints each Git process, what the caches spared and how long each stage took |
 
-Every committing command validates the exact commit before making it (VERSION_CONTROL.md §14.1).
+Every committing command validates the exact commit before making it (VERSION_CONTROL.md §14.1). Every command takes `--help`, `--debug` and `--today`, and says plainly when it is run outside a Git repository.
+
+The id proposed from a title is its words in lowercase letters and digits, joined by hyphens, without accents or apostrophes, and ends at the last whole word that fits in 40 characters, so that an address stays short. The author may always choose another.
 
 `bun dot status` replaces the earlier `stale` command: it lists what needs attention for a reason, not by age. Last-revisited age remains available as context rather than evidence: each dot page shows it (§13.3), and the full query language of `bun dot find`, after the MVP, can browse by it. An orphan listing can support exploration, but an orphan is not an error.
 

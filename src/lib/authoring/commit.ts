@@ -1,0 +1,120 @@
+// Committing what the CLI composes (VERSION_CONTROL.md §14.1): the exact
+// commit is checked first, and what is checked is what Git then commits. The
+// commit is made once, as an object no branch names, so that the same
+// function the build uses can read it as the tip of a chain; if it passes,
+// `git commit` makes it for real, with the same parent, the same tree (what
+// `git write-tree` gave for the index, which P5 keeps from changing) and the
+// same message, verbatim. So the CLI's verdict is the build's (T9).
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Verdict } from "@/lib/check";
+import { checkChain } from "@/lib/check";
+import type { Caches } from "@/lib/history/cache";
+import type { Git } from "@/lib/history/git";
+import { renderProblems } from "@/lib/history/problems";
+
+export interface Proposal {
+  /** The message exactly as it is to be stored. */
+  message: string;
+  /**
+   * Pathspecs, from the top of the working tree, to stage before checking,
+   * as `git add --all` would. Whatever else is staged is committed too, and
+   * the check then says so.
+   */
+  stage?: readonly string[];
+}
+
+export type Made =
+  /** Committed; `report` is what the hooks said on standard error. */
+  | { committed: true; report: string; sha: string; verdict: Verdict }
+  /** Not committed, and the index is as it was found. */
+  | { committed: false; verdict: Verdict };
+
+/**
+ * Stages, checks and commits. A commit that breaks a rule is not made, and
+ * the index goes back to what it held; so does one that Git refuses, such as
+ * when a hook fails, and the refusal is thrown in Git's words.
+ */
+export async function commitChecked(
+  git: Git,
+  caches: Caches | undefined,
+  { message, stage = [] }: Proposal
+): Promise<Made> {
+  // The index as found, so that a failure can put it back. This is also
+  // where an unmerged index is noticed, before anything is changed.
+  const found = await tree(git);
+  const folder = await mkdtemp(join(tmpdir(), "dot-message-"));
+  try {
+    const file = join(folder, "message");
+    await writeFile(file, message);
+    if (stage.length > 0) {
+      await git.run(["add", "--all", "--", ...stage.map(top)]);
+    }
+    const parent = await head(git);
+    const candidate = (
+      await git.run([
+        "commit-tree",
+        await tree(git),
+        ...(parent ? ["-p", parent] : []),
+        "-F",
+        file,
+      ])
+    ).stdout.trim();
+    const verdict = await checkChain(git, candidate, caches);
+    if (verdict.problems.length > 0) {
+      await git.run(["read-tree", found]);
+      return { committed: false, verdict };
+    }
+    // --allow-empty: a revisit changes nothing, and the check has passed.
+    const { stderr } = await git
+      .run([
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "--cleanup=verbatim",
+        "-F",
+        file,
+      ])
+      .catch(async (error: unknown) => {
+        await git.run(["read-tree", found]);
+        throw error;
+      });
+    return {
+      committed: true,
+      report: stderr,
+      sha: (await head(git)) ?? candidate,
+      verdict,
+    };
+  } finally {
+    await rm(folder, { force: true, recursive: true });
+  }
+}
+
+/** A pathspec that means the same from any folder of the working tree. */
+const top = (path: string) => `:(top,literal)${path}`;
+
+/** The tree of the index, as `git commit` would commit it. */
+async function tree(git: Git): Promise<string> {
+  return (await git.run(["write-tree"])).stdout.trim();
+}
+
+/** HEAD's commit, or undefined when the branch has none yet. */
+async function head(git: Git): Promise<string | undefined> {
+  const { stdout } = await git.run(
+    ["rev-parse", "--verify", "--quiet", "HEAD"],
+    [0, 1]
+  );
+  return stdout.trim() || undefined;
+}
+
+/**
+ * Why a commit was not made, for a person: what was checked is a commit that
+ * Git has not made, so its short SHA names nothing to look for.
+ */
+export function renderRefusal({ problems }: Verdict): string {
+  return [
+    "[dot] Nothing was committed: the build would reject this commit.",
+    renderProblems(problems),
+  ].join("\n\n");
+}

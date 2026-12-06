@@ -556,13 +556,14 @@ Tools that compare a deferral's date with today, `bun dot status` and the report
 
 ### 14.1 CLI
 
-`bun dot new`, `bun dot revise`, `bun dot revisit` and `bun dot review` compose messages that satisfy §7 and validate before committing:
+`bun dot new`, `bun dot revise`, `bun dot revisit` and `bun dot review` compose messages that satisfy §7 and check the exact commit before making it:
 
-- The message is written to a file and committed with `git commit --cleanup=verbatim -F <file>`, so the stored message is exactly what was checked.
-- `p` is `HEAD` and `tree(c)` is `git write-tree` of the index, which is what `git commit` without paths commits.
-- Overrides are read from `HEAD`.
+- The message is written to a file. `p` is `HEAD` and `tree(c)` is `git write-tree` of the index, which is what `git commit` without paths commits. The CLI first stages the dots it was asked about, as `git add --all` would; anything else already staged is committed too, and the rules then reject it (E2).
+- Git makes that commit as an object that no branch names, with `git commit-tree`, and the check reads it as the tip of its chain, as the build and `pre-push` read a commit, with the overrides it holds.
+- If every rule holds, `git commit --cleanup=verbatim -F <file>` makes the commit for real, with the same parent, tree and message, so the stored message is exactly what was checked. The two commits differ only in their dates, which no rule reads.
+- If a rule fails, or Git refuses, as when a hook fails, the CLI commits nothing and puts the index back as it found it. Writing the author made, a new dot's file included, stays in the working tree.
 
-If validation fails the CLI does not commit. Under P5 nothing changes the index between the check and the commit, so the CLI's verdict equals the build's (T9).
+Under P5 nothing changes the index between the check and the commit, so the CLI's verdict equals the build's (T9).
 
 ### 14.2 post-commit and post-rewrite
 

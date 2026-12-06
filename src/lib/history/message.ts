@@ -1,6 +1,6 @@
 // Commit messages (VERSION_CONTROL.md §7): the grammar, the trailers and the
 // class of every commit. The message is already normalised (§7.1).
-import { foldCase, isId, isWhitespace, SPACE } from "./text";
+import { foldCase, isId, isWhitespace, normaliseMessage, SPACE } from "./text";
 
 export const KINDS = ["dot", "revise", "revisit"] as const;
 
@@ -50,6 +50,48 @@ export type Classification =
   | { class: "non-editorial" }
   /** Why it is neither, in plain words, most basic first. */
   | { class: "rejected"; why: readonly string[] };
+
+/** What a writing commit's message is made of (§7.2–7.3). */
+export interface Draft {
+  checked?: readonly string[];
+  deferred?: readonly Deferral[];
+  dots: readonly string[];
+  /** Why. Its paragraphs are tidied to the grammar's one empty line. */
+  reason?: string;
+  /** The text after the kind on the subject line. */
+  summary: string;
+  type: Kind;
+}
+
+/**
+ * The message the grammar reads back as `draft` (§7.2): the subject, the
+ * reason if any, then the trailers as the final paragraph. It writes what it
+ * is given and never judges it: a summary that runs over two lines, or a
+ * reason with a `Dot:` line in it, comes out as the message the rules reject,
+ * and the check that precedes every commit says why.
+ */
+export function compose({
+  checked = [],
+  deferred = [],
+  dots,
+  reason = "",
+  summary,
+  type,
+}: Draft): string {
+  const trailers = [
+    ...dots.map((id) => `Dot: ${id}`),
+    ...checked.map((id) => `Checked: ${id}`),
+    ...deferred.map(({ id, until }) => `Defer: ${id} ${until}`),
+  ];
+  const paragraphs = [
+    `${type}: ${summary.trim()}`,
+    normaliseMessage(reason).replace(EMPTY_LINES, "\n\n"),
+    trailers.join("\n"),
+  ];
+  return `${paragraphs.filter((paragraph) => paragraph !== "").join("\n\n")}\n`;
+}
+
+const EMPTY_LINES = /\n{3,}/gu;
 
 const NON_EDITORIAL: Classification = { class: "non-editorial" };
 

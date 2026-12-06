@@ -8,8 +8,9 @@ import { dirname, join } from "node:path";
 import { checkContent } from "./content/check";
 import type { Caches } from "./history/cache";
 import { CACHE_DIR, openCaches } from "./history/cache";
-import type { Unwritten } from "./history/check";
+import type { Checked, Unwritten } from "./history/check";
 import { check } from "./history/check";
+import type { Extraction } from "./history/extract";
 import { extract } from "./history/extract";
 import type { Git } from "./history/git";
 import type { Problem } from "./history/problems";
@@ -21,6 +22,8 @@ export interface Verdict {
   commits: number;
   /** The number of dots at the tip. */
   dots: number;
+  /** What was read from Git, for commands that look further than the verdict. */
+  extraction: Extraction;
   /**
    * The findings at the tip, or undefined when there are problems: findings
    * are reported only when there is no problem to report (§14).
@@ -28,6 +31,8 @@ export interface Verdict {
   findings?: Finding[];
   /** The tip's SHA; absent when HEAD is unborn. */
   head?: string;
+  /** What the history rules made of the chain: its snapshot, ids and findings. */
+  history: Checked;
   /** Every problem: the history's, commit by commit, then the tip's content. */
   problems: Problem[];
   /** How long each stage took, in milliseconds, for the debug switch. */
@@ -49,7 +54,11 @@ export async function projectCaches(cwd: string): Promise<Caches | undefined> {
     : await openCaches(join(root, CACHE_DIR));
 }
 
-function projectRoot(from: string): string | undefined {
+/**
+ * The top folder of the working tree that holds `from`: the nearest one up
+ * that has a `.git`. Undefined where there is none, as in a bare repository.
+ */
+export function projectRoot(from: string): string | undefined {
   for (let dir = from; ; dir = dirname(dir)) {
     if (existsSync(join(dir, ".git"))) {
       return dir;
@@ -85,8 +94,10 @@ export async function checkChain(
   return {
     commits: extraction.chain.length,
     dots: history.snapshot.size,
+    extraction,
     findings: problems.length === 0 ? history.findings : undefined,
     head: extraction.chain.at(-1)?.sha,
+    history,
     problems,
     stages,
     unwritten: history.unwritten,

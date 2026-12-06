@@ -1,7 +1,7 @@
 // Commit messages (VERSION_CONTROL.md §7): the grammar, trailers and the
 // class of each commit, with the reason a rejected one gives.
 import { describe, expect, test } from "bun:test";
-import { classify } from "@/lib/history/message";
+import { classify, compose } from "@/lib/history/message";
 import { normaliseMessage } from "@/lib/history/text";
 
 const read = (message: string) => classify(normaliseMessage(message));
@@ -245,5 +245,72 @@ describe("rejected commits", () => {
     expect(why("revise: caf\ufffd\n\nDot: a", false)).toEqual([
       "the message is not valid UTF-8",
     ]);
+  });
+});
+
+describe("compose", () => {
+  test("writes the subject, the reason and the trailers, as the grammar reads them back", () => {
+    for (const type of ["dot", "revise", "revisit"] as const) {
+      for (const dots of [["a"], ["a", "b-c"]]) {
+        for (const reason of ["", "Why.", "One.\n\nTwo.\nStill two."]) {
+          for (const review of [
+            {},
+            { checked: ["x"] },
+            {
+              checked: ["x", "y"],
+              deferred: [{ id: "z", until: "2027-01-31" }],
+            },
+          ]) {
+            const message = compose({
+              dots,
+              reason,
+              summary: "Attention isn't the problem",
+              type,
+              ...review,
+            });
+            expect(message.endsWith("\n")).toBe(true);
+            expect(read(message)).toEqual({
+              checked: [],
+              class: "editorial",
+              deferred: [],
+              dots,
+              reason,
+              type,
+              ...review,
+            });
+          }
+        }
+      }
+    }
+  });
+
+  test("tidies a reason to the grammar's one empty line and no trailing space", () => {
+    const message = compose({
+      dots: ["a"],
+      reason: "\n\nFirst.  \r\n\r\n\r\n\n  \nSecond.\t\n\n",
+      summary: "  Title  ",
+      type: "revise",
+    });
+    expect(message).toBe("revise: Title\n\nFirst.\n\nSecond.\n\nDot: a\n");
+    expect(read(message)).toMatchObject({
+      class: "editorial",
+      reason: "First.\n\nSecond.",
+    });
+  });
+
+  test("writes what it is given, so that a summary over two lines or a trailer in the reason is rejected rather than changed", () => {
+    expect(
+      read(compose({ dots: ["a"], summary: "One\ntwo", type: "dot" })).class
+    ).toBe("rejected");
+    expect(
+      read(
+        compose({
+          dots: ["a"],
+          reason: "Dot: b",
+          summary: "Title",
+          type: "revise",
+        })
+      ).class
+    ).toBe("rejected");
   });
 });

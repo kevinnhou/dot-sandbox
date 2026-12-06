@@ -1,21 +1,14 @@
 // `bun dot check` (ARCHITECTURE.md §18.2): the build's checks, history and
 // content together, run from the command line on a repository's commits.
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { checkChain, renderVerdict } from "@/lib/check";
 import { openGit } from "@/lib/history/git";
+import { dot, dotAt, dotIn, dotWith } from "../helpers/cli";
 import type { TestRepo } from "../helpers/repo";
-import {
-  cloneRepo,
-  createRepo,
-  PROJECT,
-  writeHostileSettings,
-} from "../helpers/repo";
-
-const CLI = join(PROJECT, "scripts", "dot.ts");
+import { cloneRepo, createRepo, writeHostileSettings } from "../helpers/repo";
 
 /**
  * What --debug adds: the Git processes, what the caches spared, then each
@@ -26,35 +19,6 @@ const debugReport = (found: number, computed: number) =>
     `^Git processes: 2\\n {2}git rev-parse .* HEAD\\n {2}git cat-file --batch\\nCache, commits' facts: ${found} found, ${computed} computed\\nCache, texts' readings: ${found} found, ${computed} computed\\nStages, for a chain of 2 commits:\\n {2}read Git +\\d+\\.\\d ms\\n {2}history rules +\\d+\\.\\d ms\\n {2}content rules +\\d+\\.\\d ms\\n$`,
     "u"
   );
-
-/** Runs the CLI in the repository, as `bun dot` would. */
-function dot(repo: TestRepo, ...args: string[]) {
-  return dotWith(repo, "", ...args);
-}
-
-/** Runs the CLI as Git runs a hook, with this on its standard input. */
-function dotWith(repo: TestRepo, input: string, ...args: string[]) {
-  return dotIn(repo, repo.env, input, ...args);
-}
-
-/** Runs the CLI with this environment and standard input. */
-function dotIn(
-  repo: TestRepo,
-  env: NodeJS.ProcessEnv,
-  input: string,
-  ...args: string[]
-) {
-  const result = spawnSync("bun", [CLI, ...args], {
-    cwd: repo.dir,
-    env,
-    input,
-  });
-  return {
-    code: result.status,
-    stderr: result.stderr.toString(),
-    stdout: result.stdout.toString(),
-  };
-}
 
 const thought = (title: string, extra = "") =>
   `---\nkind: thought\ntitle: ${title}\nborn: 2026-12-06\n${extra}---\nText.\n`;
@@ -100,12 +64,9 @@ describe("bun dot check", () => {
   test("gives the same verdict from a folder inside the repository", () => {
     using repo = createRepo();
     withMistake(repo);
-    const inside = spawnSync("bun", [CLI, "check"], {
-      cwd: join(repo.dir, "dots"),
-      env: repo.env,
-    });
-    expect(inside.status).toBe(1);
-    expect(inside.stdout.toString()).toBe(dot(repo, "check").stdout);
+    const inside = dotAt(join(repo.dir, "dots"), repo.env, "", "check");
+    expect(inside.code).toBe(1);
+    expect(inside.stdout).toBe(dot(repo, "check").stdout);
   });
 
   test("gives the same verdict in an ordinary user's environment, with their own Git settings", () => {
@@ -125,9 +86,9 @@ describe("bun dot check", () => {
         PATH: process.env.PATH,
         TZ: "Pacific/Kiritimati",
       });
-      const ordinary = spawnSync("bun", [CLI, "check"], { cwd: repo.dir, env });
-      expect(ordinary.status).toBe(1);
-      expect(ordinary.stdout.toString()).toBe(dot(repo, "check").stdout);
+      const ordinary = dotAt(repo.dir, env, "", "check");
+      expect(ordinary.code).toBe(1);
+      expect(ordinary.stdout).toBe(dot(repo, "check").stdout);
     } finally {
       rmSync(home, { force: true, recursive: true });
     }
@@ -166,11 +127,9 @@ describe("bun dot check", () => {
     expect(second.stdout).toBe(first.stdout);
   });
 
-  test("refuses a command, option or argument it does not have", () => {
+  test("refuses an option or argument it does not have, giving its own usage", () => {
     using repo = createRepo();
     for (const args of [
-      [],
-      ["chek"],
       ["check", "HEAD"],
       ["check", "--fast"],
       ["check", "--hook", "pre-commit"],
@@ -180,10 +139,66 @@ describe("bun dot check", () => {
       const { code, stderr, stdout } = dot(repo, ...args);
       expect([code, stdout]).toEqual([2, ""]);
       expect(stderr).toContain("\n\nUsage: bun dot check");
+      expect(stderr).toContain("Every command also takes:");
     }
-    expect(dot(repo, "--help")).toMatchObject({ code: 0, stderr: "" });
+  });
+});
+
+describe("bun dot", () => {
+  test("lists its commands when none is named or the name is wrong, and with --help", () => {
+    using repo = createRepo();
+    for (const [args, code, said] of [
+      [[], 2, ""],
+      [["chek"], 2, "There is no command chek.\n\n"],
+      [["--help"], 0, ""],
+    ] as const) {
+      const ran = dot(repo, ...args);
+      expect(ran.code).toBe(code);
+      const out = code === 0 ? ran.stdout : ran.stderr;
+      expect(out).toStartWith(`${said}Usage: bun dot <command> [options]\n`);
+      for (const name of ["new", "check"]) {
+        expect(out).toMatch(new RegExp(`\\n {2}${name} +\\S`, "u"));
+      }
+    }
   });
 
+  test("says what every command does with --help, and runs nothing", () => {
+    // Outside a repository, so that nothing could be run.
+    const nowhere = mkdtempSync(join(tmpdir(), "dot-test-"));
+    try {
+      for (const name of ["new", "check"]) {
+        for (const flag of ["--help", "-h"]) {
+          const ran = dotAt(nowhere, process.env, "", name, flag);
+          expect(ran.code).toBe(0);
+          expect(ran.stderr).toBe("");
+          expect(ran.stdout).toStartWith(`Usage: bun dot ${name}`);
+          expect(ran.stdout).toContain("Every command also takes:");
+        }
+      }
+    } finally {
+      rmSync(nowhere, { force: true, recursive: true });
+    }
+  });
+
+  test("says plainly that it needs a repository, rather than quoting Git", () => {
+    const nowhere = mkdtempSync(join(tmpdir(), "dot-test-"));
+    try {
+      const env = { ...process.env, GIT_CEILING_DIRECTORIES: dirname(nowhere) };
+      for (const name of ["new", "check"]) {
+        const ran = dotAt(nowhere, env, "", name);
+        expect(ran.code).toBe(2);
+        expect(ran.stdout).toBe("");
+        expect(ran.stderr).toBe(
+          "[dot] This folder is not inside a Git repository. Run `bun dot` from inside your [dot] project.\n"
+        );
+      }
+    } finally {
+      rmSync(nowhere, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("bun dot check, as a hook", () => {
   test("as a hook that only reports, exits 0 even when the history is wrong or cannot be read", () => {
     using repo = createRepo();
     withMistake(repo);
