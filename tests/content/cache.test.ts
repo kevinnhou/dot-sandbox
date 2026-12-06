@@ -2,7 +2,13 @@
 // so that a check reads the bodies that changed and not every body at HEAD. Like
 // the readings of history, it can spare work and never change a verdict (T7).
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkChain, openProjectCaches } from "@/lib/check";
@@ -100,4 +106,16 @@ test("a file another reader wrote is discarded, as if it were empty", async () =
   expect([next.caches?.analyses.hits, next.caches?.analyses.misses]).toEqual([
     0, 3,
   ]);
+});
+
+test("a run that found every body in the file does not write it again", async () => {
+  using repo = threeDots();
+  using dir = tempDir();
+  await check(repo, dir.path);
+  const file = join(dir.path, "bodies.json");
+  // A file is written under another name and renamed into place, so a new one has a new inode.
+  const before = statSync(file);
+  await check(repo, dir.path);
+  const after = statSync(file);
+  expect([after.ino, after.mtimeMs]).toEqual([before.ino, before.mtimeMs]);
 });

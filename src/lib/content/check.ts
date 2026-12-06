@@ -60,8 +60,11 @@ export function checkContent(
       found.push(...frontmatterViolations(dot, reading.parsed.frontmatter));
     }
     const { body, bodyLine } = reading.parsed;
-    const analysis = analyses?.get(dot.text) ?? analyse(body, bodyLine);
-    analyses?.set(dot.text, analysis);
+    let analysis = analyses?.get(dot.text);
+    if (!analysis) {
+      analysis = analyse(body, bodyLine);
+      analyses?.set(dot.text, analysis);
+    }
     found.push(...bodyViolations(dot, analysis, named, registered));
   }
   return at(head.sha, head.facts.message, found);
