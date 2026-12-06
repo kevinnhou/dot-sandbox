@@ -97,6 +97,22 @@ describe("bun dot review, without a terminal", () => {
     );
   });
 
+  test("says no more than that a target was abandoned when its text is the same", () => {
+    using repo = createRepo();
+    repo.write("dots/a.mdx", dotFile("A", "Some words."));
+    repo.commit("dot: A\n\nDot: a\n");
+    repo.write("dots/b.mdx", dotFile("B", "Relies.", "assumes:\n  - a\n"));
+    repo.commit("dot: B\n\nDot: b\n");
+    repo.write(
+      "dots/a.mdx",
+      dotFile("A", "Some words.", "status: abandoned\n")
+    );
+    repo.commit("revise: a\n\nGave up.\n\nDot: a\n");
+    expect(review_(repo).stdout).toBe(
+      "`b` assumes `a`, which was abandoned on 2026-01-01.\n"
+    );
+  });
+
   test("cuts a long passage that did not change to the words next to the change", () => {
     using repo = createRepo();
     const long = `${"stable words ".repeat(30)}`;

@@ -97,9 +97,11 @@ export async function describeFinding(
   if (before === undefined || after === undefined) {
     return lead;
   }
-  const change =
-    norm(before) === norm(after)
-      ? "Its text is the same: its files or its status changed."
-      : renderChange(before, after);
-  return `${lead}\n  ${change}`;
+  if (norm(before) === norm(after)) {
+    // Abandoning a dot is what the lead already says.
+    return withdrawn
+      ? lead
+      : `${lead}\n  Its text is the same: its files or its status changed.`;
+  }
+  return `${lead}\n  ${renderChange(before, after)}`;
 }
