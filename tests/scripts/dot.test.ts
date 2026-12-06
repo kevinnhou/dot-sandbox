@@ -57,7 +57,7 @@ describe("bun dot check", () => {
     expect(code).toBe(1);
     expect(stdout).toBe(`${renderVerdict(verdict)}\n`);
     expect(stdout).toEndWith(
-      "2 problems in 1 commit. A commit that is not pushed yet can be amended, or rebased if it is further back. A commit on the remote's `main` is never rewritten: fix what HEAD holds in a new commit, and correct an earlier commit with an override (VERSION_CONTROL.md §9).\n"
+      "2 problems in 1 commit. A commit that is not pushed yet is amended, or rebased if it is further back.\n"
     );
   });
 

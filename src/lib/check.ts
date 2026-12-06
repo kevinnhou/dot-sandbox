@@ -113,6 +113,7 @@ export function renderVerdict({
   commits,
   dots,
   findings = [],
+  head,
   problems,
 }: Verdict): string {
   if (problems.length === 0) {
@@ -132,7 +133,7 @@ export function renderVerdict({
   }
   const where = new Set(problems.map((problem) => problem.commit)).size;
   return [
-    renderProblems(problems),
+    renderProblems(problems, { tip: head }),
     `${count(problems.length, "problem")} in ${count(where, "commit")}. ${CORRECTING}`,
   ].join("\n\n");
 }
@@ -140,9 +141,9 @@ export function renderVerdict({
 /** History is what is committed, so edits not yet committed are not read. */
 const UNCOMMITTED = "Changes not yet committed are not checked.";
 
-/** How a problem is put right, which depends on whether it is published. */
+/** How a commit that is not pushed yet is put right; each commit says the rest. */
 const CORRECTING =
-  "A commit that is not pushed yet can be amended, or rebased if it is further back. A commit on the remote's `main` is never rewritten: fix what HEAD holds in a new commit, and correct an earlier commit with an override (VERSION_CONTROL.md §9).";
+  "A commit that is not pushed yet is amended, or rebased if it is further back.";
 
 function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -210,7 +211,7 @@ function renderFinding({
  * The order every surface lists findings in (ARCHITECTURE.md §8.6): withdrawn
  * targets first, `assumes` before `continues`, and otherwise as found.
  */
-function bySurface(a: Finding, b: Finding): number {
+export function bySurface(a: Finding, b: Finding): number {
   return (
     Number(b.withdrawn) - Number(a.withdrawn) ||
     Number(a.type === "continues") - Number(b.type === "continues")

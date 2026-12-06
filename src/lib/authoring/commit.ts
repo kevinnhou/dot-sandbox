@@ -51,7 +51,7 @@ export async function commitChecked(
     if (stage.length > 0) {
       await git.run(["add", "--all", "--", ...stage.map(top)]);
     }
-    const parent = await head(git);
+    const parent = await headOf(git);
     const candidate = (
       await git.run([
         "commit-tree",
@@ -83,7 +83,7 @@ export async function commitChecked(
     return {
       committed: true,
       report: stderr,
-      sha: (await head(git)) ?? candidate,
+      sha: (await headOf(git)) ?? candidate,
       verdict,
     };
   } finally {
@@ -100,7 +100,7 @@ async function tree(git: Git): Promise<string> {
 }
 
 /** HEAD's commit, or undefined when the branch has none yet. */
-async function head(git: Git): Promise<string | undefined> {
+async function headOf(git: Git): Promise<string | undefined> {
   const { stdout } = await git.run(
     ["rev-parse", "--verify", "--quiet", "HEAD"],
     [0, 1]
@@ -112,9 +112,9 @@ async function head(git: Git): Promise<string | undefined> {
  * Why a commit was not made, for a person: what was checked is a commit that
  * Git has not made, so its short SHA names nothing to look for.
  */
-export function renderRefusal({ problems }: Verdict): string {
+export function renderRefusal({ head, problems }: Verdict): string {
   return [
     "[dot] Nothing was committed: the build would reject this commit.",
-    renderProblems(problems),
+    renderProblems(problems, { tip: head, unmade: head }),
   ].join("\n\n");
 }

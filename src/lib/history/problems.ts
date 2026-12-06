@@ -643,8 +643,58 @@ export const content = {
   },
 };
 
+/**
+ * Where a report's commits stand, which decides how a commit that is already
+ * pushed is corrected (§9). Without it a report says only what to fix.
+ */
+export interface Standing {
+  /** The tip of the chain checked: no override can name it (§9.1). */
+  readonly tip?: string;
+  /** A commit that was checked but not made, so it cannot be pushed. */
+  readonly unmade?: string;
+}
+
+/**
+ * The rules that fault what a commit changed rather than what it says, so
+ * that no message can answer them: an override for the commit exempts it
+ * instead (VERSION_CONTROL.md §9.1). Every other rule faults the message,
+ * which an override can replace.
+ */
+const OF_THE_TREE: ReadonlySet<Rule> = new Set([
+  "G1",
+  "G4",
+  "G6",
+  "W1",
+  "W2",
+  "W3",
+  "W4",
+  "W5",
+  "W6",
+  "W7",
+  "W8",
+]);
+
+/**
+ * How a commit that is already pushed is corrected: never by rewriting it. An
+ * earlier commit is overridden, with the corrected message if the message is
+ * what is wrong and otherwise by exempting it. The tip cannot be overridden
+ * yet, so a new commit corrects it, and may carry the override too.
+ */
+function ifPushed(group: readonly Problem[], tip: string | undefined): string {
+  if (group[0]?.commit === tip) {
+    return "If it is already pushed: fix it in a new commit, which can carry an override for this one (VERSION_CONTROL.md §9).";
+  }
+  const how = group.some(({ rule }) => OF_THE_TREE.has(rule))
+    ? "without a `message`, which exempts it from the rules"
+    : "with the corrected `message`";
+  return `If it is already pushed: add an override for it, ${how} (VERSION_CONTROL.md §9).`;
+}
+
 /** The problems as text, grouped by commit in the order given. */
-export function renderProblems(problems: readonly Problem[]): string {
+export function renderProblems(
+  problems: readonly Problem[],
+  standing?: Standing
+): string {
   const byCommit = new Map<string, Problem[]>();
   for (const problem of problems) {
     const group = byCommit.get(problem.commit) ?? [];
@@ -656,6 +706,9 @@ export function renderProblems(problems: readonly Problem[]): string {
     const lines = [`${commit.slice(0, SHORT_SHA)} ${group[0]?.subject ?? ""}`];
     for (const { fix, problem, rule } of group) {
       lines.push(`  ${rule} (${RULES[rule]})  ${problem}`, `      Fix: ${fix}`);
+    }
+    if (standing && commit !== standing.unmade) {
+      lines.push(`      ${ifPushed(group, standing.tip)}`);
     }
     blocks.push(lines.join("\n"));
   }
