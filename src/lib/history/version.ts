@@ -1,10 +1,18 @@
 // PARSER_VERSION (VERSION_CONTROL.md §13) counts the changes to how history
 // is read. Whenever parse, normalisation, edge extraction, fact extraction
 // or diff output changes, or a package below changes version, add a reading
-// at the top that names both packages; never edit one. Cached results carry
+// at the top that names both packages and, from the fingerprint test's
+// message, the readers' fingerprint; never edit one. Cached results carry
 // the count, so a new reading makes every cache entry stale at once. Older
 // readings name only what history was read with then.
 const READINGS = [
+  {
+    reason:
+      "A commit's facts hold its tree, so that they can come from a cache.",
+    diff: "9.0.0",
+    fingerprint: "ed7b33af5838d22bee7608612a43926e0ea1a5b1",
+    yaml: "2.9.1",
+  },
   {
     reason: "Moments record word diffs, made with the diff package.",
     diff: "9.0.0",
@@ -26,7 +34,8 @@ const READINGS = [
 export const PARSER_VERSION = READINGS.length;
 
 /**
- * The package versions history is read with: the newest reading. A test
- * fails if an installed one differs, so changing one means adding a reading.
+ * What history is read with: the newest reading. A test fails if an installed
+ * package differs from it, or the readers' fingerprint, so changing either
+ * means adding a reading.
  */
 export const [READ_WITH] = READINGS;

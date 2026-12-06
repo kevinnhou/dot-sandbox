@@ -24,6 +24,11 @@ export interface Facts {
   parents: string[];
   /** The commit's tree equals its parent tree. */
   sameTree: boolean;
+  /**
+   * The commit's tree, so that a child's facts can be computed when this
+   * commit's come from the cache (§12.3).
+   */
+  tree: string;
 }
 
 /** Git's empty tree: the parent tree of a root commit (VERSION_CONTROL.md §5). */
@@ -49,6 +54,7 @@ export async function computeFacts(
     otherChanged: false,
     parents: commit.parents,
     sameTree: commit.tree === parentTree,
+    tree: commit.tree,
   };
   if (facts.sameTree) {
     return facts;

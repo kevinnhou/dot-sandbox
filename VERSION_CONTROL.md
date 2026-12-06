@@ -465,7 +465,7 @@ Extraction uses a constant number of Git processes:
 
 1. `git rev-parse --show-object-format --is-shallow-repository --verify --quiet HEAD` answers three questions at once. The object format must be `sha1` (P3), the repository must not be shallow, and the third line is the starting commit. For a commit that `pre-push` is given, `<sha>^{commit}` takes the place of `HEAD`, so a pushed tag gives the commit it names, and a name that gives no commit fails.
 2. If `HEAD` does not resolve, `rev-parse` exits 1, which it also does when `HEAD`'s branch exists but is damaged. `git symbolic-ref --quiet --no-recurse HEAD` names the branch and `git show-ref --exists <branch>` (Git 2.43) must exit 2, meaning the branch does not exist: `HEAD` is unborn and the chain is empty. Anything else fails, so a damaged repository never reads as an empty one.
-3. One `git cat-file --batch` process serves every object read.
+3. One `git cat-file --batch` process serves every object read. `--batch-command --buffer`, which flushes only when asked, was timed against it on a history of the author's expected size and gave no gain (§19).
 
 No other Git command runs during extraction: no `git log`, no text diff output to parse and no process per file or per commit. Every process reads only what this clone holds, as stored. `GIT_NO_REPLACE_OBJECTS=1` ignores replace refs, which exist only in the clone that made them and would make its verdict differ from the build's (T9). `GIT_NO_LAZY_FETCH=1` (Git 2.45) stops a partial clone fetching each object it lacks with processes of its own, so the object counts as missing (§12.2).
 
@@ -525,24 +525,26 @@ The fold is pure: its output depends only on the chain's objects, the overrides 
 
 Object reads are bounded by the number of commits on the chain, for the pass that confirms each is present, plus the differing tree entries of the commits not in the fact cache, plus the folders of `src/app/` and the top of `public/` at `HEAD` (H2). Each blob is parsed at most once per `PARSER_VERSION`. The fold is linear in the number of commits plus dot changes plus edge changes. Findings add, for each edge instance, work in the number of changes to its target after its baseline: a target with `d` dependants that changes `k` times costs at most `d · k` comparisons of relevant state, each a comparison of digests or, for a quoted edge, a search for its quotes in the target's body. Word diffs are not part of the fold (§10).
 
-Git's part has been measured (§19). Full and incremental extraction, with parsing, the fold and caches, have not.
+Extraction has been measured on a history of 12,000 commits and 3,650 dots (§19). With the caches full, a check of all of it takes about a quarter of a second and the report after one more commit about a third; with no cache it takes between 1.6 and 4.3 seconds, the more the more dots share one folder, because Git then hands over that folder's tree for every commit.
 
 ## 13. Caching
 
-`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `yaml` or `diff` version. It counts those changes: each adds a reading that names the pinned versions of both packages, and a test fails if an installed version differs from the newest reading.
+`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `yaml` or `diff` version. It counts those changes: each adds a reading that names the pinned versions of both packages and the readers' fingerprint, and a test fails if an installed version or the fingerprint differs from the newest reading.
 
-There are two caches, both under `.next/cache/dot/`:
+There are two caches, one file each in `.next/cache/dot/` at the root of the working tree being checked:
 
-| Cache | Key | Value |
-| --- | --- | --- |
-| Blob | `(PARSER_VERSION, blob sha)` | `parse(b)`, its edges, the digests of its normalised text and body and whether it is withdrawn |
-| Fact | `(PARSER_VERSION, commit sha)` | `Facts` |
+| Cache | File | Key | Value |
+| --- | --- | --- | --- |
+| Blob | `blobs.json` | blob sha | `parse(b)`, its edges, the digests of its normalised text and body and whether it is withdrawn |
+| Fact | `facts.json` | commit sha | `Facts` |
+
+Every value is a function of its key and of how history is read, so a key needs no more than the object's SHA; `PARSER_VERSION` and the fingerprint below are recorded once, in the file's header, which also holds a digest of its entries.
 
 Rules, overrides and review state are not cached. The fold runs in full on every build, so changing a rule or an override never requires invalidating a cache.
 
-Each cache file also records the fingerprint of the readers that filled it: a digest of what parse, normalisation, edge extraction and fact extraction return on fixed inputs that use every field of the values cached. A file whose `PARSER_VERSION` or fingerprint differs from the running code's is discarded like one that fails to load. So a change to a reader, or to the shape of what it returns, never loads stale values, even before a reading is added. A test compares the fingerprint with the one the newest reading records, so such a change also needs a new reading.
+The fingerprint is a digest of what parse, normalisation, edge extraction and fact extraction return on fixed inputs that use every field of the values cached. A file whose `PARSER_VERSION` or fingerprint differs from the running code's, or whose entries do not match its digest, is discarded like one that fails to load: whole, as if it were empty. So a change to a reader, or to the shape of what it returns, never loads stale values, even before a reading is added, and damage that still reads as JSON, such as one changed character, is found as truncation is. A test compares the fingerprint with the one the newest reading records, so such a change also needs a new reading.
 
-A cache file that fails to load is discarded entirely. Writes go to a temporary file followed by a rename.
+A run writes a file only when it added a value to it, and only once extraction has succeeded. The file keeps every entry it held and gains the run's, so rewritten history costs nothing but the room its commits took and a branch switch loses nothing; deleting `.next/cache/dot/` is always safe. A file is written under a name of its own and then renamed into place, so a reader finds the old file or the new one and no file is ever half-written. A cache that cannot be written, because its folder or the permission to write there is missing, costs time and nothing else.
 
 ## 14. Local checks and CLI
 
@@ -660,7 +662,7 @@ Each statement holds whenever the build succeeds.
 
 **T7. Cache soundness.** Whenever extraction succeeds, its output with any cache contents equals its output with empty caches in a complete clone.
 
-*Proof.* Each cache value is a function of an immutable object (A1) and of how history is read, which `PARSER_VERSION` counts and which is part of every key. A commit's facts also depend on its first parent's tree, which its commit object names (A3). A file filled by readers with another fingerprint is discarded (§13). Rules, overrides and review state are not cached. A file that fails to load is discarded and writes are atomic. A cache can spare reading an object, so a clone that lacks one the cache already describes still gives the output a complete clone gives; it can never change that output. ∎
+*Proof.* Each cache value is a function of an immutable object (A1) and of how history is read, which `PARSER_VERSION` counts and which is part of every key. A commit's facts also depend on its first parent's tree, which its commit object names (A3). A file filled by readers with another fingerprint, or damaged since, is discarded (§13). Rules, overrides and review state are not cached. A file that fails to load is discarded and writes are atomic. A cache can spare reading an object, so a clone that lacks one the cache already describes still gives the output a complete clone gives; it can never change that output. ∎
 
 **T8. Prefix stability.** Appending commits to the chain does not change existing moments, unless the overrides file changes.
 
@@ -787,8 +789,24 @@ Measured on 2026-12-05 on the author's laptop with Bun 1.4.4 and Git 2.54.0, on 
 
 - `cat-file --batch` answered about 65,000 requests a second sent one at a time, about 15 µs each, and about 210,000 a second sent in batches.
 - Walking the chain alone took about 0.2 s. The reads for the whole chain, about 12,000 commits, 42,000 trees and 9,000 blobs, took about 1.4 s with folders.
-- With every dot directly in `dots/`, that tree is 160 KB at every commit, so the walk read 876 MB of trees and took about 7 s. Git delivered those bytes in under 0.4 s when asked in batches; 4.6 s went on decoding tree entries in JavaScript. The harness decoded every entry. The reader built in Phase 3 compares trees on their raw bytes and never decodes an entry that has not changed, so this figure no longer describes it; extraction is timed again in Phase 5.
+- With every dot directly in `dots/`, that tree is 160 KB at every commit, so the walk read 876 MB of trees and took about 7 s. Git delivered those bytes in under 0.4 s when asked in batches; 4.6 s went on decoding tree entries in JavaScript. The harness decoded every entry. The reader built in Phase 3 compares trees on their raw bytes and never decodes an entry that has not changed, so this figure no longer describes it; the whole of extraction was timed in Phase 5, below.
 - The reads for the last 20 commits, including starting the processes and the three `rev-parse` checks, took 45 ms with folders and 70 ms with every dot in `dots/`.
+
+Measured on 2026-12-06 on the same laptop (an Apple M-series chip with 8 cores, 16 GB, Bun 1.4.4, Git 2.54.0) with `bun scripts/timings.ts`, on two repositories that `scripts/synthetic.ts` made with the same mix of 12,000 commits and 3,650 dots, with edges, quotes, `Checked:` and `Defer:` lines, bundles, tidies and moves. Every commit keeps every rule and about 670 findings are outstanding at `HEAD`. One keeps every dot directly in `dots/`, where that tree is 177 KB at every commit; the other spreads them over 30 folders. The caches hold 15 MB for the first and 17 MB for the second. Times are the command's own, process start included unless a row says otherwise:
+
+| | Every dot in `dots/` | Dots in 30 folders |
+| --- | --- | --- |
+| No caches: reading Git | 4.1–4.2 s | 1.6 s |
+| No caches: the fold and the rules | 0.13–0.18 s | 0.12 s |
+| Caches filling: reading Git, and writing the caches | 4.2–4.3 s | 1.6 s |
+| Caches full: reading Git, opening them included | 0.11 s | 0.12 s |
+| Caches full: the whole of `bun dot check` | 0.28 s | 0.28 s |
+| `post-commit` after one more commit, of 5 runs: fastest, median, slowest | 0.31, 0.31, 0.36 s | 0.32, 0.32, 0.33 s |
+
+- `post-commit` takes about a third of a second against its target of one (ARCHITECTURE.md §17.2), and the whole check a quarter of one, so the target is met without checking less. Running the hook through `bun --silent dot` adds 0.01 s. On a repository of 8 commits the command takes 0.07–0.09 s, so the rest is the chain: about 0.11 s for the fold and the rules, 0.02–0.03 s to open the caches and 0.02 s to write them again after a commit.
+- Without caches the trees take the time. Walking the commits one at a time took 0.2 s and reading and parsing the 9,500 blobs 0.5 s. The rest of reading Git was trees and facts: about 3.3 s with every dot in `dots/`, where Git hands over 2 GB of tree for the chain, and 0.9 s in folders. Only the first build after a change to `PARSER_VERSION` or the fingerprint, or in a clone with no caches, pays it, because Vercel keeps `.next/cache/dot/` between builds (above).
+- Peak memory was about 360 MB without caches and 240–260 MB with them.
+- `cat-file --batch-command --buffer` gave no gain over `--batch` through the object reader. Reading Git with no caches took 4.04 s and 4.07 s with every dot in `dots/`, and 1.61–1.66 s and 1.62–1.65 s in folders; 12,000 commits asked for at once took 60 ms and 46 ms, 9,500 blobs 70 ms and 71 ms. The 25% of 2026-12-05 was measured by a harness that did no other work: in the reader, the time goes to moving the trees and to waiting for each commit's reads before the next. So §12.1 keeps `--batch`.
 
 Read in the source and documentation of Next.js 16.5.0 on 2026-12-05, for H2:
 
@@ -810,7 +828,6 @@ Checked on 2026-12-06, in the check-up after Phase 4:
 
 Not yet verified:
 
-- Timings of full and incremental extraction on a synthetic repository of about 3,650 dots and 12,000 commits.
 - P1 and P2 on the real repository, applied at go-live (ROADMAP.md Phase 10).
 
 ## 20. Design history
@@ -850,6 +867,7 @@ Not yet verified:
 | Any `Defer` line after the baseline counted | Only one in an editorial commit, after overrides (§11.3) | An override without a message exempts its commit, so its trailers should not count |
 | A cached commit was not read again | One pass confirms every commit on the chain is present, and facts record the commit's tree (§12.2) | A warm cache would have let a clone that lacks commits pass where a cold one failed |
 | T3 said every commit can be checked out and built | Every commit is well-formed (§17) | The content rules apply only at `HEAD` |
+| A cache file named its readers, and a file that failed to load was discarded | It also holds a digest of its entries, never drops one it held and is written only after a successful run (§13) | One changed character inside a value still reads as JSON, so only a digest finds it; a run on another chain must not cost the first its work |
 
 ### Earlier revision (from the first ARCHITECTURE.md design)
 

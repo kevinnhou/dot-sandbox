@@ -1,6 +1,6 @@
 // Extraction (VERSION_CONTROL.md §12): everything the fold needs from Git,
 // read through a constant number of Git processes.
-import { decodeCommit } from "./commit";
+import type { Caches, Memo } from "./cache";
 import type { Git, ObjectReader } from "./git";
 import type { Overrides } from "./overrides";
 import { NO_OVERRIDES, readOverrides, readOverridesFile } from "./overrides";
@@ -32,9 +32,15 @@ const TEXT = ".mdx";
 /**
  * Everything the fold needs about the chain that ends at the commit `tip`
  * names, or at HEAD. Like the build, pre-push reads a commit's chain with
- * the overrides that commit holds (§14.3).
+ * the overrides that commit holds (§14.3). `caches` can spare reading
+ * objects, never change what comes back (T7), and are written once the
+ * extraction has succeeded.
  */
-export async function extract(git: Git, tip?: string): Promise<Extraction> {
+export async function extract(
+  git: Git,
+  tip?: string,
+  caches?: Caches
+): Promise<Extraction> {
   const head = await findTip(git, tip);
   if (!head) {
     return { chain: [], overrides: NO_OVERRIDES, texts: new Map() };
@@ -43,19 +49,16 @@ export async function extract(git: Git, tip?: string): Promise<Extraction> {
   const readTree = (sha: string) => requireObject(objects, sha, "tree");
   const readBlob = (sha: string) => requireObject(objects, sha, "blob");
   try {
-    const chain = await walkChain(objects, head);
+    const chain = await walkChain(objects, head, caches?.facts);
     // Besides the dots, HEAD's tree gives the site and the overrides.
-    const { tree } = decodeCommit(
-      head,
-      await requireObject(objects, head, "commit")
-    );
-    const root = await readTree(tree);
+    const root = await readTree((chain.at(-1) as ChainCommit).facts.tree);
     const [texts, site, file] = await Promise.all([
-      readTexts(objects, chain),
+      readTexts(objects, chain, caches?.blobs),
       readSite(readTree, root),
       readOverridesFile(readTree, readBlob, root),
     ]);
     const shas = new Set(chain.map((commit) => commit.sha));
+    await caches?.save();
     return { chain, overrides: readOverrides(file, shas), site, texts };
   } finally {
     await objects.close();
@@ -64,12 +67,13 @@ export async function extract(git: Git, tip?: string): Promise<Extraction> {
 
 /**
  * Every blob that appears as a `to` entry with a `.mdx` name, read once
- * (§12.3). By induction along the chain, every text blob in any commit's
- * tree is among them.
+ * (§12.3), or taken from the cache. By induction along the chain, every text
+ * blob in any commit's tree is among them.
  */
 async function readTexts(
   objects: ObjectReader,
-  chain: ChainCommit[]
+  chain: ChainCommit[],
+  cache?: Memo<Reading>
 ): Promise<Map<string, Reading>> {
   const shas = new Set<string>();
   for (const { facts } of chain) {
@@ -82,7 +86,14 @@ async function readTexts(
   const texts = new Map<string, Reading>();
   await Promise.all(
     [...shas].map(async (sha) => {
-      texts.set(sha, readText(await requireObject(objects, sha, "blob")));
+      const known = cache?.get(sha);
+      if (known) {
+        texts.set(sha, known);
+        return;
+      }
+      const reading = readText(await requireObject(objects, sha, "blob"));
+      cache?.set(sha, reading);
+      texts.set(sha, reading);
     })
   );
   return texts;

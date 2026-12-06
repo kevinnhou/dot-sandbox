@@ -1227,7 +1227,7 @@ Synthetic measurements of the earlier `git log` approach, with about 3,650 dots 
 
 They show what to avoid, not what the current design costs.
 
-The object reads of the current design were measured on the same scale (VERSION_CONTROL.md §19). Git is not the bottleneck: a full walk took about 1.4 s with dots in folders, and the last 20 commits took 45–70 ms. With every dot directly in `dots/`, the full walk took about 7 s, most of it spent decoding that 160 KB tree in JavaScript at every commit. That harness decoded every tree entry; the reader compares trees on their raw bytes and never decodes an entry that has not changed. Full extraction, with parsing, the fold and caches, is timed in Phase 5 of the roadmap.
+The object reads of the current design were measured on the same scale (VERSION_CONTROL.md §19). Git is not the bottleneck: a full walk took about 1.4 s with dots in folders, and the last 20 commits took 45–70 ms. With every dot directly in `dots/`, the full walk took about 7 s, most of it spent decoding that 160 KB tree in JavaScript at every commit. That harness decoded every tree entry; the reader compares trees on their raw bytes and never decodes an entry that has not changed. Full extraction, with parsing, the fold and caches, was timed in Phase 5 on a synthetic history of the same size (VERSION_CONTROL.md §19): 4.2 s with no caches and every dot in `dots/`, 1.6 s with the dots in folders, and 0.28 s for the whole check with the caches full. The first is paid once, by the first build after the readers change.
 
 ### 17.2 Performance constraints
 
@@ -1235,7 +1235,7 @@ The object reads of the current design were measured on the same scale (VERSION_
 - Compare trees without decoding unchanged entries, so a large `dots/` folder stays cheap.
 - Cache history, with a full pass as a valid fallback.
 - Do not recompile historical MDX versions.
-- Keep commit-time feedback fast: the `post-commit` report should take under a second with warm caches. It gets there by making the check cheaper, never by checking less (VERSION_CONTROL.md §14.2).
+- Keep commit-time feedback fast: the `post-commit` report should take under a second with warm caches. It gets there by making the check cheaper, never by checking less (VERSION_CONTROL.md §14.2). It takes about a third of a second on that history.
 - Keep semantic analysis out of hooks.
 - Measure index size before deciding its delivery boundary.
 - Measure compilation before changing compilers.
@@ -1263,6 +1263,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/lib/check.ts` | Everything the build rejects, history and content rules together: the one verdict for `bun dot check`, the hooks and the build |
 | `src/lib/index/` | Index construction and query language |
 | `scripts/dot.ts` | Authoring CLI, including `check` for the hooks |
+| `scripts/synthetic.ts`, `scripts/timings.ts` | A synthetic repository of the size the author expects, every commit keeping every rule, and the timings taken on it |
 | `scripts/network.ts` | Authoring discovery |
 | `scripts/build.ts`, `scripts/dev.ts` | Build and development orchestration |
 | `.githooks/pre-commit` | Formatting for site code; never touches `dots/` (VERSION_CONTROL.md P5) |
@@ -1273,6 +1274,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `.github/workflows/check.yml` | CI: `bun run check` on every push |
 | `vcs/overrides.json` | Corrections for published commits; absent when there are none |
 | `.generated/` | `history.json` and each moment's word diffs, written by the build and never committed (VERSION_CONTROL.md §10) |
+| `.next/cache/dot/` | The history caches, never committed and always safe to delete (VERSION_CONTROL.md §13) |
 | `.gitattributes` | LF line endings for dot files |
 
 Paths for saved investigations, graph positions, suggestion feedback and semantic caches are open (§19).
@@ -1288,7 +1290,7 @@ Paths for saved investigations, graph positions, suggestion feedback and semanti
 | `bun dot status` | Outstanding findings by changed dot, due deferrals, open questions |
 | `bun dot find <query>` | Search and print ready-to-paste links |
 | `bun dot network <id>` | Inspect the discovery network |
-| `bun dot check [--debug]` | Run the build’s checks locally: the history rules on every commit and the content rules at `HEAD`. `bun run check` runs it, and the hooks run it with `--hook <name>`. `--debug` prints each Git process and how long each stage took |
+| `bun dot check [--debug]` | Run the build’s checks locally: the history rules on every commit and the content rules at `HEAD`. `bun run check` runs it, and the hooks run it with `--hook <name>`. `--debug` prints each Git process, what the caches spared and how long each stage took |
 
 Every committing command validates the exact commit before making it (VERSION_CONTROL.md §14.1).
 
@@ -1418,6 +1420,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | History code runs on Node as well as Bun, and is type-checked with Node's types alone. | The site calls `parse` inside Next.js. | §18.4 |
 | The local checks need Bun and a POSIX `sh`. | The hooks are shell scripts that run `bun dot`. | §18.4 |
 | The hooks run only once `bun install` has switched them on, and `--no-verify` skips them. | They are a convenience. CI and every build check everything again. | VERSION_CONTROL.md §14 |
+| The history caches only grow. They keep the commits and texts of rewritten history until `.next/cache/dot/` is deleted, which is always safe and costs only time. | A run on another chain, such as a branch or a pushed commit, must not cost the first its work, and what a run used is not known when it saves. | VERSION_CONTROL.md §13 |
 
 ### 20.2 Excluded and deferred approaches
 

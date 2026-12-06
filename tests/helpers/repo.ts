@@ -223,11 +223,16 @@ function makeRepo(
   };
 
   init((args, input) => git(args, input));
+  // As in this project, whose `.gitignore` lists `/.next/`: the CLI keeps its
+  // caches there (VERSION_CONTROL.md §13), and `git add --all` must not take
+  // them.
+  const exclude = resolve(
+    dir,
+    git(["rev-parse", "--git-path", "info/exclude"]).trim()
+  );
+  ignore(exclude, "/.next/");
   if (hooks === true) {
-    linkProjectCli(
-      dir,
-      git(["rev-parse", "--git-path", "info/exclude"]).trim()
-    );
+    linkProjectCli(dir, exclude);
   }
 
   const path = (relative: string) => join(dir, relative);
@@ -302,6 +307,12 @@ function installHooks(root: string): string {
   return hooks;
 }
 
+/** Has Git leave the paths matching `pattern` out of `git add --all`. */
+function ignore(exclude: string, pattern: string): void {
+  mkdirSync(dirname(exclude), { recursive: true });
+  appendFileSync(exclude, `${pattern}\n`);
+}
+
 /**
  * Makes `bun dot` in the repository run this project's CLI, as it does in
  * this project, through a `package.json` that Git ignores. Bun runs a script
@@ -314,9 +325,7 @@ function linkProjectCli(dir: string, exclude: string): void {
     join(dir, "package.json"),
     `${JSON.stringify({ private: true, scripts: { dot: `bun ${JSON.stringify(cli)}` } })}\n`
   );
-  const ignore = resolve(dir, exclude);
-  mkdirSync(dirname(ignore), { recursive: true });
-  appendFileSync(ignore, "/package.json\n");
+  ignore(exclude, "/package.json");
 }
 
 /**

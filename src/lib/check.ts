@@ -3,7 +3,11 @@
 // its tip against the content rules. `bun dot check`, the Git hooks and, from
 // Phase 7, the build all reach their verdict here, so they cannot disagree
 // (VERSION_CONTROL.md T9).
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { checkContent } from "./content/check";
+import type { Caches } from "./history/cache";
+import { CACHE_DIR, openCaches } from "./history/cache";
 import type { Unwritten } from "./history/check";
 import { check } from "./history/check";
 import { extract } from "./history/extract";
@@ -32,8 +36,39 @@ export interface Verdict {
   unwritten: Unwritten[];
 }
 
-/** Checks the chain that ends at the commit `tip` names, or at HEAD. */
-export async function checkChain(git: Git, tip?: string): Promise<Verdict> {
+/**
+ * The caches of the project that holds `cwd`, in `.next/cache/dot/` at its
+ * root (VERSION_CONTROL.md §13): the nearest folder from `cwd` up that holds
+ * a `.git`, a folder or the file of a linked worktree. None for a repository
+ * without a working tree, which has no `.next/` to keep them in.
+ */
+export async function projectCaches(cwd: string): Promise<Caches | undefined> {
+  const root = projectRoot(cwd);
+  return root === undefined
+    ? undefined
+    : await openCaches(join(root, CACHE_DIR));
+}
+
+function projectRoot(from: string): string | undefined {
+  for (let dir = from; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) {
+      return dir;
+    }
+    if (dirname(dir) === dir) {
+      return;
+    }
+  }
+}
+
+/**
+ * Checks the chain that ends at the commit `tip` names, or at HEAD. `caches`
+ * only make it quicker: the verdict is the same without them (T7).
+ */
+export async function checkChain(
+  git: Git,
+  tip?: string,
+  caches?: Caches
+): Promise<Verdict> {
   const stages: Verdict["stages"] = [];
   const timed = async <T>(name: string, run: () => T | Promise<T>) => {
     const start = performance.now();
@@ -41,7 +76,7 @@ export async function checkChain(git: Git, tip?: string): Promise<Verdict> {
     stages.push({ ms: performance.now() - start, name });
     return result;
   };
-  const extraction = await timed("read Git", () => extract(git, tip));
+  const extraction = await timed("read Git", () => extract(git, tip, caches));
   const history = await timed("history rules", () => check(extraction));
   const content = await timed("content rules", () =>
     checkContent(extraction, history)

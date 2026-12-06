@@ -6,7 +6,13 @@ import { existsSync } from "node:fs";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import type { Verdict } from "@/lib/check";
-import { checkChain, renderReport, renderVerdict } from "@/lib/check";
+import {
+  checkChain,
+  projectCaches,
+  renderReport,
+  renderVerdict,
+} from "@/lib/check";
+import type { Caches } from "@/lib/history/cache";
 import type { Git } from "@/lib/history/git";
 import { GitError, openGit } from "@/lib/history/git";
 import { HistoryError } from "@/lib/history/repository";
@@ -17,15 +23,17 @@ const USAGE = `Usage: bun dot check [--debug] [--today <date>] [--hook <name> --
 Checks every commit on HEAD's chain against the history rules, and the dots
 at HEAD against the content rules, as the build does. Changes not yet
 committed are not checked. Exits 1 if anything is wrong. When nothing is,
-it counts the findings outstanding, which never change the exit code.
+it counts the findings outstanding, which never change the exit code. What
+it reads from Git is kept in .next/cache/dot/, which makes it quicker and
+never changes its verdict; deleting that folder is always safe.
 
   --hook <name>   Run as the Git hook pre-push, post-commit or post-rewrite,
                   with the arguments Git gave it after --.
   --today <date>  The date, YYYY-MM-DD, that the reports after a commit
                   compare deferrals with; otherwise DOT_TODAY, or the local
                   date.
-  --debug         Also print each Git process run and how long each stage
-                  took.`;
+  --debug         Also print each Git process run, what the caches in
+                  .next/cache/dot/ spared and how long each stage took.`;
 
 /** Exit codes: everything is right, something is wrong, or the command is. */
 const OK = 0;
@@ -190,10 +198,11 @@ async function main(argv: string[]): Promise<number> {
   }
 
   const git = openGit({ cwd: process.cwd() });
+  const caches = await projectCaches(process.cwd());
   const verdicts: Verdict[] = [];
   const run: Run = {
     check: async (tip) => {
-      const verdict = await checkChain(git, tip);
+      const verdict = await checkChain(git, tip, caches);
       verdicts.push(verdict);
       return verdict;
     },
@@ -216,7 +225,7 @@ async function main(argv: string[]): Promise<number> {
     return hook && !hook.blocks ? OK : WRONG;
   } finally {
     if (options.debug) {
-      console.error(debugReport(git, verdicts));
+      console.error(debugReport(git, verdicts, caches));
     }
   }
 }
@@ -268,11 +277,28 @@ function localDate(): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-/** Each Git process run, then how long each stage of each check took. */
-function debugReport(git: Git, verdicts: readonly Verdict[]): string {
+/**
+ * Each Git process run, how much the caches spared, then how long each stage
+ * of each check took.
+ */
+function debugReport(
+  git: Git,
+  verdicts: readonly Verdict[],
+  caches?: Caches
+): string {
   const lines = [`Git processes: ${git.processes.length}`];
   for (const args of git.processes) {
     lines.push(`  git ${args}`);
+  }
+  if (caches) {
+    for (const [name, { hits, misses }] of Object.entries({
+      "commits' facts": caches.facts,
+      "texts' readings": caches.blobs,
+    })) {
+      lines.push(`Cache, ${name}: ${hits} found, ${misses} computed`);
+    }
+  } else {
+    lines.push("Caches: none, as this is not inside a working tree");
   }
   for (const { commits, stages } of verdicts) {
     lines.push(`Stages, for a chain of ${commits} commits:`);
