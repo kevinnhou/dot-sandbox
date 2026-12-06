@@ -97,7 +97,7 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 Otherwise it returns `{ frontmatter, body }`: the mapping as JSON and the text after the closing `---` line. Under the core schema `2026-10-15` is a string, not a date. Tags are excluded, the core schema's own included, because frontmatter has no need for them, quotes already make a string and YAML libraries read them differently: `yaml` rejects `!!float 1`, which YAML 1.2 reads as a number, and converts YAML 1.1's `!!timestamp` and `!!set` unless told not to (§19). Aliases are excluded because one can expand exponentially and frontmatter has no need for them either. The depth limit is checked before the YAML is composed: YAML libraries compose recursively, so without it the deepest frontmatter that parses would depend on the runtime's call stack, and Bun, which runs the local checks, read nesting that Node, which builds the site, could not (§19). Rule 4 stops parse silently changing a value: without it `.inf` and `.nan` become `null`, a long number loses digits, a tiny one becomes `0` and the keys `1` and `"1"` merge (§19). Parse does not apply the content schema, so schema changes never change how old blobs parse.
 
-**Edges.** A dot's frontmatter may contain `continues` and `assumes`. Each, when present, is a list whose entries are either an id (a string that matches the id pattern) or a mapping with key `id` (an id) and optional key `quote` (a quote or a non-empty list of quotes) and no other keys. A quote is a string whose normalised text is not empty: one of whitespace alone would match any text. An entry yields the edge `(type, target, quotes)`, where `quotes` is the set of its quote strings, empty for the short form. A dot's edges are well-shaped when both keys have this form and no `(type, target)` pair appears twice.
+**Edges.** A dot's frontmatter may contain `continues` and `assumes`. Each, when present, is a list whose entries are either an id (a string that matches the id pattern) or a mapping with key `id` (an id) and optional key `quote` (a quote or a non-empty list of quotes) and no other keys. A quote is a string whose normalised text is not empty: one of whitespace alone would match any text. An entry yields the edge `(type, target, quotes)`, where `quotes` is the set of its quote strings, empty for the short form. A dot's edges are well-shaped when both keys have this form and no `(type, target)` pair appears twice. Two edges are the same when their types and targets are equal and their quotes normalise to the same set, `{ norm(q) }`, so rewrapping a quote or changing its spaces changes nothing that history compares.
 
 **Withdrawn.** A dot is withdrawn when its frontmatter has `status` equal to `"abandoned"`.
 
@@ -210,7 +210,7 @@ Rules are evaluated for every commit on the chain, with overrides applied (§9.1
 - **G3.** `c` is well-formed (§6).
 - **G4.** No dot disappears: `ids(p) ⊆ ids(c)`. Renaming a dot's file or folder removes one id and adds another.
 - **G5.** A dot appears only in its `dot` commit: if `ids(c) ⊄ ids(p)`, then `c` is editorial with type `dot`.
-- **G6.** Quotes match when written: for each dot `x` and each edge `e ∈ edges(x, c)` with quotes and `e ∉ edges(x, p)`, every quote `q` has `norm(q)` as a substring of `norm` of the target's body at `c`.
+- **G6.** Quotes match when written: for each dot `x` and each edge `e ∈ edges(x, c)` with quotes, unless `x` has the same edge at `p` (§5), every quote `q` has `norm(q)` as a substring of `norm` of the target's body at `c`.
 
 G4 and G5 make ids permanent and give each dot exactly one birth. A dot is retired by setting `status: abandoned`. §9.2 covers the rare case of taking one off the site.
 
@@ -327,6 +327,8 @@ The id stays in `ever`, so it can never be reborn (D1). Its moments stay in hist
 
 Each commit on the chain that is editorial (after overrides) and passes its rules produces one moment.
 
+Moments, findings (§11.3) and `history.json` are produced only when no rule in §6–9 fails. On any other chain a snapshot can be undefined (§5), so nothing is derived from a state the build rejects, and a report lists its problems alone.
+
 ```ts
 type Id = string;
 type Version = string; // object SHA-1 (§16): a blob for a dot file, a tree for a bundle
@@ -338,9 +340,10 @@ type Change = {
   from: Version | null; // null for type "dot"
   path?: { from: string; to: string }; // present when the dot moved
   fields: Record<string, FieldChange>;
-  diff: Array<{ op: "same" | "del" | "ins"; text: string }>;
   assets: Array<{ path: string; op: "add" | "del" | "mod" }>;
 };
+
+type Diff = Array<{ op: "same" | "del" | "ins"; text: string }>; // kept apart from history.json (below)
 
 type Moment = {
   sha: string;
@@ -368,12 +371,16 @@ type History = {
 Construction for `x` in `T(c)`, with `old = S(p)(x)` and `new = S(c)(x)`:
 
 - `fields` contains every frontmatter key whose value differs between `old` and `new` under JSON deep equality. A key missing on one side has that side omitted, so adding confidence is `{ to: 60 }` and removing it is `{ from: 60 }`. Edges are frontmatter, so relationship changes appear here. For `dot`, `old` is empty, so every field appears with only `to`.
-- `diff` is the word diff of `old.body` and `new.body` using `diffWordsWithSpace` from the `diff` package, pinned to an exact version. For `dot`, it is one `ins` of the whole body.
 - `assets` lists the asset paths added, deleted or modified.
+- The word diff of `old.body` and `new.body` uses `diffWordsWithSpace` from the `diff` package, pinned to an exact version. For `dot`, it is one `ins` of the whole body.
 
-Order is chain order. `at` is for display only; committer times need not increase along the chain.
+Word diffs are kept out of the fold, every check and `history.json`. A diff depends only on two text blobs, so the step that writes `history.json` computes each moment's diffs from them and writes them beside it, in a file of the moment's own, `.generated/diffs/<sha>.json`, mapping each id in its `changes` to its `Diff`. So `history.json` stays small, a page reads only the diffs it shows and the reports after a commit never compute one.
 
-A dot's "last revisited" time is the `at` of the latest moment whose `ids` include it. Pages look it up by id in `history.json`. Nothing maps file paths to ids through history, because the id is the name.
+Order is chain order: moments oldest first, and findings as §11.3 says. `at` is for display only; committer times need not increase along the chain.
+
+A dot's "last revisited" moment is the last in chain order whose `ids` include it, and pages show its `at`. It need not be the moment with the latest `at`. Pages look it up by id in `history.json`. Nothing maps file paths to ids through history, because the id is the name.
+
+This section and §11.3 fix what moments and findings hold and their order. The rest of `History`, and how it is split into files for pages, is settled when pages first read it.
 
 ## 11. Reviews
 
@@ -383,9 +390,9 @@ A review answers: since this dot started relying on that one, has the part it re
 
 *In plain words:* a dependant's baseline is the last time it looked at what it relies on: when the edge was added or its quotes last changed, or a later commit that checked the target, whichever is latest.
 
-An edge instance `e = (B, type, P, quotes)` is present at `c` when `(type, P, quotes) ∈ edges(B, c)`.
+An edge instance `e = (B, type, P, quotes)`, where `quotes` is the set its quotes normalise to, is present at `c` when `B` has that edge at `c`, as §5 compares edges.
 
-`start(e)` is the first commit of `e`'s current unbroken presence: the smallest `k` such that `e` is present at every `c_j` with `k ≤ j ≤ n`. Changing an edge's quotes ends one instance and starts another.
+`start(e)` is the first commit of `e`'s current unbroken presence: the smallest `k` such that `e` is present at every `c_j` with `k ≤ j ≤ n`. Changing an edge's quotes, other than in whitespace, ends one instance and starts another. So does removing an edge and adding it back: each says afresh what the dependant relies on.
 
 `checks(e)` are the commits `c` after `start(e)` that are editorial (after overrides) with `B ∈ T(c)` and `P ∈ Checked(c)`.
 
@@ -398,7 +405,7 @@ An edge instance `e = (B, type, P, quotes)` is present at `c` when `(type, P, qu
 What a dependant cares about in its target `P` at commit `c`, written `rel(e, c)`:
 
 - For an edge without quotes: `P`'s `norm(body)`, its assets and whether it is withdrawn.
-- For an edge with quotes: the set of its quotes that occur in `P`'s normalised body and whether `P` is withdrawn.
+- For an edge with quotes: the set of its normalised quotes that occur in `P`'s normalised body and whether `P` is withdrawn.
 
 Frontmatter other than `status` is excluded. Retitling `P`, changing its confidence or editing its own edges never raises a finding for its dependants.
 
@@ -406,37 +413,47 @@ Frontmatter other than `status` is excluded. Retitling `P`, changing its confide
 
 *In plain words:* a finding says "what you rely on has changed since you last looked". It lasts until a commit checks it, the edge goes or changes, or the target returns to how it was. A deferral hides it until a date, unless the target changes again.
 
-A finding exists for `e` exactly when `rel(e, c_n) ≠ rel(e, baseline(e))`.
+For each edge instance `e` present at `c_n`, a finding exists exactly when `rel(e, c_n) ≠ rel(e, baseline(e))`.
+
+`since(e)` is the first commit of the current unbroken run in which `rel` differs from its value at the baseline: the smallest `k` such that `rel(e, c_j) ≠ rel(e, baseline(e))` for every `c_j` with `k ≤ j ≤ n`. Like `start(e)`, it looks only at the current run, so a change that is reverted and later made again dates from the second time.
 
 ```ts
+type At = { sha: string; moment: boolean }; // a commit, and whether it made a moment (§10)
+
 type Finding = {
   dependent: Id; // B
   type: "continues" | "assumes";
   target: Id; // P
-  baseline: string; // commit
-  from: Version; // P at baseline
+  baseline: At; // baseline(e)
+  since: At; // since(e)
+  from: Version; // P at the baseline
   to: Version; // P at HEAD
-  since: string; // first commit after baseline where rel differs from rel at baseline
-  withdrawn: boolean; // P is withdrawn at HEAD but was not at baseline
+  withdrawn: boolean; // P is withdrawn at HEAD but was not at the baseline
+  dependentWithdrawn: boolean; // B is withdrawn at HEAD
   deferredUntil: string | null;
 };
 ```
 
-A finding is identified by `(dependent, type, target, baseline)`. Its age runs from `since`.
+A finding is identified by `(dependent, type, target, baseline.sha)`. Its age runs from `since`. Findings are listed in the chain order of their `since`, then by dependant, type and target. A baseline or `since` can be a maintenance commit, which has no moment page, so each says whether it made a moment.
 
-Let `d` be the latest commit after `baseline(e)` with `B ∈ T(d)` and a `Defer` value naming `P`. `deferredUntil` is that value's date if `rel(e, d) = rel(e, c_n)` and `null` otherwise, so a further change to `P` cancels the deferral. Deferral never removes a finding; tools hide it until the date (ARCHITECTURE.md §8.6). The fold never reads the clock.
+`withdrawn` applies to both types of edge: a `continues` finding whose target is abandoned is marked like an `assumes` one. A dependant that is itself withdrawn keeps its findings, marked `dependentWithdrawn`. Tools leave them out of every count and list them only when asked for everything (ARCHITECTURE.md §8.6): an abandoned dot is no longer maintained, but if it is taken up again its findings return with their ages.
 
-Recording outcomes:
+**Deferrals.** Let `d` be the latest editorial commit (after overrides) after `baseline(e)` with `B ∈ T(d)` and a `Defer` value naming `P`. `deferredUntil` is that value's date if `rel(e, d) = rel(e, c_n)` and `null` otherwise. The test is `P`'s relevant state: a further change to `P` sets the deferral aside, and a return to the state it was deferred in brings it back. Deferral never removes a finding; tools hide it until the date (ARCHITECTURE.md §8.6).
 
-| Outcome | How it is recorded | Effect |
-| --- | --- | --- |
-| Still holds or the change does not matter | `revisit` naming `B` with `Checked: P`, reason optional | Baseline advances |
-| Revised in response | `revise` of `B` with `Checked: P` | Baseline advances |
-| No longer depends | `revise` of `B` removing the edge | Edge and finding are gone |
-| Reliance narrowed or moved | `revise` of `B` changing the edge's quotes | New instance, new baseline |
-| Deferred | `revisit` naming `B` with `Defer: P <date>` | Hidden until the date or the next change |
-| Left unresolved | Nothing | Finding remains |
-| Condition disappeared | `P` returns to its baseline state | Finding is gone |
+**Dates.** The fold and the build never read the clock: they count a finding with a deferral on record as deferred, whatever its date. Only tools that report to the author compare the date with today (§14), hiding the finding while today is before it. So the same chain gives the same findings on every build (T11).
+
+**New findings.** A report about a window of commits, such as the commit just made, calls a finding new when its `since` lies in that window (§14).
+
+**Recording outcomes.** Each outcome has a test named after it (ARCHITECTURE.md §18.4).
+
+- **F1. Still holds, or the change does not matter.** A `revisit` naming `B` with `Checked: P`, its reason optional. The baseline advances. A quote that no longer matches cannot be checked (K3): `B` is requoted instead (F4).
+- **F2. Revised in response.** A `revise` of `B` with `Checked: P`. The baseline advances.
+- **F3. No longer depends.** Any commit that removes the edge, usually a `revise` of `B`. The edge and its finding are gone.
+- **F4. Reliance narrowed or moved.** Any commit that changes the edge's quotes other than in whitespace, usually a `revise` of `B`. A new instance starts, with a new baseline.
+- **F5. Deferred.** A `revisit` or `revise` naming `B` with `Defer: P <date>`. The finding is hidden until the date, while `P` stays as it was deferred.
+- **F6. Left unresolved.** Nothing. The finding remains.
+- **F7. Condition disappeared.** `P` returns to its state at the baseline. The finding is gone.
+- **F8. Dependant retired.** Any commit that withdraws `B`, usually a `revise` of it. Its findings stay, marked, and leave the counts.
 
 ## 12. Extraction
 
@@ -454,7 +471,7 @@ No other Git command runs during extraction: no `git log`, no text diff output t
 
 ### 12.2 Walk
 
-Starting at `HEAD`, read each commit object and follow its first parent until reaching a root commit. Commits already in the fact cache (§13) supply their parent from the cache and are not read again.
+Starting at `HEAD`, follow first parents until reaching a root commit. A commit in the fact cache (§13) supplies its parent and tree from there; any other commit's object is read and its facts computed (§12.3). Then one pass over the whole chain asks the object reader for every commit on it, so a commit the repository lacks fails extraction whatever the caches hold.
 
 If `cat-file` reports any object extraction reads as missing, extraction fails with "incomplete history", whatever the cause. By A5 this catches a shallow clone even if the shallow check in §12.1 were skipped, and with lazy fetching off it catches a partial clone.
 
@@ -467,6 +484,7 @@ type Entry = { mode: string; sha: string };
 
 type Facts = {
   parents: string[];
+  tree: string; // so that a child's facts can be computed when this commit's come from the cache
   committedAt: number; // committer time, in seconds since the Unix epoch
   message: string; // normalised (§7.1); its lossy decoding if not valid UTF-8
   messageIsUtf8: boolean;
@@ -491,7 +509,7 @@ Process the chain from `c_0` to `c_n`, keeping:
 - `entries`: path → entry under `dots/`, equal to `tree(c)` restricted to `dots/` after each step.
 - The dots derived from it, the snapshot and the W1–W8 violations, each kept with the entry, dot, id or edge it is about and re-checked only when a change can affect it.
 - `ever`, `versions` and the first commit for each `(id, version)` pair.
-- For each edge instance: its start, its latest check, its latest deferral and `rel` at those commits.
+- For each edge instance: its start, its latest check, its latest deferral, `rel` at those commits and the changes to its target's relevant state after its baseline, from which `since` follows.
 
 For each commit: record the state before, apply `changes`, record the state after, classify the message (§7.4) with overrides applied (§9), evaluate the rules (§8), emit a moment if one is due and update the review state (§11).
 
@@ -505,13 +523,13 @@ The fold is pure: its output depends only on the chain's objects, the overrides 
 
 ### 12.5 Cost
 
-Object reads are bounded by the number of new commits plus the number of differing tree entries along the chain, plus the folders of `src/app/` and the top of `public/` at `HEAD` (H2). Each blob is parsed at most once per `PARSER_VERSION`. The fold is linear in the number of commits plus dot changes plus edge changes.
+Object reads are bounded by the number of commits on the chain, for the pass that confirms each is present, plus the differing tree entries of the commits not in the fact cache, plus the folders of `src/app/` and the top of `public/` at `HEAD` (H2). Each blob is parsed at most once per `PARSER_VERSION`. The fold is linear in the number of commits plus dot changes plus edge changes. Findings add, for each edge instance, work in the number of changes to its target after its baseline: a target with `d` dependants that changes `k` times costs at most `d · k` comparisons of relevant state, each a comparison of digests or, for a quoted edge, a search for its quotes in the target's body. Word diffs are not part of the fold (§10).
 
 Git's part has been measured (§19). Full and incremental extraction, with parsing, the fold and caches, have not.
 
 ## 13. Caching
 
-`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `yaml` or `diff` version. It counts those changes: each adds a reading that names the pinned versions, and a test fails if an installed version differs from the newest reading.
+`PARSER_VERSION` is an integer in `src/lib/history/`. It is incremented whenever parse, normalisation, edge extraction, fact extraction or diff output changes, including a change to the pinned `yaml` or `diff` version. It counts those changes: each adds a reading that names the pinned versions of both packages, and a test fails if an installed version differs from the newest reading.
 
 There are two caches, both under `.next/cache/dot/`:
 
@@ -522,11 +540,17 @@ There are two caches, both under `.next/cache/dot/`:
 
 Rules, overrides and review state are not cached. The fold runs in full on every build, so changing a rule or an override never requires invalidating a cache.
 
+Each cache file also records the fingerprint of the readers that filled it: a digest of what parse, normalisation, edge extraction and fact extraction return on fixed inputs that use every field of the values cached. A file whose `PARSER_VERSION` or fingerprint differs from the running code's is discarded like one that fails to load. So a change to a reader, or to the shape of what it returns, never loads stale values, even before a reading is added. A test compares the fingerprint with the one the newest reading records, so such a change also needs a new reading.
+
 A cache file that fails to load is discarded entirely. Writes go to a temporary file followed by a rename.
 
 ## 14. Local checks and CLI
 
 Every local check runs the same fold and rules as the build, on real objects (Principle 1), and reaches its verdict through the same function. `bun dot check` checks what the build checks: every commit on the chain against §6–9, then the dots at its tip against the content rules (ARCHITECTURE.md §15.3). `bun run check`, and so CI, runs it on `HEAD`. The hooks run `bun dot check --hook <name>`, passing on the arguments and input Git gives them. They live in the tracked folder `.githooks/`, which `bun install` makes Git's `core.hooksPath`, so every clone and worktree runs the same ones.
+
+Findings are never problems, so they never change an exit code, and they are reported only when there is no problem to report (§10). Only a report about particular commits knows which findings they caused, so only the reports after a commit (§14.2) name new findings. `bun dot check` and the build give totals after their verdict: the findings outstanding, leaving out those whose dependant is withdrawn, and how many of them have a deferral on record. They print nothing about findings when there are none. `pre-push` prints nothing about them, because they never stop a push.
+
+Tools that compare a deferral's date with today, `bun dot status` and the reports after a commit, take today as the local date where they run. `--today <date>` sets it, and so does the environment variable `DOT_TODAY`, which reaches the hooks Git starts, so tests can fix it.
 
 ### 14.1 CLI
 
@@ -543,11 +567,15 @@ If validation fails the CLI does not commit. Under P5 nothing changes the index 
 `.githooks/post-commit` runs after each commit that `commit`, `cherry-pick`, `revert` or `rebase` makes (A8). It runs the fold on `HEAD` and reports:
 
 - Every problem the build would report, wherever it is on the chain, with how to correct it: a commit not yet pushed is amended or rebased; on the remote's `main`, a problem with what `HEAD` holds is fixed by a new commit and one in an earlier commit by an override (§9). A problem in a published commit fails the build and stops every push until it is corrected, so it is reported as soon as it is known.
-- Commits that change dot files without being editorial, which will not appear as moments.
-- Findings created by the commit and the number outstanding.
-- Discovery hints for dots changed in the commit (ARCHITECTURE.md §11).
+- The commits in its window that change dots without being editorial (after overrides), which will not appear as moments: those whose `Δ` is not empty.
+- The findings new in its window (§11.3), then the number outstanding and the number hidden by a deferral whose date is still to come, leaving out findings whose dependant is withdrawn. It prints nothing about findings when none is new and none is outstanding.
+- Discovery hints for dots changed in its window (ARCHITECTURE.md §11).
+
+Its window is the commit just made. For `post-rewrite` after a rebase, it is the new commits that Git lists on its input.
 
 It never blocks. While a rebase is in progress, which its `rebase-merge` or `rebase-apply` folder shows, it stays quiet; `.githooks/post-rewrite` reports once when its argument is `rebase`. After `commit --amend` post-commit has already reported, so `post-rewrite` with `amend` does nothing. `rebase --apply` replays commits without `post-commit` but ends with `post-rewrite`, so it reports once, like any rebase. A commit made by `git merge` or `git am` is first reported after a later commit or by `pre-push`.
+
+The report aims to finish in under a second with warm caches (ARCHITECTURE.md §17.2). It meets that by making the check cheaper, never by checking less: it reaches its verdict through the same function as the build, over the whole chain, so it cannot disagree with it. A time over the target is recorded in §19 and becomes work on the cost; the report still runs in full.
 
 ### 14.3 pre-push
 
@@ -606,15 +634,15 @@ Tools write versions; authors never type them.
 
 Each statement holds whenever the build succeeds.
 
-**T1. Totality.** Every commit on the chain is exactly one of: a valid editorial commit, a valid non-editorial commit or overridden.
+**T1. Totality.** Every commit on the chain, read with its override if it has one, is exactly one of: editorial and keeping every rule for its kind, non-editorial and keeping every rule in §8.1, or overridden without a message and so exempt.
 
-*Proof.* §7.4 assigns each commit exactly one class. A rejected commit violates G2. Any commit violating G1–G6 or an editorial commit violating E1–E2, D1–D2, R1–R4, V1–V2 or K1–K4, fails the build unless an override applies. ∎
+*Proof.* An override without a message makes its commit exempt (§9.1). Every other commit is classified by the message the rules read, its own or its override's, into exactly one class (§7.4). A rejected commit violates G2. An editorial commit violating G1–G6, E1–E2, D1–D2, R1–R4, V1–V2 or K1–K4, or a non-editorial one violating G1–G6, fails the build. ∎
 
-**T2. Complete history.** Every commit and tree on the chain was read.
+**T2. Complete history.** Every commit on the chain is present, and every fact the fold uses was computed from the chain's own objects, in this run or an earlier one.
 
-*Proof.* §12.2 fails on any missing object on the chain. ∎
+*Proof.* §12.2 asks for every commit on the chain and fails on any that is missing, as it does on any object it reads. A fact not computed in this run comes from the cache, whose values were computed from the objects they are keyed by (T7). ∎
 
-**T3. Every commit is a valid state.** Every commit on the chain that is not overridden is well-formed, so any of them can be checked out and built. `HEAD`, which the site is built from, is always well-formed.
+**T3. Every commit is a valid state.** Every commit on the chain that is not overridden is well-formed. `HEAD`, which the site is built from, is always well-formed. The content rules apply only at `HEAD` (ARCHITECTURE.md §15.3), so of an older commit this promises only that it is well-formed, not that checking it out gives a site that builds.
 
 *Proof.* G3 for non-overridden commits. §9.1 defines `S` for overridden ones, so the snapshot is always defined. No override can name `HEAD` (§9.1), so G3 applies to it. ∎
 
@@ -630,9 +658,9 @@ Each statement holds whenever the build succeeds.
 
 *Proof.* G4 at each later commit. Identity is the name, so it cannot change in place. ∎
 
-**T7. Cache soundness.** The output with any cache contents equals the output with empty caches.
+**T7. Cache soundness.** Whenever extraction succeeds, its output with any cache contents equals its output with empty caches in a complete clone.
 
-*Proof.* Each cache value is a function of an immutable object (A1) and `PARSER_VERSION`, which is part of the key. A commit's facts also depend on its first parent's tree, which its commit object names (A3). Rules, overrides and review state are not cached. A file that fails to load is discarded and writes are atomic. ∎
+*Proof.* Each cache value is a function of an immutable object (A1) and of how history is read, which `PARSER_VERSION` counts and which is part of every key. A commit's facts also depend on its first parent's tree, which its commit object names (A3). A file filled by readers with another fingerprint is discarded (§13). Rules, overrides and review state are not cached. A file that fails to load is discarded and writes are atomic. A cache can spare reading an object, so a clone that lacks one the cache already describes still gives the output a complete clone gives; it can never change that output. ∎
 
 **T8. Prefix stability.** Appending commits to the chain does not change existing moments, unless the overrides file changes.
 
@@ -650,11 +678,11 @@ Combined with P1, a moment's `sha` never changes, so moment URLs and RSS GUIDs a
 
 **T11. Stable findings.** The same chain and overrides give the same findings, with the same identities and ages, on every build.
 
-*Proof.* Findings are a function of the fold's output (§11), which is pure (§12.4) and independent of caches (T7). ∎
+*Proof.* Findings are a function of the fold's output (§11), which is pure (§12.4) and independent of caches (T7). No date is compared with today in the fold (§11.3). ∎
 
-**T12. No silent acknowledgement.** A finding for edge instance `e` disappears only if a commit names `B` with `Checked: P`, the edge is removed or its quotes change or `P`'s relevant state returns to its state at the baseline.
+**T12. No silent acknowledgement.** A finding for edge instance `e` disappears only if an editorial commit names `B` with `Checked: P`, the edge is removed, its quotes change other than in whitespace or `P`'s relevant state returns to its state at the baseline.
 
-*Proof.* A finding exists while `rel(e, c_n) ≠ rel(e, baseline(e))`. The baseline moves only through `checks(e)` or a new `start(e)` (§11.1) and `rel(e, c_n)` depends only on `P`. A revise of `B` that neither changes the edge nor carries `Checked: P` changes neither side. ∎
+*Proof.* A finding exists while `e` is present and `rel(e, c_n) ≠ rel(e, baseline(e))`. The baseline moves only through `checks(e)` or a new `start(e)`, which only removing the edge or changing its quotes other than in whitespace makes (§11.1), and `rel(e, c_n)` depends only on `P`. Any other commit, a revise of `B` included, changes neither side. Withdrawing `B` marks its findings but keeps them (§11.3). ∎
 
 **T13. No route collisions.** No site route serves the URL of a dot or of one of its assets.
 
@@ -677,6 +705,8 @@ Every build re-checks the whole chain with the current code. A change to parse, 
 - **A new record type** must say whether it is read at `HEAD` only or across history. If across history, it becomes part of `Facts` and `PARSER_VERSION` is incremented.
 - **The content schema** applies only at `HEAD` and may change in either direction, with current files migrated in the same commit. History depends only on parse, edges and `status`, which is what lets the schema move freely.
 - **`PARSER_VERSION` changes** may change moment content (fields, diffs) but not which commits are moments, because classification reads only messages and any rule failure fails the build.
+
+**What go-live fixes.** Once real commits use them, what decides whether a commit is accepted and what it records becomes permanent, changed only as above: the message grammar, kinds and trailers (§7), every rule, K1–K4 included, parse and the edge syntax (§5). What is derived from them is not: `rel`, `since`, how deferrals apply and the shapes of moments, findings and `history.json` can change at any time, because every build recomputes them and nothing stores them. Such a change alters what pages show and which findings are outstanding, never which commits are accepted.
 
 ## 19. Verification status
 
@@ -815,6 +845,11 @@ Not yet verified:
 | `near` looked only for `Dot:` lines | Any `Dot:`, `Checked:` or `Defer:` line makes a commit near (§7.4) | A review line in a maintenance commit, or under a mistyped subject, was silently ignored |
 | H2 read `src/app/` and `public/` and trusted everything else | It also fails on anything else that could serve an address (§8.4) | A top-level `app/` or `pages/`, a proxy, `vercel.json` or a link could serve a dot's address unseen |
 | A file with a repeated key still applied its entries | A file that cannot be read as a list applies none (§9.1) | With a key repeated, one of its two values is unknown |
+| Edges with quotes were told apart by their quotes as written | By the set their quotes normalise to (§5, §11.1) | Rewrapping a quote started a new baseline, silently acknowledging its finding |
+| `since` was the first commit after the baseline where `rel` differed | The start of the current run in which it differs (§11.3) | A change that was reverted and made again dated from the first time |
+| Any `Defer` line after the baseline counted | Only one in an editorial commit, after overrides (§11.3) | An override without a message exempts its commit, so its trailers should not count |
+| A cached commit was not read again | One pass confirms every commit on the chain is present, and facts record the commit's tree (§12.2) | A warm cache would have let a clone that lacks commits pass where a cold one failed |
+| T3 said every commit can be checked out and built | Every commit is well-formed (§17) | The content rules apply only at `HEAD` |
 
 ### Earlier revision (from the first ARCHITECTURE.md design)
 

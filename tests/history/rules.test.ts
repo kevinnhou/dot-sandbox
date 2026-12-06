@@ -290,6 +290,24 @@ describe("G6", () => {
       )
     ).toEqual([]);
   });
+
+  test("accepts rewrapping a quote, which keeps the edge it was", async () => {
+    const changed = {
+      ...WITH_B,
+      "dots/a.mdx": text("A", "", "Attention is scarce.\n"),
+    };
+    expect(
+      await problemsIn(
+        ...FIRST,
+        born("b", WITH_B),
+        ["revise: A\n\nI changed my mind.\n\nDot: a\n", changed],
+        [
+          "chore: rewrap the quote in b\n",
+          { ...changed, "dots/x/b/index.mdx": assumesA("is\\n  *not*") },
+        ]
+      )
+    ).toEqual([]);
+  });
 });
 
 describe("E1", () => {

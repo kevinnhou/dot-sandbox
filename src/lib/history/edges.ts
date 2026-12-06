@@ -100,11 +100,13 @@ function readQuotes(quote: Json): readonly string[] | string {
 }
 
 /**
- * An edge as a value: equal keys are the same edge (VERSION_CONTROL.md §5).
- * JSON keeps every part apart, whatever characters a quote holds.
+ * An edge as a value: equal keys are the same edge (VERSION_CONTROL.md §5),
+ * so quotes count as the set they normalise to. JSON keeps every part apart,
+ * whatever characters a quote holds.
  */
 export function edgeKey({ quotes, target, type }: Edge): string {
-  return JSON.stringify([type, target, quotes]);
+  const normalised = [...new Set(quotes.map(norm))].sort(byCodeUnits);
+  return JSON.stringify([type, target, normalised]);
 }
 
 function isObject(value: Json): value is JsonObject {

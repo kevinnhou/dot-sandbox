@@ -48,10 +48,10 @@ const SPEC = "VERSION_CONTROL.md";
 
 /**
  * What VERSION_CONTROL.md states that is not a rule: what Git and the
- * repository's settings are assumed to do, and the guarantees that follow,
- * which Phase 5 brings under this test.
+ * repository's settings are assumed to do, the outcomes of a review and the
+ * guarantees that follow. Phase 5 brings the last two under this test.
  */
-const NOT_RULES = new Set(["Assumptions", "Guarantees"]);
+const NOT_RULES = new Set(["Assumptions", "Reviews", "Guarantees"]);
 
 /**
  * Ids that appear in the documents' history of the design but name nothing
@@ -234,6 +234,7 @@ describe("coverage", () => {
         "Well-formedness",
         "Commit rules",
         "Overrides",
+        "Reviews",
         "Guarantees",
       ])
     );

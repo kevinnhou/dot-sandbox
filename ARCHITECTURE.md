@@ -553,7 +553,7 @@ The history build records every version of every dot at every commit on the chai
 
 ### 6.9 Incremental processing
 
-Caching is specified in VERSION_CONTROL.md §13. Caches are keyed by object SHA and parser version, so a cache hit always equals recomputation. Rules and findings are recomputed on every build.
+Caching is specified in VERSION_CONTROL.md §13. Caches are keyed by object SHA and parser version, and each cache file records the fingerprint of the readers that filled it, so a cache hit always equals recomputation. Rules and findings are recomputed on every build.
 
 The build fails if any commit or tree on the chain is missing, which covers shallow clones (VERSION_CONTROL.md §12.2).
 
@@ -607,6 +607,8 @@ Findings are regenerated; decisions are durable because they are commits. A deci
 
 ### 7.5 Review outcomes
 
+VERSION_CONTROL.md §11.3 defines each outcome (F1–F8).
+
 | Outcome | How it is recorded |
 | --- | --- |
 | Still holds against the changed premise | `revisit` with `Checked:` |
@@ -614,15 +616,16 @@ Findings are regenerated; decisions are durable because they are commits. A deci
 | No longer depends on the source | `revise` removing the relationship |
 | Depends on a different passage | `revise` changing the quote |
 | Left unresolved | Nothing; the finding stays and a question dot can continue the dependant if the issue needs discussion |
-| Deferred | `revisit` with `Defer: <id> <date>` |
+| Deferred | `revisit` or `revise` with `Defer: <id> <date>` |
 | Not relevant to this change | `revisit` with `Checked:`, its optional reason saying why |
 | No longer applicable | Automatic: the target returned to its baseline state or the relationship was removed |
+| The dependant is retired | Abandoning it keeps its findings, marked and left out of the counts |
 
 ### 7.6 Stable outstanding work
 
 Findings are computed from the whole history on every build, so each build knows which are outstanding, deferred or gone. Nothing is duplicated, ages run from the commit that caused the change and decisions are never forgotten (VERSION_CONTROL.md T11). A finding disappears only through a check, a change to the relationship or the target returning to its baseline (T12). A general edit to the dependent dot never acknowledges anything.
 
-New findings are those caused by the commits being reported on: the commit just made or the commits in a push.
+New findings are those caused by the commits a report is about: the commit just made, or the commits a rebase rewrote. A report about no particular commits, such as `bun dot check` or the build's, gives totals (VERSION_CONTROL.md §11.3, §14).
 
 History is a single linear chain, so there is no concurrent review state to reconcile.
 
@@ -653,7 +656,8 @@ One changed foundation affecting many dots is shown as one group: the target, it
 | --- | --- |
 | An assumed dot’s body or assets change | Finding: review the dependent reasoning |
 | A quoted passage in an assumed dot disappears | Finding, pointing at the passage |
-| An assumed dot is abandoned | Finding marked withdrawn, highest priority |
+| An assumed or continued dot is abandoned | Finding marked withdrawn, listed first |
+| The dependent dot is itself abandoned | Its findings stay, marked, but leave the counts |
 | A continued dot’s body changes | Low-priority finding: the continuation’s context moved |
 | A referenced dot changes | Nothing |
 | A relationship target is missing | Impossible on a valid commit (VERSION_CONTROL.md W7) |
@@ -686,11 +690,11 @@ Deferral dates are the supported time intention for reviews. Return dates for do
 
 Age alone does not establish irrelevance. There is no universal expiration period.
 
-Dates are evaluated when tools run, using the current date: `bun dot status` and the `post-commit` report. The build never reads the clock, so static pages stay correct between pushes. Reminders during quiet periods, when no tool runs, are open (§19).
+Dates are evaluated when tools run, using the current date: `bun dot status` and the `post-commit` report. A flag sets the date for tests. The build never reads the clock, so static pages stay correct between pushes; it counts a finding with a deferral on record as deferred, whatever the date. Reminders during quiet periods, when no tool runs, are open (§19).
 
 ### 8.4 Complete state on every build
 
-Each build reports the whole outstanding review picture, by construction: findings are derived from all of history, not from the newest diff (VERSION_CONTROL.md §11). The build summary lists new findings first, then counts of outstanding and deferred ones.
+Each build reports the whole outstanding review picture, by construction: findings are derived from all of history, not from the newest diff (VERSION_CONTROL.md §11). The build summary gives counts of outstanding findings and of those with a deferral on record. Which findings are new is reported after each commit, which knows what it caused (§7.6).
 
 ### 8.5 Structural failures and editorial attention
 
@@ -706,9 +710,9 @@ The same findings appear at different points:
 
 - **`bun dot status`:** the complete queue, grouped by changed target, with deferred findings hidden until their date (`--all` shows them), plus open questions.
 
-Every surface lists withdrawn targets first and `continues` findings after `assumes` ones. That order is all a finding's priority means: every finding stays outstanding until it is answered.
-- **After each commit:** one line with the findings the commit created and the number outstanding.
-- **Build log:** new findings, then outstanding counts.
+Every surface lists withdrawn targets first and `continues` findings after `assumes` ones. That order is all a finding's priority means: every finding stays outstanding until it is answered. Findings whose dependant is abandoned are left out of every count, and `bun dot status` lists them only with `--all`.
+- **After each commit:** the findings the commit created and the number outstanding, or nothing when there are neither.
+- **Build log:** counts of outstanding findings and of those with a deferral on record.
 - **Dot pages:** a quiet indicator when a dot continues or assumes something that changed after its baseline. This is public, because it is derived from public history. Deferrals are not shown, because a static page cannot follow dates.
 - **Graph:** the affected relationship in context, once the graph exists (§12).
 
@@ -1231,7 +1235,7 @@ The object reads of the current design were measured on the same scale (VERSION_
 - Compare trees without decoding unchanged entries, so a large `dots/` folder stays cheap.
 - Cache history, with a full pass as a valid fallback.
 - Do not recompile historical MDX versions.
-- Keep commit-time feedback fast: the `post-commit` report should take under a second with warm caches.
+- Keep commit-time feedback fast: the `post-commit` report should take under a second with warm caches. It gets there by making the check cheaper, never by checking less (VERSION_CONTROL.md §14.2).
 - Keep semantic analysis out of hooks.
 - Measure index size before deciding its delivery boundary.
 - Measure compilation before changing compilers.
@@ -1302,7 +1306,7 @@ These turn the principles into checks that fail loudly rather than habits that f
 - **Exact versions.** `bunfig.toml` sets `[install] exact = true` and CI installs with `--frozen-lockfile`. The YAML parser and the `diff` package affect history: they change only deliberately, with `PARSER_VERSION` incremented (VERSION_CONTROL.md §13). ROADMAP.md gives the routine for updates.
 - **The history engine stands alone.** Code in `src/lib/history/` imports only its own files and the packages it reads history with: never Next.js, React or anything else in the project. A lint rule enforces it. The CLI, the hooks and the build all use the engine the same way. It also runs on Node, because the site calls `parse` inside Next.js, so `src/lib/history/tsconfig.json` type-checks it against Node's types alone, without Bun's or the browser's, and a test runs `bun dot check`, built for Node, beside Bun on the same history. Importing the `bun` module would bring Bun's types back, so the lint rule rejects it too.
 - **Tests repeat anywhere.** The helper that builds test repositories ignores personal and system Git settings and sets its own identity, dates and branch name, with signing and hooks off. Tests use `bun test`: plain tests for pure functions and small fixture repositories for anything that reads Git. Seeded random histories, checked commit by commit against what Git itself reports, cover the combinations no one thought to write. No property-testing library.
-- **Tests say what they test.** Every rule has a test named after it that rejects, expecting that rule's problem, and one that accepts. The coverage test reads the rules from the documents and the tests with TypeScript's parser, and checks both.
+- **Tests say what they test.** Every rule has a test named after it that rejects, expecting that rule's problem, and one that accepts. Every guarantee and every review outcome (VERSION_CONTROL.md §17, §11.3) has a test named after it that expects something; a guarantee about every history is also checked on seeded random histories. The coverage test reads the ids from the documents and the tests with TypeScript's parser, and checks each.
 - **One shape for errors.** Every rule failure is one record: the rule, the commit, the dots involved and the likely fix. One function turns it into text for the CLI, the hooks and the build alike, so their messages cannot drift apart.
 - **No prompt without a flag.** Every question the CLI asks can also be answered with a flag, so every command can be tested without a person.
 - **A debug switch.** A flag prints how many Git processes ran and how long each stage took.
@@ -1349,7 +1353,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Limit | Why | Defined in |
 | --- | --- | --- |
 | Only SHA-1 repositories. | A version is an object's SHA-1 name. | VERSION_CONTROL.md P3, §16 |
-| Only full clones: a shallow or partial clone fails with "incomplete history". | Every build re-checks the whole chain, and a missing object cannot be guessed. | VERSION_CONTROL.md §12.1–12.2, §15 |
+| Only full clones: a shallow clone fails with "incomplete history", and so does any clone that lacks a commit on the chain or an object the build must read. The cache can spare a read, never change a verdict. | Every build re-checks the whole chain, and a missing object cannot be guessed. | VERSION_CONTROL.md §12.1–12.2, §15, T7 |
 | Git 2.43 or later to read an empty repository, and 2.45 or later to refuse a partial clone. Older Git fetches what a partial clone lacks: slower, with the same verdict. | `show-ref --exists` and `GIT_NO_LAZY_FETCH` arrived in those versions. | VERSION_CONTROL.md §12.1 |
 | Only the first-parent chain counts. A merge commit fails the build, and work reaches `main` by rebasing locally and pushing, never by a squash merge or GitHub's rebase merge. | Squash merges turn editorial messages into rejected ones; GitHub's rebase merge changes every SHA after it was checked. | VERSION_CONTROL.md P2, G1 |
 | Published commits are never rewritten. A mistake is corrected with an override, always in a later commit: no commit can override itself. | Rewriting changes identities and obscures provenance. A commit's SHA depends on its files, so the file cannot name its own commit. | VERSION_CONTROL.md P1, §9 |
@@ -1396,6 +1400,9 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Commit times are whole seconds without a time zone and are for display only. Order is chain order. | Clocks can disagree; the chain cannot. | VERSION_CONTROL.md §10, §12.3 |
 | Changing a dot's title or any frontmatter but `status` never raises a finding for the dots that rely on it. | A dependant relies on the body, the assets, its quotes and whether the dot is withdrawn. | VERSION_CONTROL.md §11.2 |
 | Findings can change when commits are added. | A new commit can change what a dot relies on. | VERSION_CONTROL.md §17 |
+| Removing an edge and adding it back, or changing its quotes other than in whitespace, starts its review afresh, and any finding on it is gone. | Each says anew what the dependant relies on. | VERSION_CONTROL.md §11.1, T12 |
+| Moments and findings come only from a chain that keeps every rule. While one is broken, the reports list only the problems. | On a rejected chain a snapshot can be undefined. | VERSION_CONTROL.md §10 |
+| Only the report after a commit says which findings are new. `bun dot check` and the build give totals. | Only a report about particular commits knows which findings they caused. | VERSION_CONTROL.md §11.3, §14 |
 
 **Site and tools**
 

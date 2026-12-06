@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, Step 5.0. Phases 0 to 4 are done, and so is the [check-up after Phase 4](#check-up-after-phase-4), apart from three checks [left](#left-from-the-check-up) for the author.
-> **Next action:** Step 5.0: settle the open questions in the Phase 5 spec, while the author makes the three checks. Then Step 5.1, after the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)).
+> **Where I am:** Phase 5, Step 5.1. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, and Step 5.0 has settled the Phase 5 spec.
+> **Next action:** the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)), then Step 5.1: moments and `history.json`.
 
 ## In short
 
@@ -243,9 +243,8 @@ What it found for Phase 5 is Step 5.0 below; smaller items are in the friction l
 
 Needs the author:
 
-- [ ] Vercel refuses a bad commit: push one past the hook to a throwaway branch (`git push --no-verify`), see its preview fail, then delete the branch. The permission system stops Claude from making that push.
-- [ ] Vercel runs the `build` script, not plain `next build`: the build log of any commit from `7bd9d1d` on shows the line `bun dot check` prints, with "no problems" in it. If it does not, set the build command in Vercel's dashboard. A failed preview in the check above shows this too, since plain `next build` checks no history.
-- [ ] The two settings of the repository setup checklist that no record shows: email on failed builds, and squash merging and merge commits off (VERSION_CONTROL.md §19).
+- [x] Set aside by the author on 2026-12-06: that Vercel refuses a bad commit and runs the `build` script, not plain `next build`. Phase 7's "done when" proves both, because its failures must fail the build on Vercel too.
+- [x] Set aside by the author on 2026-12-06: the two settings of the repository setup checklist that no record shows, email on failed builds, and squash merging and merge commits off. Phase 10 works through the checklist for the real repo.
 - [x] The stack no longer lists "selected fumadocs-core 16 helpers": nothing used or planned them once fumadocs-mdx was ruled out (ARCHITECTURE.md §14.1, §20.2).
 
 Smaller fixes, done on 2026-12-06:
@@ -267,41 +266,41 @@ Smaller fixes, done on 2026-12-06:
 
 **Step 5.0: Settle the spec**
 
-The check-up found questions that §10–13 and §17 leave open. Each is answered in the spec, at the level of a principle, before any code depends on it:
+The check-up found questions that §10–13 and §17 left open. Each is answered in the spec, at the level of a principle, before any code depends on it (2026-12-06):
 
-- [ ] `since`: the start of the current unbroken run in which `rel` differs from the baseline, as `start(e)` is for edges, so a change that is reverted and later made again does not date from the first time.
-- [ ] Which findings are new: each report names its window of commits. `post-commit` reports the commit just made, `post-rewrite` the commits it rewrote, as Git lists them on its input, and `bun dot check` only totals.
-- [ ] Caches and complete history: a cached commit is not read again, so T2 and T7 are restated, and one pass confirms that every commit on the chain is present. `Facts` gains the commit's tree.
-- [ ] Dates: the fold and the build never read the clock and count findings with a deferral on record; only `bun dot status` and `post-commit` compare dates with today, which a flag can set for tests.
-- [ ] Word diffs: where they are computed and kept, so that `history.json` stays small and `post-commit` never pays for them.
-- [ ] Deferrals: the state is the test, so a revert to the deferred state brings the deferral back, and the deferring commit must be editorial after overrides. The §11.3 table lists `revise` with `Defer:` too.
-- [ ] Ids for the §11.3 outcomes, and a test form for guarantees, so that the coverage test can check both.
-- [ ] Which parts of `history.json` this phase fixes (moments, findings, their order) and which Phase 7 decides. Order is chain order throughout, and "last revisited" is the latest moment in chain order, not the latest time.
-- [ ] No silent acknowledgement (T12): quotes compare as written, so rewrapping a quote, or removing an edge and adding it back, starts a new baseline. Compare quotes after normalising, or list the gap in ARCHITECTURE.md §20.1. The §11.3 row for "still holds" says that a quote that has gone is requoted, not checked (K3).
-- [ ] A baseline or `since` can be a maintenance commit, which has no moment page. A finding records its commits and whether each is a moment, and the §11.3 table's "revise" means any commit.
-- [ ] A dependant that is itself withdrawn keeps its findings, marked and left out of the counts. `withdrawn` applies to `continues` as well as `assumes`.
-- [ ] What `post-commit` and `bun dot check` print about findings, including nothing when nothing is new or outstanding, and which maintenance commits that change dots they report. Findings never count as problems, so exit codes stay as they are.
-- [ ] Findings and `history.json` are produced only when the chain has no problems, and §12.5's cost covers a target with many dependants.
-- [ ] T3 says every commit "can be checked out and built", but the content rules apply only at `HEAD`: it means well-formed. T1's classes overlap where overrides apply: state them as a partition by classification.
-- [ ] A cache entry carries its shape, so that a change to `Reading` or `Facts` without a new reading cannot load stale values. `diff` is pinned exactly and joins the readings.
-- [ ] What happens if `post-commit` misses its one-second target, and what go-live freezes: the trailers and K1–K4 are permanent once real commits use them, while `rel`, `since` and the shapes of moments and findings stay cheap to change.
+- [x] `since` is the start of the current unbroken run in which `rel` differs from the baseline, as `start(e)` is for edges, so a change that is reverted and later made again dates from the second time (§11.3).
+- [x] A report about particular commits calls a finding new when its `since` lies among them: `post-commit` the commit just made, `post-rewrite` the commits a rebase rewrote. `bun dot check` and the build give totals (§11.3, §14).
+- [x] One pass confirms that every commit on the chain is present, whatever the caches hold, and `Facts` gains the commit's tree. T2 and T7 are restated: a cache can spare a read, never change a verdict (§12.2, §17).
+- [x] The fold and the build never read the clock, and count findings with a deferral on record. Only `bun dot status` and the reports after a commit compare dates with today, which `--today` or `DOT_TODAY` sets for tests (§11.3, §14).
+- [x] Word diffs are kept out of the fold, every check and `history.json`: the step that writes `history.json` writes each moment's diffs to a file of their own beside it (§10).
+- [x] Deferrals: the state is the test, so a return to the deferred state brings the deferral back, and only an editorial commit, after overrides, defers. A `revise` can defer too (§11.3).
+- [x] The outcomes of a review are F1–F8, and every guarantee and outcome has a test named after it that expects something (§11.3, ARCHITECTURE.md §18.4).
+- [x] §10 and §11.3 fix what moments and findings hold and their order; the rest of `History` waits for the pages. Order is chain order throughout, and "last revisited" is the last moment in chain order (§10).
+- [x] Edges count their quotes as the set they normalise to, so rewrapping a quote is not a new baseline, and G6 does not check it again. Removing an edge and adding it back still starts afresh, as T12 says. A quote that has gone is requoted, not checked (F1, K3) (§5, §11.1, ARCHITECTURE.md §20.1).
+- [x] A finding records its baseline and `since` with whether each made a moment, and any commit can remove an edge or change its quotes (§11.3).
+- [x] A dependant that is itself withdrawn keeps its findings, marked and left out of the counts. `withdrawn` applies to `continues` as well as `assumes` (§11.3, ARCHITECTURE.md §8.1).
+- [x] The reports after a commit print new findings and the numbers outstanding and deferred, or nothing about findings, and name the commits in their window that change dots without being writing. Findings never change an exit code (§14, §14.2).
+- [x] Moments, findings and `history.json` come only from a chain that keeps every rule (§10), and §12.5 counts a target with many dependants.
+- [x] T3 promises only that every commit is well-formed, and T1 is a partition by how each commit is read after overrides (§17).
+- [x] Each cache file records a fingerprint of the readers that filled it, so a change to `Reading` or `Facts` can never load stale values. Each reading names the pinned `diff` as well as `yaml` (§13).
+- [x] `post-commit` meets its one-second target by making the check cheaper, never by checking less. Go-live makes the trailers, K1–K4 and every other rule permanent, while `rel`, `since` and the shapes of moments and findings stay cheap to change (§14.2, §18).
 
 **Step 5.1: Moments**
 
-- [ ] Moments: field changes, word diffs with the pinned `diff` package, asset changes and versions (§10).
-- [ ] `history.json` written to `.generated/`, which `.gitignore` lists.
+- [ ] Moments: field changes, word diffs with the `diff` package, asset changes and versions (§10). `diff` is pinned exactly, and a new reading names it (§13).
+- [ ] `history.json` written to `.generated/`, which `.gitignore` lists, with each moment's word diffs in a file of their own beside it, and only for a chain that keeps every rule (§10).
 
 **Step 5.2: Findings**
 
 - [ ] Findings: baselines, what each dependant relies on, `since`, withdrawal and deferrals (§11).
-- [ ] `bun dot check` prints a findings summary: new findings first, then the numbers outstanding and deferred.
-- [ ] `post-commit` also reports new findings, the number outstanding and dot edits that will not appear as moments.
+- [ ] `bun dot check` prints the numbers of findings outstanding and with a deferral on record, and nothing about findings when there are none (§14).
+- [ ] `post-commit` and `post-rewrite` also report the findings new in their window, the numbers outstanding and deferred, and the commits in their window that change dots without being writing (§14.2). `--today` and `DOT_TODAY` set the date.
 - [ ] Seeded random histories also make writing commits, with edges, quotes, `Checked:` and `Defer:`, and an independent oracle applies §11 literally at every commit to check the findings.
 
 **Step 5.3: Speed**
 
 - [ ] A synthetic-repository generator in `scripts/`: a plain script whose history passes every rule. It comes first, so that extraction is timed before any cache exists.
-- [ ] Blob and fact caches under `.next/cache/dot/` (§13).
+- [ ] Blob and fact caches under `.next/cache/dot/`, each file recording the readers' fingerprint (§13). The walk takes parents from the fact cache, and one pass confirms that every commit on the chain is present (§12.2).
 - [ ] A test fingerprints what parse, normalisation, edge extraction and facts return on fixed inputs and compares it with the newest reading, so that changing a reader, not only a package, needs a new `PARSER_VERSION` (see the friction log).
 - [ ] `git cat-file --batch-command --buffer` timed against `--batch` on it; if it is faster, §12.1 changes to it (see the friction log).
 - [ ] Full and incremental extraction timed on it, on this laptop. Timings are recorded, not pass-or-fail, except one: `post-commit` must finish in under a second with warm caches (ARCHITECTURE.md §17.2).
@@ -318,10 +317,10 @@ In the sandbox, with hand-written messages, before the CLI fixes their format in
 
 Done when:
 
-- [ ] Every question in Step 5.0 is answered in the spec.
+- [x] Every question in Step 5.0 is answered in the spec.
 - [ ] Each review written by hand in Step 5.4 gives the finding, or clears it, as §11 says.
-- [ ] Every outcome in the §11.3 table has a test.
-- [ ] Every guarantee in §17 has a test named after it, and the coverage test checks guarantees as well as rules. The CLI half of local agreement (T9) is added in Phase 6.
+- [ ] Every outcome in §11.3, F1–F8, has a test named after it.
+- [ ] Every guarantee in §17 has a test named after it, and the coverage test checks guarantees and outcomes as well as rules. The CLI half of local agreement (T9) is added in Phase 6.
 - [ ] Timings are recorded in VERSION_CONTROL.md §19 and `post-commit` meets its target.
 - [ ] The friction log has been read through again.
 
@@ -355,7 +354,7 @@ Work:
 
 - [ ] `scripts/build.ts` and `scripts/dev.ts`: history runs before Next.js and, in development, again whenever `HEAD` moves (VERSION_CONTROL.md §15.3). The build reaches its verdict through `checkChain`, as `bun dot check` does. The `build` and `dev` scripts use them; until then `build` runs `bun dot check` before `next build`.
 - [ ] The route behaviour VERSION_CONTROL.md §19 records against Next.js 16.4.6 is checked again on the version in use.
-- [ ] The build log prints the findings summary.
+- [ ] The build log prints the findings totals.
 - [ ] The unshallow fallback from Phase 2, with the owner and repository taken from the build environment.
 - [ ] The Node version the build runs on is pinned, and `@types/node` matches it (see the friction log).
 - [ ] Route types left by `next dev` no longer break `typecheck` after switching branches (see the friction log).
@@ -377,6 +376,7 @@ Done when:
 - [ ] An unknown id or asset path is a 404.
 - [ ] Invalid frontmatter, a broken link and disallowed MDX each fail the build with a clear message, locally and on Vercel.
 - [ ] A preview with deep cloning switched off still gets full history through the fallback, and a shallow clone with the fallback disabled fails clearly.
+- [ ] A commit pushed past the hook to a throwaway branch (`git push --no-verify`) fails its preview, which shows that Vercel runs the `build` script and refuses what CI refuses. The author makes this push: the permission system stops Claude from making it.
 
 From here on, every step ends deployed.
 

@@ -57,7 +57,9 @@ describe("readEdges accepts edges", () => {
       assumes: [{ id: "a", quote }],
     });
     expect(key(quoted(["x", "y"]))).toBe(key(quoted(["y", "x", "x"])));
+    expect(key(quoted("x y"))).toBe(key(quoted([" x\n\ty ", "x  y"])));
     expect(key(quoted("x"))).not.toBe(key(quoted(["x", "y"])));
+    expect(key(quoted("xy"))).not.toBe(key(quoted("x y")));
     expect(key({ assumes: ["a"] })).not.toBe(key({ continues: ["a"] }));
   });
 });
