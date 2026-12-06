@@ -8,6 +8,13 @@
 const READINGS = [
   {
     reason:
+      "A dot's reading says which line its body starts on, so that errors in the body can be placed from the top of the file.",
+    diff: "9.0.0",
+    fingerprint: "8ab2189858c356f0be06b84f965d90c9246701a6",
+    yaml: "2.9.1",
+  },
+  {
+    reason:
       "A commit's facts hold its tree, so that they can come from a cache.",
     diff: "9.0.0",
     fingerprint: "ed7b33af5838d22bee7608612a43926e0ea1a5b1",

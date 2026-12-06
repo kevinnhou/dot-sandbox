@@ -100,6 +100,7 @@ describe("the fold", () => {
     expect(texts[0]).toEqual(texts[1]);
     expect(texts[0]?.parsed).toEqual({
       body: "Text\n",
+      bodyLine: 4,
       frontmatter: { title: "A" },
       ok: true,
     });

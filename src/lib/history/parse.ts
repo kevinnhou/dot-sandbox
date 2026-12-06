@@ -31,7 +31,17 @@ export interface JsonObject {
  * VERSION_CONTROL.md §5, with a reason for error messages.
  */
 export type Parsed =
-  | { ok: true; frontmatter: JsonObject; body: string }
+  | {
+      ok: true;
+      /** What follows the closing `---`, with line endings as `\n`. */
+      body: string;
+      /**
+       * The line of the file the body starts on, counting the first as 1, so
+       * that a position in the body can be given from the top of the file.
+       */
+      bodyLine: number;
+      frontmatter: JsonObject;
+    }
   | { ok: false; problem: string };
 
 // Options chosen in VERSION_CONTROL.md §19. Without `resolveKnownTags: false`
@@ -116,7 +126,12 @@ export function parse(bytes: Uint8Array): Parsed {
     return fail(warning.message, at(source, warning.pos[0]));
   }
 
-  return { body, frontmatter: doc.toJS() as JsonObject, ok: true };
+  return {
+    body,
+    bodyLine: text.slice(0, close.end).split("\n").length,
+    frontmatter: doc.toJS() as JsonObject,
+    ok: true,
+  };
 }
 
 /** The first line after the opening one that is exactly `---`. */

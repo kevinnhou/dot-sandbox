@@ -54,6 +54,15 @@ describe("parse accepts", () => {
     expect(crlf).toEqual(accepted(read("---\ntitle: A\n---\nLine\nLine\n")));
   });
 
+  test("the line the body starts on, counted from the top of the file", () => {
+    expect(accepted(dot("title: A\nkind: thought\n")).bodyLine).toBe(5);
+    expect(accepted(read("---\r\ntitle: A\r\n---\r\nText\r\n")).bodyLine).toBe(
+      4
+    );
+    expect(accepted(read("---\nx: 1\n---\n\nText\n")).bodyLine).toBe(4);
+    expect(accepted(read("---\ntitle: A\n---")).bodyLine).toBe(3);
+  });
+
   test("a closing line at the end of the file", () => {
     expect(accepted(read("---\ntitle: A\n---")).body).toBe("");
   });
