@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 5, the end of Step 5.4. Phases 0 to 4 and the [check-up after Phase 4](#check-up-after-phase-4) are done, Step 5.0 has settled the Phase 5 spec, Step 5.1 makes moments and `history.json`, Step 5.2 findings, Step 5.3 makes them fast and Step 5.4 has tried the reviews by hand.
-> **Next action:** finish Phase 5 by reading the friction log through again, then start Phase 6, the CLI.
+> **Where I am:** Phase 6, the CLI. Phases 0 to 5 are done: history is read, checked, folded into moments and findings, made fast, and tried by hand.
+> **Next action:** Start Phase 6 with the routine `bun outdated` (see [engineering ground rules](#engineering-ground-rules)), then `bun dot new`.
 
 ## In short
 
@@ -324,7 +324,7 @@ Done when:
 - [x] Every outcome in §11.3, F1–F8, has a test named after it, which the coverage test requires.
 - [x] Every guarantee in §17 has a test named after it, and the coverage test checks guarantees and outcomes as well as rules. They are in `tests/history/guarantees.test.ts`, except T7 in `cache.test.ts` and T13's precondition in `next-config.test.ts`. Each measures the guarantee on seeded histories that Git has confirmed, without the code that gives it, and fails when the code is broken so that it does not hold. T9 is tested for `pre-push`; the CLI half is added in Phase 6.
 - [x] Timings are recorded in VERSION_CONTROL.md §19 and `post-commit` meets its target.
-- [ ] The friction log has been read through again.
+- [x] The friction log has been read through again (2026-12-06). Every item is fixed in the spec, moved into a phase's work that names it, or left with its reason. It found one more, on H2, moved to Phase 7.
 
 ## Phase 6: The CLI
 
@@ -367,6 +367,7 @@ Work:
 - [ ] Body links must point to dots that exist at `HEAD` (C2).
 - [ ] The coverage test also checks the content rules C1–C3.
 - [ ] Turn off Cache Components and Partial Prefetching in `next.config.ts`. Every dynamic route sets `dynamicParams = false` and every route handler is prerendered (ARCHITECTURE.md §14.1).
+- [ ] H2 refuses any top-level dynamic route but `[id]`, such as `src/app/[slug]/` or `src/app/[...rest]/`, which it reads today as safe because the folder's name is not id-like (VERSION_CONTROL.md §8.4, and see the friction log). It is written with the first `[id]`, with the test that accepts and the one that rejects.
 - [ ] `/<id>` showing the title and body of a dot in any folder, and bundle assets at `/<id>/<path>`. "Last revisited" comes from `history.json`, never from an MDX hook.
 - [ ] Decide whether bundle images use plain Markdown or a component (ARCHITECTURE.md §2.6), and bring the sandbox dots in line. Either way, the build resolves a dot's relative asset paths to `/<id>/<path>`: on the page `/two-paths`, a browser would resolve `sketch.svg` to `/sketch.svg` (see the friction log).
 - [ ] Any component the friction log asked for, each committed before any dot uses it.
@@ -529,4 +530,5 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **The CLI's messages for misuse are rough.** `bun dot check --help` is an error, and outside a repository it prints Git's own error. *Moved to Phase 6.*
 - **Seeing which findings there are took a script.** `bun dot check` prints a count and the reports after a commit name only the new findings, so listing the outstanding ones in Step 5.4 needed a scratch script over the same fold. *Already in Phase 6: `bun dot status`.*
 - **A hand-written `revise:` without a reason got through the commit.** Step 5.4 left one out, and Git accepted it; `post-commit` reported R4 at once, and `bun dot check` then withheld the findings, as §14 says. *No action: this is the design, since a rule is checked after the commit and never blocks it (§14.4), and Phase 6's CLI asks for the reason before it commits.*
-- **The guarantee tests added about 12 seconds.** The suite takes about 57 s in all. T1's setup builds and confirms the eight seeded histories that `random-reviews.test.ts` also builds (3 s between them), and T9 and T10 start Bun and Git for every push they check and every commit they rewrite (about 2.5 s each). *No action yet: sharing the seeded histories between test files would save the 3 s.*
+- **The guarantee tests added about 12 seconds.** The suite takes about 57 s in all. T1's setup builds and confirms the eight seeded histories that `random-reviews.test.ts` also builds (3 s between them), and T9 and T10 start Bun and Git for every push they check and every commit they rewrite (about 2.5 s each). *No action: sharing the seeded histories between test files would save only the 3 s, and each file must still dispose of its own repositories. Look again if the suite passes about a minute and a half.*
+- **H2 reads a route's name, not what it matches.** It refuses a top-level folder whose name looks like an id, but a dynamic folder such as `src/app/[slug]/` passes, though it serves every dot's address. Next.js's own build refuses it beside `[id]` ("You cannot use different slug names for the same dynamic path"), so the gap is open only where there is no `[id]`, and there no dot has a page. *Moved to Phase 7: H2 refuses any top-level dynamic route but `[id]`, written with the first `[id]`.*
