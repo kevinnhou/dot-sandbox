@@ -4,8 +4,8 @@
 // confirmed, and measures the guarantee on them in a way that does not use
 // the code that gives it. Where a guarantee is "only if", a history that
 // lacks the cause shows the build refusing. T7 is in cache.test.ts, T13's
-// precondition in next-config.test.ts, and the CLI half of T9 comes with the
-// CLI (ROADMAP.md, Phase 6). RANDOM_SEEDS and RANDOM_COMMITS explore further.
+// precondition in next-config.test.ts, and the CLI half of T9 in
+// tests/scripts/agreement.test.ts. RANDOM_SEEDS and RANDOM_COMMITS explore further.
 import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";

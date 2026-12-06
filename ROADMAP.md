@@ -2,8 +2,8 @@
 
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
-> **Where I am:** Phase 6, the CLI. Phases 0 to 5 are done: history is read, checked, folded into moments and findings, made fast, and tried by hand. In Phase 6 the shared machinery is built (the checked commit, one file per command, `--help`) and `bun dot new` works.
-> **Next action:** `bun dot revise <id>`, then `revisit`, each through `commitChecked` in `src/lib/authoring/commit.ts`.
+> **Where I am:** Phase 6, the CLI. Phases 0 to 5 are done: history is read, checked, folded into moments and findings, made fast, and tried by hand. In Phase 6 the shared machinery is built (the checked commit, one file per command, `--help`), and `new`, `revise` and `revisit` work.
+> **Next action:** `bun dot status` and `bun dot find`, which only read; then `bun dot review`, which commits through `commitChecked` in `src/lib/authoring/commit.ts` as the others do.
 
 ## In short
 
@@ -333,19 +333,19 @@ Done when:
 Work:
 
 - [x] `bun dot new [--question] [--continues <id>]`: proposes an id from the title and refuses any id ever used. It also takes `--note --source`, and commits a dot the author wrote by hand, a file or a bundle, with `--id` (ARCHITECTURE.md §18.2). It started with the routine `bun outdated`, which offered only the two majors already put off.
-- [ ] `bun dot revise <id>`: asks for the reason and offers `Checked:` for the dot's findings.
-- [ ] `bun dot revisit <id>`.
+- [x] `bun dot revise <id>`: asks for the reason and offers `Checked:` for the dot's findings. It stages the named dots as they are in the working tree, a bundle's assets included, and takes several ids for one moment, `--checked` and `--defer`.
+- [x] `bun dot revisit <id>`, with the same `--checked` and `--defer`.
 - [ ] `bun dot review [<id>]`: findings grouped by changed dot, or every finding for one dependant; for each, still holds, defer or open the dot to revise.
 - [ ] `bun dot status`: findings, due deferrals and open questions; `--all` includes deferred findings.
 - [ ] `bun dot find <query>`: a basic search of titles and current text that prints ready-to-paste links. The full query language comes after the MVP.
-- [ ] Every committing command checks the exact commit first and commits the checked message verbatim. Built once, in `commitChecked` (VERSION_CONTROL.md §14.1), and used by `new`; `revise`, `revisit` and `review` use it too.
+- [ ] Every committing command checks the exact commit first and commits the checked message verbatim. Built once, in `commitChecked` (VERSION_CONTROL.md §14.1), and used by `new`, `revise` and `revisit`; `review` uses it too.
 - [ ] Every rule's fix says how to correct a published commit as well as one not yet pushed (see the friction log).
 - [ ] `--help` works for every command, and running outside a repository says so plainly (see the friction log). Each command declares its own usage, which the dispatcher prints, so this is ticked once the last command exists; outside a repository is done.
 
 Done when:
 
 - [ ] Every command is tested against fixture repositories, using flags rather than prompts.
-- [ ] For every committing command and for `pre-push`, the verdict equals the build's on the same fixture, including partly staged files, `commit -a` and amends.
+- [ ] For every committing command and for `pre-push`, the verdict equals the build's on the same fixture, including partly staged files, `commit -a` and amends. `tests/scripts/agreement.test.ts` does it for `new`, `revise` and `revisit` and for `pre-push`; `review` joins it.
 - [ ] A week of writing in the sandbox without typing a commit message by hand.
 
 ## Phase 7: First pages live
@@ -530,5 +530,5 @@ Anything awkward noticed while writing or building. Each item is either fixed in
 - **The CLI's messages for misuse are rough.** `bun dot check --help` is an error, and outside a repository it prints Git's own error. *Moved to Phase 6.*
 - **Seeing which findings there are took a script.** `bun dot check` prints a count and the reports after a commit name only the new findings, so listing the outstanding ones in Step 5.4 needed a scratch script over the same fold. *Already in Phase 6: `bun dot status`.*
 - **A hand-written `revise:` without a reason got through the commit.** Step 5.4 left one out, and Git accepted it; `post-commit` reported R4 at once, and `bun dot check` then withheld the findings, as §14 says. *No action: this is the design, since a rule is checked after the commit and never blocks it (§14.4), and Phase 6's CLI asks for the reason before it commits.*
-- **The guarantee tests added about 12 seconds.** The suite takes about 57 s in all. T1's setup builds and confirms the eight seeded histories that `random-reviews.test.ts` also builds (3 s between them), and T9 and T10 start Bun and Git for every push they check and every commit they rewrite (about 2.5 s each). *No action: sharing the seeded histories between test files would save only the 3 s, and each file must still dispose of its own repositories. Look again if the suite passes about a minute and a half.*
+- **The guarantee tests added about 12 seconds.** The suite takes about 57 s in all. T1's setup builds and confirms the eight seeded histories that `random-reviews.test.ts` also builds (3 s between them), and T9 and T10 start Bun and Git for every push they check and every commit they rewrite (about 2.5 s each). *No action: sharing the seeded histories between test files would save only the 3 s, and each file must still dispose of its own repositories. Look again if the suite passes about a minute and a half.* In Phase 6 it took about 80 s with `new`, `revise` and `revisit`, 13 s of it their tests, each of which starts Bun and Git for the commands it runs.
 - **H2 reads a route's name, not what it matches.** It refuses a top-level folder whose name looks like an id, but a dynamic folder such as `src/app/[slug]/` passes, though it serves every dot's address. Next.js's own build refuses it beside `[id]` ("You cannot use different slug names for the same dynamic path"), so the gap is open only where there is no `[id]`, and there no dot has a page. *Moved to Phase 7: H2 refuses any top-level dynamic route but `[id]`, written with the first `[id]`.*

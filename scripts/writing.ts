@@ -1,0 +1,121 @@
+// What `revise`, `revisit` and `review` share (ARCHITECTURE.md §18.2): the
+// options that say why and what was looked at again, the questions about the
+// findings a dot has, and the commit that ends them all.
+import { commitChecked, renderRefusal } from "@/lib/authoring/commit";
+import type { Deferral, Draft } from "@/lib/history/message";
+import { compose } from "@/lib/history/message";
+import { SHORT_SHA } from "@/lib/history/problems";
+import type { Finding } from "@/lib/history/reviews";
+import type { Context, Values } from "./cli";
+import { misuse, OK, WRONG } from "./cli";
+
+/** The options of a commit that says why and what it reviewed. */
+export const WRITING_OPTIONS = {
+  checked: { multiple: true, type: "string" },
+  defer: { multiple: true, type: "string" },
+  reason: { type: "string" },
+  summary: { type: "string" },
+} as const;
+
+export type WritingValues = Values<typeof WRITING_OPTIONS>;
+
+/** The text of `WRITING_OPTIONS` for a command's usage. */
+export const WRITING_USAGE = `  --summary <text>     What changed, in a few words: the commit's subject.
+  --reason <text>      Why. The paragraphs before the trailers.
+  --checked <id>       The dot's reliance on <id> was reviewed against it as it
+                       is now (\`Checked:\`); repeat for several. Without it, at
+                       a terminal, each outstanding finding is asked about.
+  --defer <id>:<date>  Review of the reliance on <id> waits until <date>,
+                       YYYY-MM-DD (\`Defer:\`); repeat for several.`;
+
+/** The deferrals `--defer <id>:<date>` gives; the rules say whether they are valid. */
+export function deferralsOf(given: readonly string[] = []): Deferral[] {
+  return given.map((value) => {
+    const [id = "", until = "", ...rest] = value.split(":");
+    if (id === "" || until === "" || rest.length > 0) {
+      throw misuse(
+        `${value} is not a deferral: write --defer <id>:<date>, such as --defer on-latency:2027-01-15.`
+      );
+    }
+    return { id, until };
+  });
+}
+
+/** The commit's subject text: given, or asked for. */
+export async function summaryOf(
+  context: Context,
+  { summary }: WritingValues,
+  command: string
+): Promise<string> {
+  const said = (summary ?? (await context.ask?.("Summary?")) ?? "").trim();
+  if (said === "") {
+    throw misuse(
+      `Say what changed in a few words: bun dot ${command} <id> --summary "<text>"`
+    );
+  }
+  return said;
+}
+
+/**
+ * The dots whose reliance was reviewed. `--checked` answers for the author;
+ * without it, a person at a terminal is asked about each outstanding finding
+ * of these dots, and anyone else reviews nothing. Findings whose dependant is
+ * withdrawn are not outstanding (VERSION_CONTROL.md §11.3).
+ */
+export async function checkedOf(
+  context: Context,
+  given: readonly string[] | undefined,
+  ids: readonly string[],
+  findings: readonly Finding[] = []
+): Promise<string[]> {
+  if (given !== undefined || !context.ask) {
+    return given ? [...given] : [];
+  }
+  const checked = new Set<string>();
+  for (const { dependent, target, type } of findings) {
+    if (!ids.includes(dependent) || checked.has(target)) {
+      continue;
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: one question at a time
+    const answer = await context.ask(
+      `${dependent} ${type} ${target}, which has changed since ${dependent} last looked at it. Does that still hold? (y/n)`,
+      "n"
+    );
+    if (answer.toLowerCase().startsWith("y")) {
+      checked.add(target);
+    }
+  }
+  return [...checked];
+}
+
+/**
+ * Stages, checks and commits a writing commit, and says what happened. A
+ * refusal commits nothing and gives `kept`, which says what was left for the
+ * author to fix. `where` says where the writing is, for what a person would
+ * look for.
+ */
+export async function commitWriting(
+  context: Context,
+  {
+    draft,
+    kept,
+    stage,
+    where,
+  }: { draft: Draft; kept: string; stage?: string[]; where?: string }
+): Promise<number> {
+  const made = await commitChecked(context.git, context.caches, {
+    message: compose(draft),
+    stage,
+  });
+  if (!made.committed) {
+    console.error(`${renderRefusal(made.verdict)}\n\n${kept}`);
+    return WRONG;
+  }
+  console.log(
+    `Committed ${made.sha.slice(0, SHORT_SHA)}: ${draft.type}: ${draft.summary.trim()}${where ? ` (${where})` : ""}`
+  );
+  if (made.report !== "") {
+    console.error(made.report.trimEnd());
+  }
+  return OK;
+}

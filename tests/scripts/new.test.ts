@@ -11,9 +11,9 @@ import { createRepo } from "../helpers/repo";
 
 const TODAY = "2026-12-06";
 const COMMITTED_ON_ATTENTION =
-  /^Committed dots\/on-attention\.mdx as [0-9a-f]{7}: dot: On attention\n$/u;
+  /^Committed [0-9a-f]{7}: dot: On attention \(dots\/on-attention\.mdx\)\n$/u;
 const COMMITTED_DRAFT =
-  /^Committed dots\/habits\/my-own-draft\.mdx as [0-9a-f]{7}: dot: My own draft\n$/u;
+  /^Committed [0-9a-f]{7}: dot: My own draft \(dots\/habits\/my-own-draft\.mdx\)\n$/u;
 
 /** The CLI with today fixed, so that `born` is the same everywhere. */
 const make = (repo: TestRepo, ...args: string[]) =>
@@ -260,7 +260,7 @@ describe("bun dot new, when the commit would break a rule", () => {
     const ran = dot(repo, "new", "--id", "stray");
     expect(ran.code).toBe(0);
     // The title is read from the file, not remembered from the first try.
-    expect(ran.stdout).toContain(": dot: Stray thought\n");
+    expect(ran.stdout).toContain(": dot: Stray thought (dots/stray.mdx)\n");
     expect(message(repo)).toBe("dot: Stray thought\n\nDot: stray");
   });
 
@@ -302,7 +302,7 @@ describe("bun dot new, for a dot already written", () => {
     repo.git(["add", "dots/two-paths/index.mdx"]);
     const ran = dot(repo, "new", "--id", "two-paths");
     expect(ran.code).toBe(0);
-    expect(ran.stdout).toContain("Committed dots/two-paths/index.mdx as");
+    expect(ran.stdout).toContain("(dots/two-paths/index.mdx)");
     expect(files(repo)).toEqual([
       "dots/two-paths/extra/notes.txt",
       "dots/two-paths/index.mdx",

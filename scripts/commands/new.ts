@@ -3,18 +3,16 @@
 // three times, are written once (ROADMAP.md, friction log).
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { commitChecked, renderRefusal } from "@/lib/authoring/commit";
 import { findDraft } from "@/lib/authoring/drafts";
 import { proposeId } from "@/lib/authoring/ids";
 import type { NewDot } from "@/lib/authoring/scaffold";
 import { dotText } from "@/lib/authoring/scaffold";
-import { compose } from "@/lib/history/message";
 import { parse } from "@/lib/history/parse";
-import { SHORT_SHA } from "@/lib/history/problems";
 import { isCalendarDate } from "@/lib/history/rules";
 import { isId } from "@/lib/history/text";
 import type { Context, Values } from "../cli";
-import { defineCommand, misuse, OK, refusal, WRONG } from "../cli";
+import { defineCommand, misuse, refusal } from "../cli";
+import { commitWriting } from "../writing";
 
 const options = {
   body: { type: "string" },
@@ -118,28 +116,17 @@ Without a terminal, whatever it would ask must be given as an option.`,
       throw refusal(`${path} needs a title of one line. ${retry}`);
     }
 
-    const made = await commitChecked(context.git, context.caches, {
-      message: compose({
+    return await commitWriting(context, {
+      draft: {
         dots: [id],
         reason: values.reason,
         summary: written,
         type: "dot",
-      }),
+      },
+      kept: `Your dot is kept at ${path}. Fix what is listed, then commit it with: bun dot new --id ${id}`,
       stage: [draft?.stage ?? path],
+      where: path,
     });
-    if (!made.committed) {
-      console.error(
-        `${renderRefusal(made.verdict)}\n\nYour dot is kept at ${path}. Fix what is listed, then commit it with: bun dot new --id ${id}`
-      );
-      return WRONG;
-    }
-    console.log(
-      `Committed ${path} as ${made.sha.slice(0, SHORT_SHA)}: dot: ${written}`
-    );
-    if (made.report !== "") {
-      console.error(made.report.trimEnd());
-    }
-    return OK;
   },
 });
 
