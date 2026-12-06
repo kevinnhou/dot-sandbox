@@ -35,7 +35,7 @@ const COMMANDS: readonly Command[] = [
 const OVERVIEW = `Usage: bun dot <command> [options]
 
 Commands:
-${COMMANDS.map(({ name, summary }) => `  ${name.padEnd(8)}${summary}`).join("\n")}
+${COMMANDS.map(({ name, summary }) => `  ${name.padEnd(9)}${summary}`).join("\n")}
 
 \`bun dot <command> --help\` says more about a command.`;
 
