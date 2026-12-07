@@ -2,8 +2,8 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** Pass 4's steps are complete and five of its six findings are fixed (2026-12-07): RV-11 and RV-13 to RV-16, each in a commit of its own, after which `bun run check` passed. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) is open and waits for the author's choice. The fixes are pushed (`06e70e2`), and CI and Vercel passed. The Vercel logs showed a seventh finding, RV-17, fixed and not yet pushed. Step 4.1's list for Vercel is settled, but for what its result says was skipped. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
-> **Next action:** the author's choice on [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes), then its fix, which closes Pass 4. Then [Step 5.1](#step-51-the-clis-shape).
+> **Where I am:** Pass 4 is done: its six findings are fixed, the last, [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes), on 2026-12-08 by the author's choice that a dot holds no HTML, after which `bun run check` passed. That fix is not yet pushed. A seventh finding from the Vercel logs, RV-17, is fixed and pushed, and CI and Vercel passed. Step 4.1's list for Vercel is settled, but for what its result says was skipped. Passes 1 to 3 are done and their fixes committed. Two [questions for the author](#questions-for-the-author) are open.
+> **Next action:** [Step 5.1](#step-51-the-clis-shape).
 
 ## In short
 
@@ -1165,7 +1165,7 @@ The history checks read no asset. `writeContent` reads each one, through its own
 
 ### RV-12 C3 takes any lowercase tag with any attributes
 
-**Step 4.2 · Tier 3 · Open, waits for the author's choice**
+**Step 4.2 · Tier 3 · Fixed, 2026-12-08, more strictly than proposed**
 
 C3 names what MDX syntax may not do: imports, expressions, spreads and props that are not data. It takes every lowercase name for an HTML element and lets any attribute through. What those mean is decided by React when the page is rendered, which no check reaches. [body.ts](src/lib/content/body.ts#L220) · [ARCHITECTURE.md §2.6](ARCHITECTURE.md#26-mdx-components-and-assets) · [VERSION_CONTROL.md §14.3](VERSION_CONTROL.md#143-pre-push)
 
@@ -1187,6 +1187,9 @@ A plain React render showed more of the first kind: text inside `<hr>` or `<img>
 **Fix at the spec.** C3 says what a body may hold: a short list of HTML elements with the attributes each takes, as text, numbers or true and false, void elements with nothing inside; anything else is a component. One list settles all four rows. Not lower: forbidding `style` and `script` leaves the next one. How much HTML a dot may use is the author's [choice](#questions-for-the-author). A component's own refusal of a prop would still be seen only by the build.
 
 **If nothing is done.** A pasted `style` or tag now and then fails a deployment, and the specs promise more than the check gives.
+
+**Fixed, 2026-12-08, by the author's choice.** The list is empty: C3 refuses every HTML element, and what Markdown cannot say is a component. So there are no elements, attributes or void elements to keep a list of, and loosening it later changes no dot. A component's `src` and `href` are the addresses. One thing is still seen only by the build, a component refusing what it is given, and VERSION_CONTROL.md §14.3 now says so. Spec: ARCHITECTURE.md §2.6, §15.3.
+- *Tests.* `tests/content/mdx.test.ts`. The links tests write their addresses on components.
 
 ### RV-13 An address in a template string is neither checked nor rewritten
 
@@ -1397,11 +1400,11 @@ Both follow the spec as written. Each asks whether the spec is what the author w
 | Is "the quote still occurs somewhere in the body" the test you want? | `quote: "scarce"` on "Attention is scarce. Time is scarce." raises nothing when the first sentence becomes "Attention is plentiful". Likewise a passage kept inside a sentence that now qualifies or denies it. ARCHITECTURE.md §3.4 says edits elsewhere stay quiet | Leave it and quote whole sentences; or have G6 or the CLI warn when a new quote occurs twice or is very short. A warning is cheap and can be added at any time; refusing would tighten a permanent rule |
 | Should the report after a commit name a finding whose deferral that commit set aside? | You defer, then change the premise again. The report goes from "1 finding outstanding, 1 of them deferred" to "1 finding outstanding" and names nothing. ARCHITECTURE.md §7.4 says a later change "raises a new finding"; VERSION_CONTROL.md §11.3 calls one new only when its `since` is in the report's commits | Name it in the report (derived, changeable at any time), or reword §7.4 to "is no longer hidden" |
 
-### Open, from Step 4.2
+### Decided on 2026-12-08, from Step 4.2
 
-| Question | What happens now | The choice |
+| Question | Author's decision | Cost |
 | --- | --- | --- |
-| How much HTML should a dot be able to use? ([RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes)) | Any lowercase tag with any attributes passes, scripts included | **A short list** (the review's lean): the elements and attributes writing needs, and a component for the rest. No dot uses HTML now, so nothing has to change. Or **render each body in the check**: catches what fails the build, not code or a miscased name, costs a compile for each changed body and reverses ARCHITECTURE.md §14.1. Or **claim less**: say HTML passes through as written. All three can be changed later |
+| How much HTML should a dot be able to use? ([RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes)) | None. A dot is Markdown and the site's components, and anything special is a component | Cheap to loosen, since no dot changes. Tightening after go-live would have meant editing every dot that used what was banned |
 
 ### Decided by default while fixing Pass 2, 2026-12-07
 
