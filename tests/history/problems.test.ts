@@ -23,10 +23,17 @@ describe("renderProblems", () => {
     );
   });
 
-  test("says how an earlier commit that is already pushed is corrected: with a message when the message is wrong", () => {
-    for (const rule of ["G2", "G5", "E2", "R2", "R4", "K3"] as const) {
-      expect(renderProblems([problem(rule)], { tip: TIP })).toEndWith(
-        "\n      If it is already pushed: add an override for it, with the corrected `message` (VERSION_CONTROL.md §9)."
+  test("gives both remedies when a replacement depends on the full change", () => {
+    for (const rule of ["G2", "G5", "E2", "D2", "R2", "R4", "K3"] as const) {
+      const text = renderProblems([problem(rule)], { tip: TIP });
+      expect(text).toContain(
+        "if the same changes can pass with a different message"
+      );
+      expect(text).toContain(
+        "If no message can make those changes pass, use a note-only override"
+      );
+      expect(text).toContain(
+        "Run `bun dot check` after committing the override"
       );
     }
   });

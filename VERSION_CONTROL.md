@@ -310,6 +310,8 @@ Semantics:
 - Without `message`, the commit is non-editorial and exempt from every rule in §8.1–8.3. Its file changes still apply to the fold (§12.4).
 - Either way, an overridden commit that is not well-formed keeps its parent's snapshot (`S(c) = S(p)`), so the next well-formed commit is compared with the last valid state. A dot that first becomes valid after such a commit is born in that next commit, which must therefore be its `dot` commit.
 
+Use a replacement message if the same changes can pass with a different message. For a maintenance correction, remove the `Dot:`, `Checked:` and `Defer:` lines as well. If the committed changes cannot pass with any message, a note-only override exempts them and records no moment. Run `bun dot check` after committing the override to verify the whole chain.
+
 No override can name the commit whose tree holds it. A commit's name is the SHA-1 of an object that names its tree (A1, A3), so the file would have to contain a hash of itself. The tip being checked is therefore never overridden, and a mistake is always corrected by a later commit.
 
 O1 applies the principle behind parse (§5): each value means exactly what it says. JSON itself would keep the last of two equal keys without a word, and an unknown key would be ignored. A file that cannot be read as a list of entries, because it is not UTF-8 JSON, nests too deeply, repeats a key or is not a list, applies no entry: with a key repeated, one of its two values is unknown. Otherwise, when the file breaks O1–O4, every entry that names a commit on the chain still applies, the first if several name it, unless its message is not text, so that one build reports every problem.

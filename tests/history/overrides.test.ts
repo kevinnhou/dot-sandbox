@@ -322,6 +322,38 @@ describe("an override", () => {
     );
   });
 
+  test("offers both override forms when the same diagnostic admits different repairs", async () => {
+    await Promise.all(
+      [false, true].map(async (birth) => {
+        using repo = createRepo();
+        repo.write("dots/a.mdx", text("A"));
+        repo.commit("dot: A\n\nDot: a\n");
+        repo.write(
+          birth ? "dots/b.mdx" : "dots/a.mdx",
+          text(birth ? "B" : "A", "", "New text.\n")
+        );
+        repo.write("README.md", "New README\n");
+        const commit = repo.commit(birth ? "dot: B\n\nDot: b\n" : REASON);
+        const tip = repo.commit("chore: later\n", { allowEmpty: true });
+        const { problems } = check(await extractFrom(repo));
+        expect(problems.map(({ rule }) => rule)).toEqual(["E2"]);
+        const advice = renderProblems(problems, { tip });
+        expect(advice).toContain("with a corrected `message` if");
+        expect(advice).toContain("use a note-only override");
+
+        const note = "Writing and documentation were committed together.";
+        override(repo, [{ commit, message: "chore: update files\n", note }]);
+        expect(
+          (await problemsOf(repo)).map((problem) => problem.split(" ")[1])
+        ).toEqual(birth ? ["G5"] : []);
+        if (birth) {
+          override(repo, [{ commit, note }]);
+          expect(await problemsOf(repo)).toEqual([]);
+        }
+      })
+    );
+  });
+
   test("without a message exempts the commit from every rule", async () => {
     using repo = createRepo();
     repo.write("dots/a.mdx", text("A"));

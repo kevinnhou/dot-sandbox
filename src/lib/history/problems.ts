@@ -386,11 +386,13 @@ export const broken = {
       spacing: `${code(id)}'s content is unchanged: only whitespace or line endings differ.`,
       untouched: `${code(id)} is unchanged.`,
     };
+    const maintenance =
+      "For a maintenance commit, use a code type such as `chore:` and remove its `Dot:`, `Checked:` and `Defer:` lines.";
     return {
       fix:
         how === "moved"
-          ? "A move alone is maintenance: start the message with a code type such as `chore:`."
-          : "Change what it says, or commit this as maintenance with a code type such as `chore:`.",
+          ? `A move alone is maintenance. ${maintenance}`
+          : `Change what it says, or record this as maintenance. ${maintenance}`,
       ids: [id],
       problem: said[how],
       rule: "R2",
@@ -718,8 +720,7 @@ export interface Standing {
 /**
  * The rules that fault what a commit changed rather than what it says, so
  * that no message can answer them: an override for the commit exempts it
- * instead (VERSION_CONTROL.md §9.1). Every other rule faults the message,
- * which an override can replace.
+ * instead (VERSION_CONTROL.md §9.1).
  */
 const OF_THE_TREE: ReadonlySet<Rule> = new Set([
   "G1",
@@ -737,18 +738,18 @@ const OF_THE_TREE: ReadonlySet<Rule> = new Set([
 
 /**
  * How a commit that is already pushed is corrected: never by rewriting it. An
- * earlier commit is overridden, with the corrected message if the message is
- * what is wrong and otherwise by exempting it. The tip cannot be overridden
- * yet, so a new commit corrects it, and may carry the override too.
+ * earlier commit is overridden. If the report cannot prove the tree alone
+ * blocks correction, explain both options and check the whole chain after
+ * the author chooses. The tip can only be corrected by a later commit.
  */
 function ifPushed(group: readonly Problem[], tip: string | undefined): string {
   if (group[0]?.commit === tip) {
     return "If it is already pushed: fix it in a new commit, which can carry an override for this one (VERSION_CONTROL.md §9).";
   }
-  const how = group.some(({ rule }) => OF_THE_TREE.has(rule))
-    ? "without a `message`, which exempts it from the rules"
-    : "with the corrected `message`";
-  return `If it is already pushed: add an override for it, ${how} (VERSION_CONTROL.md §9).`;
+  if (group.some(({ rule }) => OF_THE_TREE.has(rule))) {
+    return "If it is already pushed: add an override for it, without a `message`, which exempts it from the rules (VERSION_CONTROL.md §9).";
+  }
+  return "If it is already pushed: add an override with a corrected `message` if the same changes can pass with a different message. If no message can make those changes pass, use a note-only override, which exempts the commit and records no moment. Run `bun dot check` after committing the override (VERSION_CONTROL.md §9).";
 }
 
 /** The problems as text, grouped by commit in the order given. */
