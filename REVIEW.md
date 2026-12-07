@@ -2,7 +2,7 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** Pass 4's steps are complete and five of its six findings are fixed (2026-12-07): RV-11 and RV-13 to RV-16, each in a commit of its own, after which `bun run check` passed. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) is open and waits for the author's choice. The fixes are pushed (`06e70e2`), and CI and Vercel passed. Of Step 4.1's list for Vercel, the build logs and the shallow-clone checks are still to do. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
+> **Where I am:** Pass 4's steps are complete and five of its six findings are fixed (2026-12-07): RV-11 and RV-13 to RV-16, each in a commit of its own, after which `bun run check` passed. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) is open and waits for the author's choice. The fixes are pushed (`06e70e2`), and CI and Vercel passed. The Vercel logs showed a seventh finding, RV-17, fixed and not yet pushed. Of Step 4.1's list for Vercel, the shallow-clone checks are still to do. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
 > **Next action:** the author's choice on [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes), then its fix, which closes Pass 4. Then [Step 5.1](#step-51-the-clis-shape).
 
 ## In short
@@ -724,7 +724,7 @@ Phase 7 also had an unticked box, "a dot with no text renders its title and does
 
 **Settled so far, 2026-12-07, at `1bfaba5`.** CI passed and Vercel deployed it. On production, `/two-paths/sketch.svg` answered `PRERENDER` and then `HIT`, with its media type and `nosniff`; `/hey` shows its title and an unknown address is a 404. The build log of the first row is behind Vercel's sign-in and was not read.
 
-**After the pushes of `06e70e2` and the three `try/` branches.** `main` passed CI and deployed. Each `try/` branch, one dot file away from it, failed CI and Vercel, and its preview address shows Vercel's "Deployment has failed" page for every path. Production has no page for the tried dot. Their logs, and so the messages in the second row, are still to be read.
+**After the pushes of `06e70e2` and the three `try/` branches.** `main` passed CI and deployed. Each `try/` branch, one dot file away from it, failed CI and Vercel, and its preview address shows Vercel's "Deployment has failed" page for every path. Production has no page for the tried dot. Their logs, read by the author, settle the second row: each stopped at `bun run build` with its rule and the message expected, and never reached Next.js. `main`'s log says 104 commits and 7 dots, no problems. Vercel ran Bun 1.4.4, as pinned; its Git version was not shown. The logs also showed [RV-17](#rv-17-a-content-problems-advice-mentions-an-override).
 
 **Five lenses.**
 
@@ -1283,6 +1283,24 @@ H2 promises that nothing that could serve an address goes unread. It refuses `ve
 
 **Fixed, 2026-12-07, as proposed.** [site.ts](src/lib/history/site.ts) refuses any `vercel.*` and an `api/` at the top. Spec: VERSION_CONTROL.md §8.4, ARCHITECTURE.md §20.1.
 - *Tests.* `tests/history/site.test.ts`. The metadata test takes names and extensions from `STATIC_METADATA_IMAGES`; with a `touch-icon` added to Next.js by hand, two tests now fail where all passed. A name Next.js added to its patterns and not to that table would still go unseen.
+
+### RV-17 A content problem's advice mentions an override
+
+**Step 4.1, from the Vercel logs · Tier 4 · Fixed, 2026-12-07 · a local finding**
+
+For a pushed commit at the tip, the report said "fix it in a new commit, which can carry an override for this one", whatever the rule. The content rules, H2 and O1–O4 read `HEAD` alone, so no override answers them. [problems.ts](src/lib/history/problems.ts) · [VERSION_CONTROL.md §14.2](VERSION_CONTROL.md#142-post-commit-and-post-rewrite)
+
+**Evidence.** All three Vercel logs showed the sentence. On a scratch clone of `try/broken-link`:
+
+| Then | Result |
+| --- | --- |
+| A new commit that repairs the link | No problems, and the dot keeps its `dot` moment |
+| Also a note-only override of the commit reported, as the sentence suggests | No problems, and the dot has no moment |
+
+**Why it matters here.** Whoever follows the sentence loses the record of when the dot was written, until the override is taken out again. Nothing warns them.
+
+**Fixed, 2026-12-07.** Those rules now say only "fix it in a new commit". Spec: VERSION_CONTROL.md §14.2.
+- *Tests.* `tests/history/problems.test.ts`, which fails without the fix.
 
 ## Looked at and dismissed
 
