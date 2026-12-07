@@ -10,7 +10,7 @@ import { cloneRepo } from "../helpers/repo";
 import { siteRepo } from "../helpers/site";
 
 const SLOW = 120_000;
-const VERDICT = /^Checked HEAD, 2 commits and 2 dots: no problems\./u;
+const VERDICT = /^Checked HEAD, 2 commits and 3 dots: no problems\./u;
 
 /** The addresses a site has whatever its dots are. */
 const NOT_DOTS = new Set([
@@ -49,6 +49,9 @@ describe("the build", () => {
         "dots/a.mdx": thought("Dot A", "See [b](/b), and *this*."),
         "dots/folder/b/index.mdx": thought("Dot B", "![pic](pic.svg)"),
         "dots/folder/b/pic.svg": "<svg>one</svg>\n",
+        // A title and no text, which capturing a thought may leave.
+        "dots/c.mdx":
+          "---\nkind: thought\ntitle: Dot C\nborn: 2026-01-01\n---\n",
       });
       const { code, stdout } = build(repo);
       expect(code).toBe(0);
@@ -58,6 +61,9 @@ describe("the build", () => {
       expect(page).toContain("<h1>Dot A</h1>");
       expect(page).toContain('<a href="/b">b</a>');
       expect(page).toContain("<title>Dot A</title>");
+      expect(readFileSync(app(repo, "c.html"), "utf8")).toContain(
+        "<h1>Dot C</h1>"
+      );
       // A relative address becomes the one the file is served at.
       expect(readFileSync(app(repo, "b.html"), "utf8")).toContain(
         '<img src="/b/pic.svg" alt="pic"/>'
@@ -78,7 +84,7 @@ describe("the build", () => {
       };
       expect(
         Object.keys(manifest.routes).filter((route) => !NOT_DOTS.has(route))
-      ).toEqual(["/a", "/b", "/b/pic.svg"]);
+      ).toEqual(["/a", "/b", "/b/pic.svg", "/c"]);
       // `dynamicParams = false`: an address that is not one of them is a 404 without running code.
       expect(manifest.dynamicRoutes["/[id]"].fallback).toBe(false);
       expect(manifest.dynamicRoutes["/[id]/[...path]"].fallback).toBe(false);
