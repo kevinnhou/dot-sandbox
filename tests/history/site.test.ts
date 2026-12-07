@@ -9,6 +9,7 @@ import {
 import {
   isMetadataRouteFile,
   isStaticMetadataFile,
+  STATIC_METADATA_IMAGES,
 } from "next/dist/lib/metadata/is-metadata-route";
 import { normalizeAppPath } from "next/dist/shared/lib/router/utils/app-paths";
 import { check } from "@/lib/history/check";
@@ -161,6 +162,7 @@ describe("H2", () => {
     expect(
       await routeProblems({
         ...SAFE_SITE,
+        "api/hello.ts": "",
         "app/-/page.tsx": "",
         "middleware.js": "",
         "pages/-/x.tsx": "",
@@ -173,8 +175,11 @@ describe("H2", () => {
         "src/pages/-/x.tsx": "",
         "src/proxy.ts": "",
         "vercel.json": "{}",
+        "vercel.toml": "",
+        "vercel.ts": "",
       })
     ).toEqual([
+      "H2 `api` can give the site addresses, and the route check does not read it.",
       "H2 `app` can give the site addresses, and the route check does not read it.",
       "H2 `middleware.js` can give the site addresses, and the route check does not read it.",
       "H2 `pages` can give the site addresses, and the route check does not read it.",
@@ -186,6 +191,8 @@ describe("H2", () => {
       "H2 `src/pages` can give the site addresses, and the route check does not read it.",
       "H2 `src/proxy.ts` can give the site addresses, and the route check does not read it.",
       "H2 `vercel.json` can give the site addresses, and the route check does not read it.",
+      "H2 `vercel.toml` can give the site addresses, and the route check does not read it.",
+      "H2 `vercel.ts` can give the site addresses, and the route check does not read it.",
       "H2 `src/app/[id]/route.go` serves an address among every dot's assets.",
     ]);
     expect(await routeProblems({ public: LINK, "src/app": LINK })).toEqual([
@@ -225,42 +232,37 @@ describe("H2", () => {
 
 describe("metadata files", () => {
   // Every pairing of the names and extensions Next.js treats specially, and
-  // some it does not.
+  // some it does not. The images and their extensions are from Next.js's own
+  // table, so that one it adds is compared too.
+  const images = Object.values(STATIC_METADATA_IMAGES);
   const stems = [
-    "apple-icon",
-    "apple-icon1",
-    "favicon",
-    "icon",
-    "icon1",
-    "icon12",
-    "icon-x",
-    "layout",
-    "manifest",
-    "opengraph-image",
-    "opengraph-image9",
-    "page",
-    "robots",
-    "route",
-    "sitemap",
-    "twitter-image",
+    ...new Set([
+      ...images.flatMap(({ filename }) => [filename, `${filename}1`]),
+      "icon12",
+      "icon-x",
+      "layout",
+      "manifest",
+      "opengraph-image9",
+      "page",
+      "robots",
+      "route",
+      "sitemap",
+    ]),
   ];
   const extensions = [
-    "css",
-    "gif",
-    "ico",
-    "jpeg",
-    "jpg",
-    "js",
-    "json",
-    "jsx",
-    "mdx",
-    "png",
-    "svg",
-    "ts",
-    "tsx",
-    "txt",
-    "webmanifest",
-    "xml",
+    ...new Set([
+      ...images.flatMap((image) => image.extensions),
+      "css",
+      "js",
+      "json",
+      "jsx",
+      "mdx",
+      "ts",
+      "tsx",
+      "txt",
+      "webmanifest",
+      "xml",
+    ]),
   ];
   const names = [
     ...stems.flatMap((stem) => extensions.map((ext) => `${stem}.${ext}`)),

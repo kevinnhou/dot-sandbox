@@ -37,11 +37,13 @@ export interface Unread {
  * Where else Next.js and Vercel take addresses from, at the top of the
  * repository and in `src/`: the other app and pages folders, which Next.js
  * would read beside or instead of `src/app/`; a proxy, or middleware as it
- * was called, which can answer any address; and Vercel's own rewrites.
- * Intercepting routes in `src/app/` are found as it is read.
+ * was called, which can answer any address; Vercel's `api/` folder of
+ * functions; and Vercel's configuration, in whichever language, which can
+ * rewrite and redirect. Intercepting routes in `src/app/` are found as it is
+ * read.
  */
 const ELSEWHERE = {
-  root: /^(?:app|pages|(?:proxy|middleware)\..+|vercel\.json)$/u,
+  root: /^(?:api|app|pages|(?:middleware|proxy|vercel)\..+)$/u,
   src: /^(?:pages|(?:proxy|middleware)\..+)$/u,
 };
 
