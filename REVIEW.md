@@ -2,8 +2,8 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** [Step 4.1](#step-41-build-development-and-deployment) is complete (2026-12-07), with one open finding, [RV-11](#rv-11-a-build-that-fails-after-the-checks-leaves-a-stack-trace-and-half-of-generated), and a list of what to look for on Vercel after the author's push. Passes 1 to 3 are done and their fixes committed. Two [questions for the author](#questions-for-the-author) from Step 3.1 are open.
-> **Next action:** [Step 4.2](#step-42-content-rules-and-compiling). RV-11 is fixed when Pass 4 is complete.
+> **Where I am:** [Step 4.3](#step-43-pages-routes-and-assets) is complete (2026-12-07), and with it Pass 4's three steps. Six findings of the pass are open, RV-11 to RV-16. [RV-15](#rv-15-a-name-in-macoss-other-unicode-form-is-invisible-to-the-preview-and-the-cli) matters most: it can make `new` publish an empty dot. `main` was pushed at `e4912b3`: Vercel deployed it, and CI failed on a test's 5 s limit, fixed in `1bfaba5` and waiting for a push. The rest of Step 4.1's list for Vercel is still to do. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
+> **Next action:** fix Pass 4's findings, RV-15 first. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) needs the author's choice first. Then [Step 5.1](#step-51-the-clis-shape).
 
 ## In short
 
@@ -732,7 +732,7 @@ Phase 7 also has an unticked box, "a dot with no text renders its title and does
 
 ### Step 4.2: Content rules and compiling
 
-- [ ] **Look at:** `src/lib/content/*`, `src/mdx/components.ts`, `src/lib/site/types.ts`. **Spec:** ARCHITECTURE.md §2.6, §14.1–14.3, §15.3 (C1–C3).
+- [x] **Look at:** `src/lib/content/*`, `src/mdx/components.ts`, `src/lib/site/types.ts`. **Spec:** ARCHITECTURE.md §2.6, §14.1–14.3, §15.3 (C1–C3).
 - **Question:** Does the check find what the compiler would, and does it enforce what ARCHITECTURE.md §2.6 says content may be?
 - **Try to break:**
   - **Agreement.** C3 claims the check finds what the build would. Take a corpus of bodies (valid, invalid, odd MDX, relative addresses, HTML elements, references, definitions, nested lists) and compare `analyse`'s verdict and its addresses with what `compile` does with each. Disagreement is the most structural thing this step can find.
@@ -741,9 +741,29 @@ Phase 7 also has an unticked box, "a dot with no text renders its title and does
   - The body cache keys on text only. What it holds depends on the rest of the site at `HEAD` for links and components, which is decided each run; check that the split holds.
 - **Done when:** every item has an outcome, and the five lens lines are written.
 
+**Result, 2026-12-07, at `e4912b3`.** In plain words: the check and the compiler agree on what is valid MDX. They part where the page is produced. The check takes any lowercase tag with any attributes, so a body can pass every local door and stop the build, or carry code into the page ([RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes)). Two smaller findings: an address written in a template string is not seen ([RV-13](#rv-13-an-address-in-a-template-string-is-neither-checked-nor-rewritten)), and the body cache can outlive the parser that filled it ([RV-14](#rv-14-the-body-caches-stamp-does-not-move-when-the-parser-underneath-changes)). No dot at `HEAD` uses any HTML, so none of this affects a page today.
+
+| Try | Outcome |
+| --- | --- |
+| **Agreement.** 40,000 random bodies through `analyse`, then compile and render | None passed the check and failed to compile or render, neither side crashed and both found the same addresses at the same places. The random pieces held no attribute that React minds, which the next row does |
+| **Agreement.** 55 chosen bodies, the telling ones again in a real `bun run build` of a scratch clone | Several pass the check and fail the render, or render something other than what was meant (RV-12, RV-13) |
+| `<script>`, `dangerouslySetInnerHTML` | Pass, and are in the prerendered page as written (RV-12) |
+| `onClick="…"`, `javascript:` addresses | Pass, and do nothing: React leaves the handler out of the HTML and replaces the address with one that only throws |
+| `<iframe>` | Passes. With an address it embeds another page; `srcdoc` is code (RV-12) |
+| The cast `as unknown as Node` | What it hides is a renamed node type, which would stop a rule matching in silence. Each of the 10 names `body.ts` compares was renamed in turn, and each time a test failed |
+| The body cache keys on the text only | The split holds: the entry has only what the text gives, line numbers included, and links and components are decided each run (`tests/content/cache.test.ts`; for components, by reading). Its stamp is RV-14 |
+
+**Five lenses.**
+
+- **Change cost.** Tier 3: the content rules apply at `HEAD` only, so they can tighten or loosen later, with the dots changed in the same commit.
+- **Two implementations.** What a body may hold is decided by C3 and again by React at render (RV-12). What text a prop holds is read twice (RV-13).
+- **Failure.** A render failure stops the build with the dot's address and React's own words, not a rule and a fix. The live site stays.
+- **Edges of input.** HTML pasted from elsewhere is the likely way in: `style="…"`, or an embed that brings a script.
+- **Scale.** Nothing new: each body is read once and kept by its text.
+
 ### Step 4.3: Pages, routes and assets
 
-- [ ] **Look at:** `src/app/**`, `src/lib/site/source.ts`, `src/lib/site/types.ts`, `src/lib/history/site.ts`, `next.config.ts`, `tests/next-config.test.ts`. **Spec:** VERSION_CONTROL.md §8.4 (H2), T13; ARCHITECTURE.md §13.1, §14.1.
+- [x] **Look at:** `src/app/**`, `src/lib/site/source.ts`, `src/lib/site/types.ts`, `src/lib/history/site.ts`, `next.config.ts`, `tests/next-config.test.ts`. **Spec:** VERSION_CONTROL.md §8.4 (H2), T13; ARCHITECTURE.md §13.1, §14.1.
 - **From Step 1.1:** [RV-01](#rv-01-dot-identity-in-the-working-tree) already verifies the mismatch at the page source. Check how the actual routes surface it and which draft errors should appear in development.
 - **Question:** Can any route or file ever answer at a dot's address, and does development show what the build will?
 - **Try to break:**
@@ -753,6 +773,25 @@ Phase 7 also has an unticked box, "a dot with no text renders its title and does
   - H2 lives in the history engine but knows Next.js's conventions. Is that the right home, or is it kept there only for the engine's single entry point?
   - Every page reads and checks its entry twice (`generateMetadata` and the page). Only a cost, or two places that can disagree?
 - **Done when:** every item has an outcome, and the five lens lines are written.
+
+**Result, 2026-12-07, at `e4912b3`.** In plain words: nothing the site holds now can answer at a dot's address, and development shows what the build will for every draft tried but one kind. A file or folder that macOS names in its other Unicode form is not seen, by the preview or by the CLI ([RV-15](#rv-15-a-name-in-macoss-other-unicode-form-is-invisible-to-the-preview-and-the-cli)). The route check does not know all that Vercel reads ([RV-16](#rv-16-the-route-check-names-one-of-vercels-configuration-files)).
+
+| Try | Outcome |
+| --- | --- |
+| Odd drafts against `bun run dev` (from Step 1.1) | A new draft shows at once and a removed one is a 404. A draft that breaks a content rule, or only the render, errors on its own page. A layout problem (a stray file, one id twice, a name that is not an id, a bundle with no file yet) errors on every page. Each says the rule, or React's reason |
+| The two sources on the same layouts | The layout rules are one piece of code. The difference found is which files are seen (RV-15) |
+| Other places addresses can come from | RV-16 |
+| A Next.js update that adds a file convention (simulated) | The test does not fail first (RV-16) |
+| 24 awkwardly named bundle files, `next start` and `next dev` | All served with the right bytes ([dismissed](#looked-at-and-dismissed)) |
+| 3,650 more dots in one commit | 3,662 pages generated in 7 s, the whole build in 11 s, the exported index 150 KB. Under `bun dev` about 1.1 s a page |
+
+**Five lenses.**
+
+- **Change cost.** Tier 3, and H2 applies at `HEAD` only. RV-15 reaches further: the CLI can commit the wrong thing, and a dot's birth stays.
+- **Two implementations.** Which files exist is asked of Git and of the disk, and matched as text (RV-15). What Next.js and Vercel read is written down again by hand (RV-16).
+- **Failure.** A broken draft or layout is said plainly where it is seen. RV-15 fails quietly in the CLI.
+- **Edges of input.** Awkward characters in names are fine. Accented names made by Mac apps are not.
+- **Scale.** The build is quick at the planned size. Development pages slow to about a second.
 
 ## Pass 5: The authoring surface
 
@@ -1115,6 +1154,116 @@ The history checks read no asset. `writeContent` reads each one, through its own
 
 **If nothing is done.** A confusing trace once in a long while, and a `.generated/` that does not agree with itself until the next good build.
 
+### RV-12 C3 takes any lowercase tag with any attributes
+
+**Step 4.2 · Tier 3 · Open, waits for the author's choice**
+
+C3 names what MDX syntax may not do: imports, expressions, spreads and props that are not data. It takes every lowercase name for an HTML element and lets any attribute through. What those mean is decided by React when the page is rendered, which no check reaches. [body.ts](src/lib/content/body.ts#L220) · [ARCHITECTURE.md §2.6](ARCHITECTURE.md#26-mdx-components-and-assets) · [VERSION_CONTROL.md §14.3](VERSION_CONTROL.md#143-pre-push)
+
+**Evidence.** Each in a real build of a scratch clone, after the checks said "no problems":
+
+| Body | What happened | The sentence it contradicts |
+| --- | --- | --- |
+| `<div style="color: red">` | The build fails: "The `style` prop expects a mapping". `pre-push` accepted the commit | "what it accepts, the build accepts" (§14.3) |
+| `<br>text</br>` | The build fails: "br is a self-closing tag" | the same |
+| `<script>…</script>`, `<div dangerouslySetInnerHTML={{__html: "…"}} />` | Built, and in the page as written, where a browser runs it (by reasoning) | "Logic lives in components; content supplies data" (§2.6) |
+| `<margin>`, meant as `<Margin>` | Built as an element no browser knows, so the note shows as ordinary text | "Only HTML elements and registered components are used" (§2.6) |
+
+A plain React render showed more of the first kind: text inside `<hr>` or `<img>`, a `<textarea>` with a value and text, an object where text goes.
+
+**Why it matters here.** `style="…"` comes with almost any HTML pasted from the web. It costs a failed CI run and deployment, found after the push; the live site stays and a new commit fixes it, with no override. Code in a body needs the author to put it there, and a pasted embed is how. The miscased component matters from the first component on.
+
+**The pattern.** A check that predicts what the build will do, instead of saying what a body may be. It forbids what it knows to be wrong and leaves the rest to something it does not run.
+
+**Fix at the spec.** C3 says what a body may hold: a short list of HTML elements with the attributes each takes, as text, numbers or true and false, void elements with nothing inside; anything else is a component. One list settles all four rows. Not lower: forbidding `style` and `script` leaves the next one. How much HTML a dot may use is the author's [choice](#questions-for-the-author). A component's own refusal of a prop would still be seen only by the build.
+
+**If nothing is done.** A pasted `style` or tag now and then fails a deployment, and the specs promise more than the check gives.
+
+### RV-13 An address in a template string is neither checked nor rewritten
+
+**Step 4.2 · Tier 3 · Open**
+
+A prop may be a template string with nothing computed in it, which `notPlain` counts as plain text. `addressOf` knows only a quoted string, so an `href` or `src` written that way is not an address to C2 or to the compiler. [body.ts](src/lib/content/body.ts#L228) · [ARCHITECTURE.md §15.3](ARCHITECTURE.md#153-integrity-checks)
+
+**Evidence.** A real build, after "no problems":
+
+| Written | In the page |
+| --- | --- |
+| ``<a href={`/nowhere`}>`` | `href="/nowhere"`, a link to nothing that C2 exists to stop |
+| ``<img src={`sketch.svg`}>`` in a bundle | `src="sketch.svg"`, which the browser looks for at `/sketch.svg` |
+
+`href={["/nowhere"]}`, a list, renders the same broken link (plain render). `poster`, `srcSet` and `data` are not among the spec's addresses, so a relative one is left alone too (`poster` seen in the build).
+
+**Why it matters here.** Seldom: the quoted form is the natural one. But the page is silently wrong.
+
+**The pattern.** The same fact worked out in two places: what text a prop holds.
+
+**Fix at the shared function.** One function gives the text a prop holds, used for both questions, and an address that is not text breaks C3. With RV-12's list, each element's entry says which attributes are addresses.
+
+**If nothing is done.** A broken link or image that no check reports.
+
+### RV-14 The body cache's stamp does not move when the parser underneath changes
+
+**Step 4.2 · Tier 3 · Open**
+
+The stamp has the installed version of `@mdx-js/mdx`, but a body is parsed by packages it depends on, such as `micromark` and `acorn`. [identity.ts](src/lib/content/identity.ts#L14) · [VERSION_CONTROL.md §13](VERSION_CONTROL.md#13-caching)
+
+**Evidence.** In a scratch clone, giving `micromark`, `micromark-extension-mdx-jsx`, `acorn` or `remark-mdx` another version left the stamp the same. `@mdx-js/mdx` changed it. `yaml` and `diff` have no dependencies, so the history caches are not affected.
+
+**Why it matters here.** Little. After a lockfile change that moves a parser package alone, an unchanged body keeps the old parser's verdict, here and in Vercel's build cache. Pages are compiled afresh.
+
+**The pattern.** A list kept by hand of what a reader depends on, as in [RV-03](#rv-03-reader-fingerprints-miss-changes-outside-the-fixtures).
+
+**Fix at the shared function.** The body cache's stamp takes a digest of `bun.lock` in place of the named versions. Any dependency change then empties it once, which costs time only. VERSION_CONTROL.md §13 changes with it.
+
+**If nothing is done.** A rare, stale content verdict that deleting `.next/cache/dot/` cures.
+
+### RV-15 A name in macOS's other Unicode form is invisible to the preview and the CLI
+
+**Step 4.3 · Tier 2 for the CLI, Tier 3 for the preview · Open**
+
+macOS keeps an accented name in whichever of two Unicode forms the program that made it used. Git, with `core.precomposeunicode` (on in this repository), records the composed form. `readWorkingTree` walks the disk and keeps the names that are also in Git's list, compared as text, so a name stored decomposed is dropped. [working-tree.ts](src/lib/working-tree.ts#L101) · [VERSION_CONTROL.md §5](VERSION_CONTROL.md#5-definitions): the working tree is "the files under `dots/` that Git would stage".
+
+**Evidence.** A scratch clone:
+
+| Setup | Result |
+| --- | --- |
+| A draft in a folder with an accented name, stored decomposed. `bun dot new "In folder" --id in-folder` | Committed a new `dots/in-folder.mdx` with no text. The written draft stayed untracked. `bun dot check`: no problems |
+| The same, with the folder's name composed | The draft was committed, text and all |
+| A bundle whose one image has a decomposed name | Every development page errors with "W3 … holds nothing but its index.mdx", before and after the commit, while `bun dot check` passes |
+| A file written through macOS's Foundation framework, the composed name asked for | Stored decomposed. The shell stored it composed |
+
+**Why it matters here.** It takes an accented name made by a Mac app, such as a folder made in Finder (by reasoning: native apps use Foundation). Folders are how dots are organised. The empty birth is the cost: a dot is never deleted, so after go-live that moment stays.
+
+**The pattern.** One fact asked in two places and matched as text. [RV-01](#rv-01-dot-identity-in-the-working-tree)'s follow-up made Git the judge of which files count, and still took their names from the disk.
+
+**Fix at the shared reader.** Take the names from Git's list, and ask the disk only what each one is. Git's composed name finds the decomposed file (checked). No Unicode handling of our own.
+
+**If nothing is done.** Harmless with plain names. With an accented one, a preview that cannot be used, or a dot born empty.
+
+### RV-16 The route check names one of Vercel's configuration files
+
+**Step 4.3 · Tier 3 · Open**
+
+H2 promises that nothing that could serve an address goes unread. It refuses `vercel.json`. Vercel also reads [`vercel.ts`](https://vercel.com/docs/project-configuration/vercel-ts), or `.js`, `.mjs`, `.cjs` or `.mts`, and [`vercel.toml`](https://vercel.com/docs/project-configuration/vercel-toml), and these too can rewrite and redirect addresses. [site.ts](src/lib/history/site.ts#L43) · [VERSION_CONTROL.md §8.4](VERSION_CONTROL.md#84-head)
+
+**Evidence.**
+
+| In a commit | The route check |
+| --- | --- |
+| `vercel.json` | Refuses |
+| `vercel.ts`, `vercel.js`, `vercel.mjs`, `vercel.cjs`, `vercel.mts`, `vercel.toml` | Accepts each |
+| `api/hello.ts` at the top | Accepts. Vercel's documentation makes a function of each file in a [root `api/`](https://vercel.com/docs/functions/runtimes/node-js); it does not say so for Next.js projects, and it was not tried |
+| A new image name added to Next.js's own matcher (simulated) | Next.js treats the file as a route, the check says it serves nothing and all 13 route tests pass |
+
+**Why it matters here.** A `vercel.ts` is a likely way to add a header or a redirect one day, and a rewrite in it could take a dot's address with every check passing. The last row matters only after an update adds a name, and only if such a file is then written.
+
+**The pattern.** A list written by hand of what another system reads, as in [RV-14](#rv-14-the-body-caches-stamp-does-not-move-when-the-parser-underneath-changes).
+
+**Fix at the spec.** H2 refuses any `vercel.*` at the top, as it does any `proxy.*`, and a top-level `api/`. The test takes its image names from the table Next.js exports (`STATIC_METADATA_IMAGES`). H2 applies at `HEAD` only, so it can tighten at any time.
+
+**If nothing is done.** The guarantee T13 holds only while no one adds such a file.
+
 ## Looked at and dismissed
 
 One row for each worry that failed the first two questions. The reason is kept so it is not raised again.
@@ -1175,6 +1324,19 @@ One row for each worry that failed the first two questions. The reason is kept s
 | 4.1 | `dev` stops noticing commits after Git rewrites the reflog, or crashes without one | The watch survived the rewrite. Only a repository with no commit has no reflog, which no clone of this project is |
 | 4.1 | A Turbopack panic would fail a deployment | Seen once, the build succeeded, and 12 more did not show it. On the Vercel list above |
 | 4.1 | Two writers of `content/` at once | By reasoning: it needs a commit during a build run by hand, and the next run repairs it |
+| 4.2 | The check accepts a body the compiler refuses | 40,000 random bodies and the chosen ones: every compile failure was one the check reports. What fails does so later, at render (RV-12) |
+| 4.2 | An `on…` attribute or a `javascript:` address runs code | Seen in a real build: the handler is left out of the HTML and the address is replaced with one that only throws |
+| 4.2 | The cast `as unknown as Node` hides a rule that no longer matches | Each node type renamed in turn failed at least one test |
+| 4.2 | The body cache holds something that depends on the rest of the site | Links and components are decided each run, and a test shows a link mended with no body changed |
+| 4.2 | A component written as `Parts.Member` could never be registered | True by reading, and no component exists. The first one with members would show it at once |
+| 4.3 | A bundle file with an awkward name is not served | 24 names, with spaces, a no-break space, accents, `#`, `?`, `%`, brackets, `.html` and `.rsc`, came back with the right bytes, a media type and `nosniff` from `next start` and `next dev`, and 9 of them also when typed by hand without encoding. Not tried on Vercel |
+| 4.3 | An SVG opened directly runs its own scripts at the site's origin | It would (by reasoning). The origin holds no login, cookie or stored data and only the author adds files, so there is nobody to hurt, and an `<img>` runs none. Look again if the site ever holds something for each reader |
+| 4.3 | H2 does not belong in the history engine, which then knows Next.js | It reads only names in a commit's tree and imports nothing from Next.js. Being there is what gives every door one verdict |
+| 4.3 | H2 does not look inside the asset route's folder | Next.js refuses anything after a catch-all, so such a file fails the build (three tried) |
+| 4.3 | A page reads and checks its dot twice | In the build both read the same exported files. In development a save between the two could give one load the title of another version |
+| 4.3 | The exported index is read again on every call, though its comment says once | 0.5 ms a call, and 3,662 pages are generated in 7 s. A cleanup for when the file is next touched |
+| 4.3 | Development is slow at the planned size | About 1.1 s a page at 3,650 dots, where one scan of the working tree takes 50 ms and a page makes several. Nothing at today's size; in "Re-review triggers" |
+| 4.3 | A broken layout stops every page in development | The stated design (ARCHITECTURE.md §15.1), and each page says the rule |
 
 ## Questions for the author
 
@@ -1194,6 +1356,12 @@ Both follow the spec as written. Each asks whether the spec is what the author w
 | --- | --- | --- |
 | Is "the quote still occurs somewhere in the body" the test you want? | `quote: "scarce"` on "Attention is scarce. Time is scarce." raises nothing when the first sentence becomes "Attention is plentiful". Likewise a passage kept inside a sentence that now qualifies or denies it. ARCHITECTURE.md §3.4 says edits elsewhere stay quiet | Leave it and quote whole sentences; or have G6 or the CLI warn when a new quote occurs twice or is very short. A warning is cheap and can be added at any time; refusing would tighten a permanent rule |
 | Should the report after a commit name a finding whose deferral that commit set aside? | You defer, then change the premise again. The report goes from "1 finding outstanding, 1 of them deferred" to "1 finding outstanding" and names nothing. ARCHITECTURE.md §7.4 says a later change "raises a new finding"; VERSION_CONTROL.md §11.3 calls one new only when its `since` is in the report's commits | Name it in the report (derived, changeable at any time), or reword §7.4 to "is no longer hidden" |
+
+### Open, from Step 4.2
+
+| Question | What happens now | The choice |
+| --- | --- | --- |
+| How much HTML should a dot be able to use? ([RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes)) | Any lowercase tag with any attributes passes, scripts included | **A short list** (the review's lean): the elements and attributes writing needs, and a component for the rest. No dot uses HTML now, so nothing has to change. Or **render each body in the check**: catches what fails the build, not code or a miscased name, costs a compile for each changed body and reverses ARCHITECTURE.md §14.1. Or **claim less**: say HTML passes through as written. All three can be changed later |
 
 ### Decided by default while fixing Pass 2, 2026-12-07
 
@@ -1215,3 +1383,4 @@ What to look at again, and when:
 - **After any change to a tier 1 file** (the message grammar, a history rule, `parse`, the edge syntax): Step 1.5's list.
 - **At about 30,000 commits or 40 MB of caches:** `post-commit`'s time against its one second (Step 2.2 measured 0.37 s at 12,000 commits and 0.96 s at 36,000).
 - **At every `bun outdated`:** whether a pinned package change touches a reader (a new reading in `version.ts`) or a Next.js convention (`src/lib/history/site.ts`).
+- **When a page is noticeably slow under `bun dev`:** each page scans the whole working tree several times (Step 4.3: about 1.1 s a page at 3,650 dots). One scan for each request would do.
