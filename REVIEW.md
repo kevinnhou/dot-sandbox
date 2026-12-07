@@ -2,8 +2,8 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** [Step 1.5](#step-15-sign-off-on-the-permanent-surface) is complete (2026-12-07). The author settled all three questions, and the fixes are committed. The sandbox history and focused checks pass. Production build verification is blocked in this environment.
-> **Next action:** [Step 2.1](#step-21-one-verdict-many-doors). The cache findings in RV-03 carry forward to Step 2.2.
+> **Where I am:** [Step 2.3](#step-23-talking-to-git) is complete (2026-12-07), and with it Pass 2, and its five findings, [RV-03](#rv-03-reader-fingerprints-miss-changes-outside-the-fixtures) and [RV-06](#rv-06-the-local-doors-judge-a-commit-by-the-working-trees-rule-code) to [RV-09](#rv-09-three-failures-of-git-reach-the-author-in-the-wrong-words-or-not-at-all), are fixed and committed (2026-12-07), each commit passing `bun run check` on its own. Three choices in them were made by default and are listed under [Questions for the author](#questions-for-the-author). Pass 1 (the permanent surface) was signed off at Step 1.5.
+> **Next action:** [Step 3.1](#step-31-reviews-and-findings). The three defaults stay open to the author's change.
 
 ## In short
 
@@ -359,7 +359,7 @@ Tier 2. Everything else leans on "the hook, the CLI, CI and the build give one a
 
 ### Step 2.1: One verdict, many doors
 
-- [ ] **Look at:** `src/lib/check.ts`, `src/lib/history/check.ts`, `scripts/dot.ts`, `scripts/commands/check.ts`, `.githooks/*`, `src/lib/authoring/commit.ts`, `src/lib/build.ts`. **Spec:** VERSION_CONTROL.md §14, §14.1–14.3, T9; ARCHITECTURE.md §15.3.
+- [x] **Look at:** `src/lib/check.ts`, `src/lib/history/check.ts`, `scripts/dot.ts`, `scripts/commands/check.ts`, `.githooks/*`, `src/lib/authoring/commit.ts`, `src/lib/build.ts`. **Spec:** VERSION_CONTROL.md §14, §14.1–14.3, T9; ARCHITECTURE.md §15.3.
 - **Question:** Does every door reach its verdict through `checkChain` with the same inputs, and can the inputs differ in a way that changes the answer?
 - **Try to break:**
   - List what each door feeds in: which tip, where the overrides come from (`HEAD`, the pushed commit, the commit being made), whether caches are present, what the environment holds. Any difference that can change a verdict is a finding.
@@ -368,9 +368,60 @@ Tier 2. Everything else leans on "the hook, the CLI, CI and the build give one a
   - A missing door: is there any way to land a commit on `main` that no door checks, apart from `--no-verify` (stated as a limit)? Push of a tag, a push from a worktree, `git push origin HEAD:main` from a detached HEAD, a push of a branch ahead of `main`.
 - **Done when:** every item has an outcome, and the five lens lines are written.
 
+**Result, 2026-12-07, at `fd0c3f3`.** In plain words: every door does reach its verdict through the one function, and the pushes that matter are all stopped. Two things differ between the local doors and the build. The local doors judge a commit by the site code in the working tree, and the build judges it by the commit's own code ([RV-06](#rv-06-the-local-doors-judge-a-commit-by-the-working-trees-rule-code)). And the CLI checks the commit it expects Git to make, without reading the one Git made ([RV-07](#rv-07-the-cli-checks-the-commit-it-predicts-and-does-not-read-the-one-git-makes)).
+
+The promises checked were that every door reaches its verdict through `checkChain`, that a push is judged as the commit pushed with the overrides that commit holds, that the CLI makes the commit it checked, and that a refused command leaves the index as it was. All five doors were read. The 67 existing tests of the hooks, the CLI's agreement with the build, the CLI, the repository guards, the Git reader and the build passed. The probes ran in a scratch clone of the project with its own Git settings, the project's real hooks, a bare remote and a fresh clone for the build.
+
+**What each door feeds in.**
+
+| Door | Tip | Overrides read from | Caches | Rule code that judges |
+| --- | --- | --- | --- | --- |
+| `bun dot check`, `post-commit`, `post-rewrite` | `HEAD` | `HEAD`'s tree | the project's `.next/cache/dot/` | the working tree |
+| `pre-push` | each pushed commit, a tag as the commit it names | that commit's tree | the same | the working tree, whichever commit is pushed |
+| The CLI's commit | the candidate: `HEAD` as parent, the index's tree, the message file | the candidate's tree | the same | the working tree |
+| The build, CI | `HEAD`, after a shallow clone is completed | `HEAD`'s tree | Vercel's kept cache, or none | the commit's own code |
+
+Only the last column differs in a way a verdict can feel. The rest agrees. `checkChain` has three callers, [dot.ts](scripts/dot.ts#L108), [commit.ts](src/lib/authoring/commit.ts#L64) and [build.ts](src/lib/build.ts#L32), and nothing else works out a verdict (`timings.ts` and `synthetic.ts` call `extract` for measurements only). The verdict reads no variable of the project's own: `DOT_TODAY` and `--today` change how a deferral is shown and never an exit code, `NODE_ENV` only picks the page source, and the Vercel variables only decide whether a shallow clone is completed. Caches are the one remaining difference between doors, and belong to Step 2.2.
+
+**Environment.** Git gives hooks `GIT_INDEX_FILE`, `GIT_PREFIX`, `GIT_EXEC_PATH`, `GIT_EDITOR` and `GIT_REFLOG_ACTION`, and in a linked worktree `GIT_DIR`, the worktree's own git folder. This was recorded for a plain commit, `commit -a`, a partial commit, a commit from a subfolder, an amend, a rebase, `git -C`, a linked worktree and a push. None changes what the engine reads: it never opens the index or the working tree, and `GIT_DIR` there names the right repository. Twenty-seven further variables and settings were run against a repository whose tip breaks R4:
+
+| Outcome | Variables and settings |
+| --- | --- |
+| Same verdict | `GIT_DIR` naming this repository, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_NAMESPACE`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_REPLACE_REF_BASE`, `GIT_NO_REPLACE_OBJECTS=0`, `GIT_NO_LAZY_FETCH=0`, `GIT_DEFAULT_HASH`, `GIT_CEILING_DIRECTORIES`, `GIT_EXEC_PATH`, tracing to standard error, `core.useReplaceRefs`, `core.commentChar`, `core.abbrev`, `core.quotePath`, `i18n.commitEncoding`, `safe.directory`, `LC_ALL=de_DE.UTF-8` |
+| Stopped, in Git's words | `GIT_DIR` or `GIT_OBJECT_DIRECTORY` naming nothing, no `git` on `PATH` |
+| Stopped, behind a confusing message | `GIT_TRACE=/dev/stdout`, which puts trace lines into what is read as `rev-parse`'s answer: "the repository stores 06:43:12…" |
+| **Different verdict** | `GIT_DIR` naming another repository: "no problems", for a repository whose tip breaks R4 |
+
+The helper that builds test repositories removes every `GIT_` variable and sets config through `GIT_CONFIG_*`, so the tests control config and not an inherited variable. Dismissed below.
+
+**The CLI's candidate against the commit Git makes.** The CLI checks a commit made by `commit-tree`, then runs `git commit`. Each case below compares the checked commit with `HEAD` afterwards, and then runs the check on `HEAD`.
+
+| Case | Result |
+| --- | --- |
+| Plain | Same tree, parent and message. |
+| `commit.gpgsign` with SSH signing | `HEAD` gains a `gpgsig` header the candidate lacked. The verdict is the same, but §14.1's "differ only in their dates" is not exact. |
+| `i18n.commitEncoding=ISO-8859-1`, an ASCII and a UTF-8 message | Both commits carry the same `encoding` header, with the same verdict. |
+| `commit.cleanup=strip`, `core.commentChar=;`, `commit.verbose`, `commit.template`, a reason with `#` and `;` lines and trailing spaces | The stored message is the candidate's byte for byte: `--cleanup=verbatim` makes these settings irrelevant. |
+| **A merge in progress** (`MERGE_HEAD`), the merged branch changing no file | The CLI checked a one-parent commit and then made a **two-parent merge commit**, which G1 rejects. It said it had committed, and `post-commit` reported the rejection straight after. [RV-07](#rv-07-the-cli-checks-the-commit-it-predicts-and-does-not-read-the-one-git-makes) |
+| **A `commit-msg` hook that adds a `Change-Id:` line** | `HEAD` has a trailer line the candidate lacked, and the check rejects it. §14.4 and P5 exclude such a hook, so it is evidence for the pattern and not a case in its own right. |
+| A `pre-commit` hook that rewrites the staged dot | `HEAD`'s tree differs from the checked tree. The verdict passes only because the rewrite was harmless. Same reading. |
+| **`commit-tree` fails** (no author identity) or **the check throws** (a shallow clone) | Nothing is committed, and the dot is **left staged**. [RV-08](#rv-08-the-cli-leaves-the-dot-staged-when-the-check-or-commit-tree-throws) |
+
+**Missing doors.** A commit that the build rejects was pushed in twelve shapes through the real hook and a bare remote: a branch ahead of `main`, `HEAD:main` from a detached HEAD, a push by SHA to a new branch, a forced refspec, a lightweight tag, an annotated tag, `--tags`, `--all`, `--mirror`, a tag of a tree, a tag of a blob and a push from a linked worktree. Every one was stopped, and the remote's `main` did not move. A good commit and a branch deletion went through. The remaining ways to reach `main` are the stated ones (`--no-verify`, a clone without `bun install`, a client that runs no hooks such as GitHub's web editor), which CI and Vercel check again (ARCHITECTURE.md §20.1).
+
+**The build.** In a fresh clone `bun scripts/build.ts` stopped on a bad commit before Next.js started, with the rule's message. Not observed: that Vercel runs the `build` script and not `next build`, which is one of Phase 7's open boxes for the author (Step 4.1).
+
+**Five lenses.**
+
+- **Change cost.** Tier 2. All three findings can be fixed at any time. RV-06 touches no history rule.
+- **Two implementations.** Each door has one verdict function. The second implementation is the rule code itself: four doors judge with the working tree's copy and the build with the commit's. The CLI also holds a second idea of the commit, the one it expects Git to make.
+- **Failure.** `pre-push` fails closed on every error tried: a shallow clone, a missing object folder, no `git`, a tag that names no commit and an unexpected exception (exit 1). The hooks that only report never block. The CLI leaves the dot staged when the check or `commit-tree` throws (RV-08).
+- **Edges of input.** Environment, merge state, signing, and hooks that change the commit, all in the tables above. No push shape bypasses the gate.
+- **Scale.** `pre-push` checks one chain for each distinct commit pushed, so `--all` with *n* branches is *n* checks, which Step 2.2's warm cache decides. A CLI commit adds one cache entry for a commit nothing keeps only when the candidate and the real commit fall in different seconds; with the same second they are the same object.
+
 ### Step 2.2: Caches
 
-- [ ] **Look at:** `cache.ts`, `facts.ts`, `fingerprint.ts`, `version.ts`, `src/lib/content/fingerprint.ts`, `openProjectCaches` in `check.ts`. **Spec:** VERSION_CONTROL.md §13, T7; ARCHITECTURE.md §15.4, §17.
+- [x] **Look at:** `cache.ts`, `facts.ts`, `fingerprint.ts`, `version.ts`, `src/lib/content/fingerprint.ts`, `openProjectCaches` in `check.ts`. **Spec:** VERSION_CONTROL.md §13, T7; ARCHITECTURE.md §15.4, §17.
 - **From Step 1.2:** [RV-03](#rv-03-reader-fingerprints-miss-changes-outside-the-fixtures) records a warm and cold verdict mismatch after a reader edit. Check how the body cache depends on the history reader and which representation T7 compares, including the signed-zero example.
 - **Question:** Can a cache ever change a verdict, and does it stay cheap as it grows?
 - **Try to break:**
@@ -380,9 +431,62 @@ Tier 2. Everything else leans on "the hook, the CLI, CI and the build give one a
   - The `Caches | ProjectCaches` union and the `"analyses" in caches` test: is that a small wart or a sign that the body cache sits in the wrong place?
 - **Done when:** every item has an outcome, and the five lens lines are written.
 
+**Result, 2026-12-07, at `fd0c3f3`.** In plain words: in everything I ran, a cache never changed a verdict, and it stays cheap at the planned size. But the guard that is meant to stop an old cache being used after a reader changes is weaker than the spec says. Of 17 plausible edits to the readers only 5 changed the stamp, and for three of the 12 it missed I showed a run with the old cache giving a different answer from a cold run ([RV-03](#rv-03-reader-fingerprints-miss-changes-outside-the-fixtures), now confirmed).
+
+The promises checked were that a cache can spare a read and never change a verdict (T7), that a file written by other readers or damaged since is discarded whole, that a write is atomic and happens only after extraction and only when something was added, and that the caches stay cheap as they only grow. All of `cache.ts`, `fingerprint.ts`, `version.ts`, `content/fingerprint.ts`, `facts.ts`, `walk.ts` and both cache-opening functions were read. The probes ran in a scratch clone of the project, on seeded histories from the test helpers, and on synthetic repositories made by `scripts/synthetic.ts`. The existing cache, fingerprint and package tests were **not re-run in this step**: the command runner failed at the end, after the probes. Nothing here depends on them, and they run in Step 7.4's full check.
+
+**Can a cache change a verdict?** The existing tests compare no cache, a filling one, a full one, subsets and a clone. These probes add what they do not cover. In every case the verdict, problems and findings were compared with a run on empty caches.
+
+| Probe | Result |
+| --- | --- |
+| Every commit of a chain as the tip, caches filling as they go (the project's own 87 commits, two seeded writing histories and two seeded random ones: 235 tips) | Same at every tip. The seeded histories fail the content rules at nearly every tip, so only the project's own history (55 tips with no problem, findings compared) exercises the clean side. |
+| A chain rewritten with new SHAs and the same trees, checked with the first chain's caches (every third tip, three histories) | Same. |
+| A partial clone with no blobs, given the full repository's caches | Same as the full clone. Cold, it stops with "incomplete history", which is T7's own statement. |
+| The same process twice, then the caches reopened from their files, against cold | Same on all five histories. Also same with every value that goes into or comes out of a cache frozen: nothing writes to a value a cache holds. |
+| Eight `bun dot check` at once on an empty cache | All eight gave one verdict. Each file was valid, nothing was left over, and the next run found everything in the cache. |
+| A writer killed between writing and renaming | By hand: `facts.json.<id>.tmp` stays, and no later run removes it. |
+| Two writers with different additions | By reasoning: the later rename wins and the other's additions are gone. This costs time and not correctness. |
+| A file written by an older checkout | By reasoning and the existing tests: its stamp differs, so it is discarded whole. Two checkouts that keep switching drop each other's file each time. |
+
+**Does the stamp catch a changed reader?** Seventeen edits that a refactor or a slip could make, each applied alone to a scratch copy and each changing what a reader returns for some input. The question was only whether the stamp changed. (The depth edit is the one RV-03 first found.)
+
+| Stamp | Edits |
+| --- | --- |
+| **Changed** (5) | `MAX_DEPTH` 32 to 33; U+00A0 not whitespace; U+2028 not whitespace; `changes` not sorted; `href` not an address in a body |
+| **Not seen, changes a verdict** (10) | A closing line `---` with a trailing space accepted; the safe-integer check dropped; ids may be upper case; a whitespace-only quote allowed; an edge entry may carry a `note` key; `status: Abandoned` withdraws; only the first parent of a commit kept; a deletion outside `dots/` not noticed; the executable bit ignored; a change of mode alone not a change |
+| **Not seen, changes a value** (2) | U+205F not whitespace; duplicate quotes kept |
+
+The depth edit is now caught only because the Step 1.5 depth fix added a depth-33 text to the fixed inputs. Three of the unseen edits were run end to end, in a repository holding the case, with the cache the original code had filled, against a cold run of the same edited code:
+
+| Edit | Original, cold | Edited, with the old cache | Edited, cold |
+| --- | --- | --- | --- |
+| Only the first parent kept | G1: a merge commit | G1 | **no problems** |
+| A deletion outside `dots/` not noticed | E2 | E2 | **no problems** |
+| The executable bit ignored | W1 | W1 | **no problems** |
+
+**Growth and cost.** Synthetic histories, every dot directly in `dots/`, commits and dots scaled together. "After one more commit" is `post-commit`'s check, which rewrites each file that gained an entry.
+
+| History | Cold | Warm | After one more commit | Caches |
+| --- | ---: | ---: | ---: | ---: |
+| The plan: 12,000 commits, 3,650 dots | 4.7 s | 0.31 s | 0.35 to 0.37 s | 15.0 MB: `blobs.json` 9.2, `facts.json` 5.5, `bodies.json` 0.27 |
+| Three times the plan: 36,000 commits, 10,950 dots | 34 s | 0.91 s | 0.96 s | 44.6 MB |
+| Five times the plan: 60,000 commits, 18,250 dots | 92 s | 1.55 s | 1.49 s | 74.8 MB |
+
+At the planned size, rewriting the whole file after one addition costs about 50 ms of a 0.37 s check, so the target of one second holds with room. It stops holding at about three times the plan in both commits and dots. The cold figure grows faster than the size, because the one big tree is decoded at each commit; it is paid once after each reader change. The two stamps are also worked out again by every process, 16 ms and 20 ms, or 11% of a warm check.
+
+**The union.** `checkChain` takes `Caches | ProjectCaches` and tests `"analyses" in caches`. `ProjectCaches extends Caches`, the fold never reads the body cache, and no caller passes a bare `Caches` to `checkChain` (by reading: `dot.ts`, `build.ts` and `commit.ts` all pass the project's). So the body cache is in the right place, the content layer's, and the test is only a runtime check of something the type could require. Dismissed below.
+
+**Five lenses.**
+
+- **Change cost.** Tier 2. The stamp is the one part that leans on a habit: an edit to a reader that the fixed inputs do not reach, with no new reading, goes unnoticed. The fix can be made at any time and changes no history rule.
+- **Two implementations.** Four mechanisms say "the readers changed" (Step 0, entry 7). Two of them, the stamp's fixed inputs and the manual reading, depend on a person or a list to be complete. The source of the readers is the one fact none of them uses.
+- **Failure.** A cache that cannot be read, is damaged or was written by other readers is discarded whole. A cache that cannot be written costs time. A killed writer leaves a temporary file that nothing removes, which is as large as its file (9 MB at the plan).
+- **Edges of input.** Another chain, a rewritten chain, a partial clone, a damaged file, eight writers at once and `-0` all agreed or failed in the stated way. T7 holds as equality of JSON: `-0` becomes `0` after a cache's round trip, the schema takes both (`int().min(0)`) and pages read JSON. The spec's wording should say so.
+- **Scale.** Measured above. The target holds to about three times the plan. Re-measure at about 30,000 commits or 40 MB of caches.
+
 ### Step 2.3: Talking to Git
 
-- [ ] **Look at:** `git.ts`, `repository.ts`, `walk.ts`, `extract.ts`, `tree.ts`. **Spec:** VERSION_CONTROL.md §12.1–12.3, A1–A8, T2; ARCHITECTURE.md §20.1 (Repository and Git).
+- [x] **Look at:** `git.ts`, `repository.ts`, `walk.ts`, `extract.ts`, `tree.ts`. **Spec:** VERSION_CONTROL.md §12.1–12.3, A1–A8, T2; ARCHITECTURE.md §20.1 (Repository and Git).
 - **Question:** When Git or the repository is odd, broken or slow, does extraction fail clearly instead of lying, hanging or leaking?
 - **Try to break:**
   - Kill `git cat-file` half way through a read; make it exit with an error; give it a repository with a damaged object, a missing pack, a ref that points nowhere, an object far larger than memory allows. Does every read reject, and does a process remain?
@@ -390,6 +494,76 @@ Tier 2. Everything else leans on "the hook, the CLI, CI and the build give one a
   - Git older than 2.43 or 2.45, or missing: what the message is. Git's output in another locale: does anything parse Git's text apart from the framing? (`rev-parse` answers are read by line.)
   - A hung Git. CI stops a run at 15 minutes because of this worry. Is there anything inside the engine that waits for ever?
 - **Done when:** every item has an outcome, and the five lens lines are written.
+
+**Result, 2026-12-07, at `fd0c3f3`.** In plain words: when Git or the repository is broken, extraction fails and says so. It never gave a verdict from a damaged history, and it never left a process behind. Where it falls short is the words. One failure is reported as "not in this clone" for an object that is there but damaged, one as "exit code null", and one (an object over 4 GiB) does not become a failure at all: the read waits for ever ([RV-09](#rv-09-three-failures-of-git-reach-the-author-in-the-wrong-words-or-not-at-all), a local finding). The tree comparison agreed with Git on 600 random pairs.
+
+The promises checked were that a constant number of Git processes runs, that any object extraction cannot read fails it whatever the cause (§12.2), that a damaged repository never passes for an empty one (§12.1), that the framing is exact for any content (A4), that the tree comparison gives Git's own answer (§12.3), and that a failure of Git is reported in Git's words and is never a fact about the history. All five files were read, with `facts.ts` and `commit.ts`, which they call. The probes ran in the scratchpad: real Git in scratch repositories, and a stand-in `git` script where a real Git could not be made to misbehave. The 40 existing tests of the object reader, `findTip` and the walk passed. Existing tests already cover: the framing with content that looks like a header and a 3 MB blob, 300 reads at once from one process, a stand-in Git that dies, garbles or answers out of turn, a shallow and a partial clone, a damaged branch, and one changed entry among names Git orders unusually.
+
+**Killing `git cat-file`.** A blob of 1.5 GB (zeros, so Git stores it small) was read beside two small reads, and Git was killed 120 ms in, while the blob streamed.
+
+| Kill | Result |
+| --- | --- |
+| `SIGKILL` and `SIGTERM`, mid-stream | The read that had finished kept its answer. Every read after it rejected with the same error, `close()` resolved, no process was left, and a read asked afterwards rejected at once |
+| `SIGKILL`, idle, then a read | Rejected with "git cat-file --batch stopped (exit code null): " |
+| The process that started Git killed (`SIGKILL`, `SIGTERM`, and `SIGINT` with its default handling) | `cat-file` ended each time: it reads its standard input, which closed. Nothing was orphaned |
+
+**A damaged repository.** Twenty-two kinds of damage, each in a fresh three-commit repository, read with `extract` and `checkChain`. Each took under 30 ms and started one to three Git processes, and none left one behind.
+
+| Outcome | Damage |
+| --- | --- |
+| Refused: "incomplete history … is not in this clone" (**9**) | A commit, a tree or a blob missing from the loose objects; a loose commit, tree or blob that is garbage, which `cat-file` answers as `missing`; the pack deleted with its index left; the pack truncated; a branch naming an object that does not exist |
+| Refused, in Git's words (**5**) | A loose blob truncated ("unable to stream"); a bit flipped in the pack ("packed object … is corrupt"); a garbage `HEAD` file ("not a git repository"); a bad config line; an unknown repository extension |
+| Refused, in the engine's words (**5**) | A branch naming a tree, a blob or an annotated tag ("expected … to be a commit, but it is a tree"); an empty or garbage branch file ("HEAD cannot be read: its branch … exists but names no readable commit") |
+| Accepted (**3**) | `HEAD` naming a branch that does not exist, which is an unborn branch, as it is to Git; `objects/info/alternates` naming a missing folder, when every object is local; a loose blob rewritten as valid zlib with other content, which Git serves unchecked |
+
+The first row shows a wording problem: a damaged loose object is called "not in this clone", and the message goes on to say "needs a full clone, neither shallow nor partial". It is part of RV-09.
+
+**The framing, and the size of an object.** A stand-in `git` answered in shapes a real one rarely does.
+
+| Case | Result |
+| --- | --- |
+| The header, the body and the closing newline arriving one byte at a time | Read exactly |
+| A body holding `<sha> missing` and a fake `<sha> blob 3` header | Read as content |
+| Two empty objects, a missing one and a third empty one, back to back | Four answers, in order |
+| The same SHA asked twice at once | Two answers |
+| A header claiming 1, 2 or 4 GiB, with no body | The read waits for the body, as it should |
+| **A header claiming more than 4 GiB** (Bun's limit for a buffer is 4,294,967,296) | `Buffer.allocUnsafe` throws a `RangeError` inside the stream's `data` handler. It is **not** turned into a failure: Bun printed the trace, carried on, and the read **never settled** |
+
+Only commits, trees, `.mdx` blobs, the overrides file and the site's folders are read, so no real history comes near 4 GiB, and RV-09 records the case only because it is the one place the engine's own code can wait for ever.
+
+**The tree comparison against Git.** `diffTrees` and `listTree` were compared with `git ls-tree` on 600 pairs of trees written by `git mktree`, the second a mutation of the first. They held 802 differences, of which 269 changed the type of an entry, 117 had names that are not UTF-8, 49 had a folder beside a file whose name begins with the folder's, and 36 changed only the mode, with files, executables, symlinks, folders and submodule entries. **No mismatch.** My own check of the check: with the rule that a folder sorts as `name/` removed, my comparison caught it once in 600 pairs, so it is a weak guard for that rule. The project's own test, "finds one changed entry among names Git orders unusually", failed at once on the same change in a scratch copy, so that rule is guarded where it should be.
+
+**Objects Git would not write.** These were made with `git hash-object --literally`, which is the only way to get them, and put at the tip.
+
+| Object | Result |
+| --- | --- |
+| A tree not in Git's order; the same name twice; an empty name; `dots` replaced by a tree with a name twice and unsorted | Accepted, with the same count of problems as the plain history. The comparison assumes sorted, unique names and does not check |
+| A tree entry cut short, or a mode that is not a number | "a tree object cannot be read", with no object named |
+| A commit with no `tree` line, a `tree` or `parent` that is not a SHA, no committer, a committer time that is not a number, or empty | "commit `<sha>` cannot be read" |
+| A commit whose tree is a blob | "expected `<sha>` to be a tree, but it is a blob" |
+
+Git does not write these. `git fsck` reports them (`treeNotSorted`, `duplicateEntries`, `emptyName`), and a push into a repository with `receive.fsckObjects` set refuses them (not tried). Dismissed below.
+
+**Git missing, old or hung.**
+
+| Case | Result |
+| --- | --- |
+| No `git` on `PATH` | `git rev-parse …: Executable not found in $PATH: "git"` for both a command and the reader. Plain enough (by reasoning, Node says `spawn git ENOENT`) |
+| An old Git without `rev-parse --show-object-format` (emulated: such a Git prints the option back) | "the repository stores --show-object-format objects; [dot] reads only SHA-1 repositories". Wrong words, loud |
+| An old Git without `show-ref --exists` (before 2.43; emulated with Git's own usage error), on an empty repository | `GitError`: "git show-ref --exists refs/heads/main failed (exit code 129): error: unknown option `exists'" and then Git's usage text. Loud, and §20.1 states it. Nothing in the code or the docs checks the version |
+| A stand-in `git` that sleeps for an hour in `rev-parse`, and one that does in `cat-file` | Both were still waiting after 8 s. Nothing in `src/` or `scripts/` has a timer, except `dev.ts`'s debounce, so every wait is a wait on Git |
+| Git older than 2.45 and a partial clone | **Not run**: no old Git here. By reasoning, from §20.1: it would fetch what is missing |
+| Git's text in another locale | **Not exercised**: this machine's Git has no translations (a German setting still gave English). By reading, the engine parses only machine output: `rev-parse`'s three lines, `symbolic-ref`'s ref name, exit codes, and framing. Step 2.1 also ran `LC_ALL=de_DE.UTF-8` with the same verdict. The CLI's other uses (`ls-files -z`, `config --type=bool`, `cat-file -t`) are machine formats too |
+
+**Valid but odd states** gave the verdict of the plain repository: a reftable repository (empty, and with a commit), `.git/info/grafts` cutting `HEAD` from its parent, a replace ref for the root commit, and a linked worktree.
+
+**Five lenses.**
+
+- **Change cost.** Tier 2. RV-09 is local code and wording and touches no history rule.
+- **Two implementations.** Git's own reading of a tree (`ls-tree`) and the engine's agree. What "missing" means has one place, `requireObject`. One thing to carry forward: `bodyOf` in the CLI gives exit code 128, which is every fatal error Git has, as an answer meaning "no such object" (Step 5.2).
+- **Failure.** All 19 refusals fail closed, with no process left, and a killed Git or a killed parent leaves nothing. What fails is the words: "exit code null" for a signal, "not in this clone" for a damaged object, "a tree object cannot be read" without the tree, and a read that waits for ever over 4 GiB (RV-09).
+- **Edges of input.** Framing, names and modes, other Git states and a missing, old or silent Git are in the tables above. Not run: an old Git with a partial clone, and a Git that is translated.
+- **Scale.** An object is held whole in memory, and the largest read is a `.mdx` file, so the limit is the one in RV-09. Many reads at once and the planned size were measured in Step 2.2 and the existing tests.
 
 ## Pass 3: What is derived
 
@@ -423,6 +597,7 @@ Tier 3, and the part of the system that meets the outside world. Reviewed as bui
 ### Step 4.1: Build, development and deployment
 
 - [ ] **Look at:** `scripts/build.ts`, `dev.ts`, `next.ts`, `src/lib/build.ts`, `src/lib/unshallow.ts`, `src/lib/site/content.ts`, `.github/workflows/check.yml`, `package.json` scripts. **Spec:** VERSION_CONTROL.md §15; ARCHITECTURE.md §15, §16.
+- **From Step 2.3:** `git fetch --unshallow` is the one Git command that reaches a network, and `git.run` has no timeout, so a hung fetch waits for CI's limit. Also find out which Git version Vercel's build image and the Actions runner have: §20.1 needs 2.45 or later to refuse a partial clone and 2.43 or later for an empty repository, and nothing checks.
 - **Question:** Does the build stop when it should, never build from half a history, and do the same thing on Vercel as here?
 - **Try to break:**
   - `.generated/` is removed on a failed verdict and written on a good one. Kill the build between `history.json` and `content/`; what do the pages read next?
@@ -475,6 +650,8 @@ Tier 4 for manners, Tier 2 where a command makes a commit.
 
 - [ ] **Look at:** `src/lib/authoring/commit.ts`, `change.ts`, `src/lib/working-tree.ts`, `scripts/writing.ts`. **Spec:** VERSION_CONTROL.md §14.1, T9, P5.
 - **From Step 1.1:** [RV-01](#rv-01-dot-identity-in-the-working-tree) already verifies that `revise` stages the previous path on a layout change. Use this step to check that staging both paths would preserve the guarantees around unrelated staged changes and recovery.
+- **From Step 2.1:** [RV-07](#rv-07-the-cli-checks-the-commit-it-predicts-and-does-not-read-the-one-git-makes) (the commit Git makes can differ from the one checked) and [RV-08](#rv-08-the-cli-leaves-the-dot-staged-when-the-check-or-commit-tree-throws) (the dot stays staged when the check or `commit-tree` throws) are both in `commitChecked`. Both are fixed (2026-12-07), in one `try`/`finally`. Test the interrupts here against that single restore.
+- **From Step 2.3:** `bodyOf` in `change.ts` gives `git cat-file -t` the answers `[0, 128]`, and 128 is every fatal error Git has, not only "no such object". Check what `review` shows for a damaged object.
 - **Question:** Whatever happens while a command commits, is the repository left as it was, or with the commit made, and nothing in between?
 - **Try to break:**
   - Interrupt a committing command at each stage (after staging, after `commit-tree`, mid-hook, at a prompt, in the editor) with Ctrl-C and with a kill. What is staged, what temp files remain, what does the next run do?
@@ -507,6 +684,8 @@ Tier 4, but the tests are what the whole design leans on (ROADMAP.md Principle 3
   - **Oracle independence.** What the two oracles import from `src/`. What they would still agree on if `norm` or `parse` were wrong.
   - **Generator reach.** Which rules the seeded histories can actually break, and how often. A rule that is only ever broken by hand-written fixtures is tested by examples, not by exploration.
   - The coverage test finds a test by its name and checks it mentions the rule's id in a string. What a test can do to satisfy that without testing the boundary.
+  - **From Step 2.2:** the 17 reader edits tried against the stamp are a ready list of mutations. Only the stamp was looked at there, so run the whole suite on each, and on the three whose cache effect was shown end to end first. An edit that no test notices is a finding about a test.
+  - **From Step 2.1:** every T9 test judges all doors with one copy of the checker, so none could see [RV-06](#rv-06-the-local-doors-judge-a-commit-by-the-working-trees-rule-code), and the CLI's scenarios (`tests/scripts/agreement.test.ts`) have no merge in progress, no hook that changes the commit and no thrown error with a staged dot.
   - Flakiness and clocks: the timing-ratio test (four times the commits in under eight times as long) on a slow or busy machine; tests that depend on the date; order dependence between files.
   - Runtime: 123 s now, against a limit "look again at two and a half minutes". What the next 50 tests will cost.
 - **Done when:** every item has an outcome, and the five lens lines are written.
@@ -610,13 +789,23 @@ The pre-parse walker counts collection tokens. A YAML flow sequence entry writte
 
 ### RV-03 Reader fingerprints miss changes outside the fixtures
 
-**Step 1.2 · Tier 2 · Open in Step 2.2**
+**Step 1.2 · Tier 2 · Confirmed and widened in Step 2.2 · Fixed in the Pass 2 fixes, 2026-12-07**
 
 VERSION_CONTROL.md §13 says a reader change discards stale values even before a reading is added. In a scratch copy, changing `MAX_DEPTH` from 32 to 33 kept parser version 6 and the history fingerprint identical. Its CLI check on the same two-commit repository still rejected with W6 using the earlier cache and passed after the cache was removed. The historical blob sat exactly at depth 33, and the current file satisfied the content schema. The old cache's integrity digest was valid throughout. [VERSION_CONTROL.md §13](VERSION_CONTROL.md#13-caching) · [fingerprint.ts](src/lib/history/fingerprint.ts#L17) · [version.ts](src/lib/history/version.ts#L8) · [cache.ts](src/lib/history/cache.ts#L112)
 
 **Why it matters.** This is a failure in the guard during reader development. A refactor can change behaviour on an unrepresented input while a laptop and CI reach different conclusions depending on whether they have an earlier cache. Adding a reading as required changes the existing stamp and clears the stale entries. The experiment shows the gap when that step is missed. The body cache also depends on upstream parse results through `PARSER_VERSION`, while its own fingerprint samples the body analyser. [check.ts](src/lib/check.ts#L58)
 
 **Fix at cache identity.** Carry this into Step 2.2 to design a shared, deterministic identity for the reader code and pinned dependencies that determine a value. Include the upstream parse identity where the body cache consumes its output. Keep sample fingerprints as regression checks and the version history as the record of intentional changes. A larger fixture list can catch more edits and still miss the next unrepresented input.
+
+**Step 2.2 update.** The edit in the evidence above is now caught, but only because the Step 1.5 depth fix added a depth-33 text to the fixed inputs. The pattern is as wide as feared. Of 17 plausible reader edits, 12 left the stamp unchanged, and 10 of those change a verdict (the list is in [Step 2.2](#step-22-caches)). Three were run end to end in a repository holding the case. With the cache the original code had filled, the edited code still said G1, E2 and W1. Run cold, it said "no problems". Each of these is a loosening, so the stale cache refused what the edited code would accept, and a tightening would go the other way. The two stamps also cost 35 ms in every process, 11% of a warm check.
+
+**Fix at cache identity, in `openCaches` and `openProjectCaches`.** Make the stamp a digest of the readers' own source, the `.ts` files of `src/lib/history/` for the history caches and those of `src/lib/content/` for the body cache, together with the `yaml`, `diff` and `@mdx-js/mdx` entries of the lockfile. Then no edit can go unseen, whatever a fixed input covers. Any edit to the engine, a comment included, empties the caches once, which costs 4.7 s at the planned size and only time. Keep the readings as the record of intentional changes, and keep the fixed-input fingerprint as a test that asks for a reading when a reader changes. Two constraints: the sources must be on disk, which they are for every door because all of them run under Bun, but not in the Node bundle that one test builds, which must then take its stamp from a value written at build time or run without caches; and the history engine must stay standalone, which reading its own folder does. The 17 edits are a ready list of tests that fail without the fix. Also change T7 to say "equal as JSON", since `-0` becomes `0` in a cache and no rule can tell. Not lower: more fixed inputs catch these 12 and miss the 13th. Whether to digest the sources or to lengthen the list is for the author to decide at Step 7.2.
+
+**Fixed, 2026-12-07 (the author asked for Pass 2's fixes before Step 3.1).** Each cache file now records the readers' *identity*: a digest of the `.ts` source of `src/lib/history/` and the installed versions of `yaml` and `diff` ([identity.ts](src/lib/history/identity.ts)). The body cache's also holds `src/lib/content/` and `@mdx-js/mdx` ([identity.ts](src/lib/content/identity.ts)). Chosen by default from the two options above, the digest, because the 12 unseen edits show that a longer list stays one input behind. The versions are the installed ones, read from `node_modules`, and not the lockfile's entries, since that is what runs. The fixed-input fingerprint no longer stamps a cache. The history one stays as the test that asks for a reading, and the body's own was deleted, with `RECORDED` and `MDX_VERSION`, since nothing needed it. T7 says "equal as JSON". Spec: VERSION_CONTROL.md §13, T7, ARCHITECTURE.md §15 and the ROADMAP friction entry.
+- *Tests.* `tests/history/identity.test.ts`: six of the 17 edits, a comment, a new file, a rename and a package version each change it, a copy of the source elsewhere does not, and a folder with no source has none.
+- *Replay of the evidence.* A scratch copy with `MAX_DEPTH` 32 to 33, run with the cache the original had filled, now says "no problems", as a cold run does. It said W6 before.
+- *Cost.* About 2 ms in every process, against 35 ms for the two stamps.
+- *A consequence.* A bundle for Node has no source on disk, so it has no identity and runs with no caches (`Cache.none`). The two Node tests now run cold, which is the better test: Node used to read what Bun had cached. They take about 5 s and 4 s, so they were given the 30 s the hook tests have.
 
 ### RV-04 CLI fields can turn into reasons or trailers
 
@@ -646,6 +835,112 @@ Changing only the subject as the move-only R2 fix suggests also gave a second re
 
 **Fix at the recovery guidance.** Explain both override forms and when each applies. Reserve a definite recommendation for a repair the checker can establish from the historical change, and otherwise say which conditions the author should verify using the same chain check. Maintenance rewords should include removing the writing trailers. Keep paired regressions where the same reported rule needs different repairs because the tree change differs.
 
+### RV-06 The local doors judge a commit by the working tree's rule code
+
+**Step 2.1 · Tier 2 · Fixed in the Pass 2 fixes, 2026-12-07**
+
+The content rules take what the site has from the checker's own code. `checkContent` imports the component list from `@/mdx/components`, and the schema and the body reader are code in the same way. `bun dot check`, the hooks and the CLI run the copy that is checked out, uncommitted edits included. The build runs the commit's own copy. A commit is therefore judged by the site code of the place it is judged in, which is the same only when the working tree matches the commit. [check.ts](src/lib/content/check.ts#L12) · [components.ts](src/mdx/components.ts) · [VERSION_CONTROL.md T9](VERSION_CONTROL.md#17-guarantees) · [VERSION_CONTROL.md §14.3](VERSION_CONTROL.md#143-pre-push)
+
+**Evidence.** In a scratch clone the component `Note` was added to `src/mdx/components.ts` and left uncommitted. A dot using `<Note />` was committed alone, as the CLI and E2 require.
+
+| Door | Result |
+| --- | --- |
+| `bun dot check` | "no problems" |
+| The real `pre-push` hook | The push went through |
+| `bun scripts/build.ts` in a fresh clone of what was pushed | Stopped: C3, `<Note>` "is not a component the site has", with the fix "commit it before the dot that uses it" |
+
+By reasoning, the reverse also holds. A push of a commit that is not checked out is judged by the checkout's rules, which can refuse a commit the build would accept. The same applies to the frontmatter schema and the body reader, which are code too. [ARCHITECTURE.md §14.2](ARCHITECTURE.md#142-content-schema) says the schema can change with the dots migrated in the same commit. The T9 tests judge every door with one copy of the checker (`prePush` and `buildAt` in `tests/history/guarantees.test.ts`, `buildAccepts` in `tests/scripts/agreement.test.ts`), so they could not have shown it.
+
+**Why it matters.** Phase 8 adds components "when a dot needs one", and `components.ts` itself says each is "committed before the first dot that uses it". Only that habit stands between a new component and a push that passes every local gate and then fails CI and Vercel. The cost is small: the site stays as it was, the content rules apply only at `HEAD`, and the next commit that adds the component repairs it with no override. But T9 says that what `pre-push` accepts the build accepts, and that is false here. Routes are done the right way round: [site.ts](src/lib/history/site.ts) reads `src/app` and `public` from the commit's tree, not from disk.
+
+**The pattern.** The same fact, what the site has, is read from the checkout by four doors and from the commit by one. The principle is that a verdict is about a commit and says which code it was reached with.
+
+**Fix at the verdict, in the shared function.** `checkChain` already knows the tip. It can also say whether the working tree's rule code (`src/`, `package.json`, `bun.lock`) differs from that commit's, and each door then says so beside its verdict. Whether `pre-push` refuses or warns is for the author to decide at Step 7.2: refusing is exact and annoying when unrelated site code is half-edited. Not lower, because a fix that reads only component names from the commit leaves the schema and the body reader open. Whatever is chosen, T9 must name the condition under which it holds.
+
+**If nothing is done.** The first push of a dot that uses a new component without committing the component first fails the build. It is found by CI and Vercel, a few minutes later.
+
+**Fixed, 2026-12-07.** `checkChain` says which files of the rule code differ between the working tree and the commit it checked, in `Verdict.ruleCode` (`RULE_CODE`: `src/lib`, `src/mdx`, `package.json`, `bun.lock`; one `git diff --name-only`). `renderVerdict` and each door give it beside the verdict: `bun dot check`, the CLI's commit and its refusal, `post-commit` and `pre-push`. The note is one paragraph naming up to three files. **Decided by default, for the author to change: `pre-push` says so and lets the push through,** as the finding leaned. Making it refuse is `blocks` on one branch of `prePush`. Spec: VERSION_CONTROL.md §14 ("Which rules reached the verdict") and T9's preconditions.
+- *Tests.* `tests/scripts/rule-code.test.ts`: named when they differ (staged or not, only for rule code, for the commit given and not HEAD), said by every door, and a test that follows every import of `check.ts` and fails if a module falls outside `RULE_CODE`, so the list cannot go stale.
+- *Not covered.* A new file Git has not been told of is not listed, because `git diff` names tracked files only. It can change a verdict only through a tracked file that imports it, which is listed.
+- *Cost.* One more Git process per check, which `--debug` shows and `tests/scripts/dot.test.ts` expects.
+
+### RV-07 The CLI checks the commit it predicts, and does not read the one Git makes
+
+**Step 2.1 · Tier 2 · Fixed in the Pass 2 fixes, 2026-12-07**
+
+VERSION_CONTROL.md §14.1 says `git commit` "makes the commit for real, with the same parent, tree and message". The CLI never reads what Git made. It builds a candidate with `commit-tree` from `HEAD`, the index and the message file, checks it, and then runs `git commit` and reports `HEAD`. The candidate and the commit are the same only if nothing else decides their parents, tree or message. [commit.ts](src/lib/authoring/commit.ts#L55) · [commit.ts](src/lib/authoring/commit.ts#L70) · [VERSION_CONTROL.md §14.1](VERSION_CONTROL.md#141-cli) · [VERSION_CONTROL.md T9](VERSION_CONTROL.md#17-guarantees)
+
+**Evidence.** All in a scratch clone with the project's hooks. The comparison is the checked commit against `HEAD`, then the check on `HEAD`.
+
+| Situation | What Git made |
+| --- | --- |
+| A merge in progress (`MERGE_HEAD`) | A two-parent commit. The candidate had one, and passed. `HEAD` fails. |
+| A `commit-msg` hook that adds a trailer | A message the candidate lacked. `HEAD` is rejected. |
+| A `pre-commit` hook that rewrites the staged dot | A tree the candidate lacked. It passes by luck. |
+| `commit.gpgsign` | A `gpgsig` header the candidate lacked. Harmless, but §14.1's "differ only in their dates" is not exact. |
+
+In each case `post-commit` reported the result right after, and the CLI printed it, so a rejected commit is caught at once and not missed. Nothing else would have told the CLI that its check was about a different commit.
+
+**Why it matters.** Low for the author: merges are not part of the workflow and G1 rejects them (ARCHITECTURE.md §20.1), and hooks that change messages or trees are excluded by §14.4 and P5. But T9's proof for the CLI names "parent `HEAD`" as a fact, and it is false during a merge, and the CLI is the one door that says "committed" for a commit nobody checked. The first row needs only Git's own state. The other rows need a hook the project excludes.
+
+**The pattern.** A check that predicts what Git will do instead of reading what it did, which is the reason §14.4 gives for having no `commit-msg` hook.
+
+**Fix at the shared commit function.** After `git commit`, `commitChecked` reads `HEAD`'s tree, parents and message and compares them with the candidate's. When they differ it says so plainly and shows the verdict on the commit that was made. T9's proof then says the CLI confirms what Git made. An `if` for `MERGE_HEAD` would cover one row of four. The author may instead prefer that the real commit be the candidate itself, with `update-ref`, which is exact by construction and gives up Git's own `pre-commit` and `post-commit` hooks for CLI commits. §14.1 also changes: the commits differ in their dates, and in a signature when signing is on.
+
+**If nothing is done.** The CLI says "committed" for a merge commit or an altered commit that fails. `post-commit` reports it a moment later and `pre-push` stops it.
+
+**Fixed, 2026-12-07, at the shared commit function.** After `git commit`, `commitChecked` reads `HEAD` back with the engine's own `decodeCommit` and compares its tree, parents and message with the candidate's (dates and a signature are not read by any rule). Where they differ it returns `differs`, checks the commit that exists, prints which parts differ and the verdict on it, and exits 1 if that verdict has problems. **Decided by default, for the author to change: this and not `update-ref`,** which would be exact by construction but gives up Git's own `pre-commit` and `post-commit` for CLI commits. Spec: VERSION_CONTROL.md §14.1 and the proof of T9.
+- *Tests.* `tests/authoring/commit.test.ts`: a merge in progress (two parents, verdict G1) and a `commit-msg` hook that adds a line, each through `commitChecked`; and `tests/scripts/revise.test.ts` through the CLI, with the exit code and the words.
+
+### RV-08 The CLI leaves the dot staged when the check or `commit-tree` throws
+
+**Step 2.1 · Tier 2 · Fixed in the Pass 2 fixes, 2026-12-07 · the interrupts stay with Step 5.2**
+
+VERSION_CONTROL.md §14.1 says that if a rule fails, or Git refuses, the CLI "commits nothing and puts the index back as it found it". `commitChecked` restores the index in two places: when the rules fail, and when `git commit` fails. It stages first, and the two steps between, `commit-tree` and `checkChain`, can throw. [commit.ts](src/lib/authoring/commit.ts#L52) · [commit.ts](src/lib/authoring/commit.ts#L55) · [commit.ts](src/lib/authoring/commit.ts#L64)
+
+**Evidence.** In a scratch clone with a clean index, one edited dot:
+
+| Cause | Result |
+| --- | --- |
+| No author identity, so `commit-tree` fails | `bun dot` reports Git's refusal, and `dots/writing-to-think.mdx` stays staged |
+| A shallow clone, so `checkChain` throws "incomplete history" | The same: the dot stays staged |
+
+`tests/scripts/agreement.test.ts` checks `git status` only after a rule failure.
+
+**Why it matters.** A new machine with no `user.name` and `user.email` meets the first case on the first command. Nothing is lost, and the next run stages the dot again. But the next command, for a different dot, commits the staged one too, and the check refuses with R3 ("changes `writing-to-think` without naming it"), naming a dot the author did not mean. This was run: `revise hey` after a failed `revise writing-to-think`.
+
+**The pattern.** A guarantee kept for each failure path in turn, and not once for the whole function.
+
+**Fix at the shared commit function.** One `try`/`finally` in `commitChecked` restores the index unless the commit was made, so every failure inside it is covered, and all four writing commands inherit it. A kill or Ctrl-C is not a thrown error, and Step 5.2 covers it.
+
+**If nothing is done.** A confusing second refusal, about a dot the author did not touch, after a first one that was clear.
+
+**Fixed, 2026-12-07, with RV-07, in the same function.** One `try`/`finally` restores the index unless the commit was made, so the explicit restores for a refusal and a failed `git commit` are gone, and every other failure is covered. A kill or Ctrl-C is still not a thrown error. Spec: VERSION_CONTROL.md §14.1.
+- *Tests.* `tests/authoring/commit.test.ts`: no author name (`commit-tree` refuses) and a shallow clone (the check throws) each leave nothing staged and the edit in the working tree; a rule refusal still leaves the index as found, with something else staged. The first two fail without the fix.
+
+### RV-09 Three failures of Git reach the author in the wrong words, or not at all
+
+**Step 2.3 · Tier 2 · Fixed in the Pass 2 fixes, 2026-12-07 · a local finding, in two files**
+
+Three places where a failure of Git is not reported as what happened. Every one fails closed, none changes a verdict, and the three share files, not a principle. [git.ts](src/lib/history/git.ts#L162) · [git.ts](src/lib/history/git.ts#L85) · [git.ts](src/lib/history/git.ts#L211) · [repository.ts](src/lib/history/repository.ts#L99) · [VERSION_CONTROL.md §12.2](VERSION_CONTROL.md#122-walk)
+
+| Failure | What the author sees | Evidence |
+| --- | --- | --- |
+| **An object whose header claims more than 4 GiB.** `Buffer.allocUnsafe(Number(size))` runs inside the `data` handler, outside any `try` | A `RangeError` trace on standard error, and the read **never settles**: the build waits until CI stops it. The reader rejects every other failure, and this is the one path where its own code can wait for ever | A stand-in `git` that printed `<sha> blob 5000000000`, and one that printed `99999999999999999999`. With 1, 2 and 4 GiB the read waited for a body, as it should |
+| **Git killed by a signal.** `close` gives `code` as `null` and the signal separately, and only the code is used | "git cat-file --batch stopped (exit code null): " with nothing after it, and "failed (exit code -1)" for a command | `SIGKILL` and `SIGTERM` on a real `cat-file` mid-read, and while idle |
+| **A damaged loose object.** `cat-file` answers `missing` for a loose file that is garbage, and `requireObject` says what it believes of every missing object | "incomplete history: blob `<sha>` is not in this clone. [dot] needs a full clone, neither shallow nor partial." The clone is full; the object is damaged. §12.2 says extraction fails "whatever the cause", and the message names a cause | A loose commit, tree and blob each overwritten with garbage |
+
+**Why it matters here.** Little. The first needs an `.mdx` file of more than 4 GiB. The second needs something to kill Git without killing its parent, such as the out-of-memory killer. The third needs a damaged file, which is rare, but it is the one with a cost: the author checks a clone that is fine. Each was found because Step 2.3's question was whether extraction fails *clearly*.
+
+**The pattern.** The first is the pattern of [RV-08](#rv-08-the-cli-leaves-the-dot-staged-when-the-check-or-commit-tree-throws): a guarantee, that every failure rejects the reads, kept at each place in turn (`fail` is called from three) and not once for the whole handler. The other two are wording.
+
+**Fix at local code.** In `openObjectReader`, one `try`/`catch` around the body of the `data` handler that sends anything thrown to `fail`, and a plain message for an object too large to hold ("`<sha>` is `<n>` bytes, more than the reader can hold"). In `run` and the reader's `close` handler, say "killed by `<signal>`" when there is one. In `requireObject`, say the object "is missing or unreadable" and point at `git cat-file -t <sha>`, which gives Git's reason, and `git fsck`. Not higher: no principle changes, and the tests of "Git dies, garbles or answers out of turn" already show the shape to extend.
+
+**If nothing is done.** A confusing message once in a long while, and a build that waits for the CI limit if a huge `.mdx` is ever committed.
+
+**Fixed, 2026-12-07, as proposed.** In [git.ts](src/lib/history/git.ts): a header that claims more than a buffer can hold (`buffer.constants.MAX_LENGTH`, 4 GiB in Bun) rejects the reads with "`<sha>` is `<n>` bytes, more than the object reader can hold" and stops Git; the `data` handler's body is wrapped in one `try`/`catch` that rejects the reads with whatever was thrown; and a process killed by a signal says "killed by SIGKILL", where `run` also no longer lets a signal count as an exit code. In [repository.ts](src/lib/history/repository.ts): "is missing or unreadable in this clone", with `git cat-file -t <sha>` and `git fsck`. Spec: VERSION_CONTROL.md §12.2. Three tests that matched "is not in this clone" now match the new words.
+- *Tests.* `tests/history/git.test.ts` (a signal on the reader and on `run`, two oversized headers, and the exit-code wording kept) and `tests/history/repository.test.ts` (a loose blob overwritten with garbage). All but the exit-code pin fail without the fix.
+
 ## Looked at and dismissed
 
 One row for each worry that failed the first two questions. The reason is kept so it is not raised again.
@@ -662,6 +957,28 @@ One row for each worry that failed the first two questions. The reason is kept s
 | 1.3 | A `commit-msg` hook should clean up editor comments before enforcing the grammar | Git's two cleanup modes stored different messages from the same input. The check of the stored object produced the matching verdict in both cases. |
 | 1.4 | An override loses the only revision or requires rewriting the bad tip first | The scratch remote accepted a correction in a later commit, and the subsequent build export retained the original revision SHA and showed its replacement reason. |
 | 1.4 | A paragraph break by itself should count as changed content under R2 | The resulting source still compares equal under the explicit `norm` rule. The design records that kind of change as maintenance even when the rendered paragraph layout changes. |
+| 2.1 | An inherited `GIT_DIR` (or a trace written to standard output) changes what the engine reads | It needs a wrapper that points Git at another repository, or someone debugging Git with `GIT_TRACE=/dev/stdout`, which fails closed. Git's own hook variables were recorded in every flow and are harmless. If it ever matters, `openGit` clears the variables that `git rev-parse --local-env-vars` lists |
+| 2.1 | `commit.cleanup`, `core.commentChar`, `commit.template`, `commit.verbose` or a commit encoding make the stored message differ from the checked one | `--cleanup=verbatim` makes the first four irrelevant, and the stored message was the candidate's byte for byte with `#` and `;` lines and trailing spaces. Both commits carry the same `encoding` header |
+| 2.1 | Some shape of push reaches `main` without `pre-push` | Twelve shapes were tried through the real hook and all were stopped, a tag of a tree or a blob included ("names no commit"). What remains is stated: `--no-verify`, a clone without hooks, a client that runs none |
+| 2.1 | `pre-push` reads the overrides of `HEAD` and not of the commit pushed | Code and tests agree: the overrides come from the pushed commit's tree (`tests/scripts/hooks.test.ts`, "checks the commit pushed, not HEAD" and "reads the overrides the pushed commit holds") |
+| 2.1 | The verdict differs between Bun and Node | Every door reaches it under Bun (hooks, `bun dot`, `scripts/build.ts`, CI). Node only runs `next build`, which reads what was written. `parse` itself was compared on both in Step 1.2 |
+| 2.2 | A cache filled from another chain, a rewritten chain or a partial clone changes a verdict | 235 tips on five histories, a rewritten chain with the first chain's caches and a partial clone with no blobs all agreed with empty caches. T7 holds as stated, and a partial clone passes only with a warm cache, which the proof says |
+| 2.2 | Something writes to a value a cache holds, so a later run sees a changed value | A run with every value frozen as it entered or left a cache threw nothing on five histories |
+| 2.2 | Two writers lose or corrupt each other's file | Eight at once gave one verdict, valid files and no leftovers. The later rename wins and drops the other's additions, which costs time only |
+| 2.2 | A killed writer leaves a temporary file for ever | True, tried by hand, but it needs a kill inside a write that takes about 50 ms, the file is as large as its cache (9 MB at the plan), and deleting `.next/cache/dot/` is stated safe |
+| 2.2 | The caches outgrow the one-second target | Measured: 0.37 s at the plan, 0.96 s at three times it in both commits and dots. Rewriting the whole file after one addition costs about 50 ms at the plan. ARCHITECTURE.md §20.1 already states that they only grow, and "Re-review triggers" gets a size |
+| 2.2 | The `Caches \| ProjectCaches` union and `"analyses" in caches` show that the body cache is in the wrong place | It is in the right place, the content layer's. `ProjectCaches extends Caches`, the fold never reads it and no caller passes a bare `Caches` to `checkChain`. The test is a runtime check of something the type could require. A cleanup for when the code is next touched: `checkChain` takes `ProjectCaches` |
+| 2.2 | `-0` becoming `0` through a cache's JSON round trip changes a verdict | The schema takes both (`int().min(0)`) and pages and moments read JSON, where both are `0`. T7 holds as equality of JSON, which its wording should say (in the fix of RV-03) |
+| 2.1 | A `commit-msg` or `pre-commit` hook that rewrites the commit changes the CLI's verdict | It needs a hook the project excludes (§14.4, P5), and `.lintstagedrc.mjs` leaves `dots/` out. The same gap is [RV-07](#rv-07-the-cli-checks-the-commit-it-predicts-and-does-not-read-the-one-git-makes), found through a likelier case, a merge in progress |
+| 2.3 | Killing `git cat-file`, or the process that started it, leaves reads waiting or a process running | `SIGKILL` and `SIGTERM` mid-stream and idle: every unfinished read rejected, `close()` resolved, nothing left. A killed parent (`SIGKILL`, `SIGTERM`, `SIGINT`) leaves no `cat-file`, which exits when its input closes. Only the wording of the error is a finding (RV-09) |
+| 2.3 | A damaged repository gives a verdict | 19 of 22 kinds of damage were refused, with no process left. The 3 accepted were an unborn `HEAD`, which Git reads the same way, an `alternates` file naming a missing folder when every object is local, and a loose blob forged as valid zlib with other content, which needs deliberate work (zlib's checksum catches accidents) and which Git serves unchecked (A1, A7; `git fsck` finds it) |
+| 2.3 | The framing parser misreads content, chunks, repeats or empty objects | One byte at a time, a fake header and a fake `missing` inside a body, empty objects back to back, and one SHA asked twice at once were all read exactly. The existing tests add a 3 MB blob and 300 mixed reads |
+| 2.3 | `diffTrees` or `listTree` disagrees with Git on awkward names, modes or a file turning into a folder | 600 random pairs written by `git mktree`, 802 differences with 269 type changes, 117 names that are not UTF-8 and 49 folders beside similar names, gave no mismatch with `git ls-tree`. The folder-sorts-as-`name/` rule is guarded by the walk test, which failed when the rule was removed |
+| 2.3 | Trees Git would not write (not in order, a name twice, an empty name) give a silent answer | They exist only through `git hash-object --literally`. `git fsck` reports them, and a hostile or hand-made object is outside this project (one author, a public repository, no forged objects). If the author wants it said, A2 could state in one clause that trees are written sorted and unique and the engine does not check (Step 7.2) |
+| 2.3 | A hung Git hangs the engine for ever | True: a stand-in that slept in `rev-parse` and in `cat-file` was still waited on after 8 s, and nothing in `src/` or `scripts/` has a timer. But a local read of a local object store has no reason to block (by reasoning), Ctrl-C ends the wait and leaves nothing behind, and CI stops a run at 15 minutes. The one command that reaches a network is `git fetch --unshallow`, carried to Step 4.1 |
+| 2.3 | An older Git misreads a repository | §20.1 already limits the versions. With a Git without `show-ref --exists` (emulated), an empty repository fails loudly with Git's usage text, and one without `--show-object-format` (emulated) fails loudly with odd words. Neither gives a verdict. The partial-clone half could not be run here. No code checks the Git version, which is a choice and not a defect for one author on a current Git |
+| 2.3 | Git's text in another locale changes a verdict | The engine parses only machine output (`rev-parse`'s three lines, `symbolic-ref`'s name, exit codes, framing), and this machine's Git has no translation to try. Step 2.1 ran a German locale with the same verdict |
+| 2.3 | A reftable repository, grafts, a replace ref or a linked worktree changes a verdict | Each gave the plain repository's verdict, and an empty reftable repository an empty chain |
 
 ## Questions for the author
 
@@ -673,6 +990,16 @@ Decisions recorded on 2026-12-07.
 | Should scoped or marked spellings of known writing kinds count as near misses? | Yes. For example, reject `revise(scope):` and `revise!:` without requiring a trailer to detect them. | A classification change before go-live. The local refs contain no such subjects. A later change could require overriding an accepted historical commit. [VERSION_CONTROL.md §7.4](VERSION_CONTROL.md#74-classification) |
 | Should the frontmatter depth check count the mappings inside flow sequence pairs? | Yes. Enforce the documented depth of 32 on all collection forms. | A parser change and a new reading. The sandbox chain passes the stricter check. Any later rejection of a previously accepted blob could require an override. [RV-02](#rv-02-the-depth-check-misses-implicit-mappings) |
 
+### Decided by default while fixing Pass 2, 2026-12-07
+
+The author asked for Pass 2's fixes before Step 3.1. Three of them had a choice that the findings left "for the author to decide at Step 7.2". The default taken is the one the finding leaned to, and each is a small change to reverse.
+
+| Question | Taken by default | To change it |
+| --- | --- | --- |
+| Should the cache stamp be a digest of the readers' source, or a longer list of fixed inputs? ([RV-03](#rv-03-reader-fingerprints-miss-changes-outside-the-fixtures)) | The digest. Any edit to the history engine empties the caches once (4.7 s at the plan, only time) | Return to `readersFingerprint()` in `openCaches`. The 12 unseen edits would be unseen again |
+| Should `pre-push` refuse when the working tree's rule code differs from the commit's, or only say so? ([RV-06](#rv-06-the-local-doors-judge-a-commit-by-the-working-trees-rule-code)) | Say so and let the push through, since refusing stops every push while unrelated site code is half edited, and the build is still the gate | Make `prePush` set `code = WRONG` when `renderRuleCode` is not empty |
+| Should the CLI read back the commit Git made, or make the candidate itself with `update-ref`? ([RV-07](#rv-07-the-cli-checks-the-commit-it-predicts-and-does-not-read-the-one-git-makes)) | Read it back and give the verdict on the commit that exists. Git's own `pre-commit` and `post-commit` still run | `update-ref` of the candidate: exact by construction, but those hooks no longer run for CLI commits, and §14.1 changes |
+
 ## Re-review triggers
 
 What to look at again, and when:
@@ -680,4 +1007,5 @@ What to look at again, and when:
 - **After Phase 8:** the pages, the shape `history.json` is read in, backlinks, the feed, and anything the design adds to the content rules (Steps 3.2, 4.2, 4.3).
 - **Before Phase 10:** Pass 1's list, against any change to the permanent surface since it was signed off, and the repository setup checklist for the real repository (ROADMAP.md).
 - **After any change to a tier 1 file** (the message grammar, a history rule, `parse`, the edge syntax): Step 1.5's list.
+- **At about 30,000 commits or 40 MB of caches:** `post-commit`'s time against its one second (Step 2.2 measured 0.37 s at 12,000 commits and 0.96 s at 36,000).
 - **At every `bun outdated`:** whether a pinned package change touches a reader (a new reading in `version.ts`) or a Next.js convention (`src/lib/history/site.ts`).
