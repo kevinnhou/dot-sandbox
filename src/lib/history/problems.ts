@@ -737,12 +737,33 @@ const OF_THE_TREE: ReadonlySet<Rule> = new Set([
 ]);
 
 /**
- * How a commit that is already pushed is corrected: never by rewriting it. An
- * earlier commit is overridden. If the report cannot prove the tree alone
- * blocks correction, explain both options and check the whole chain after
- * the author chooses. The tip can only be corrected by a later commit.
+ * The rules read from HEAD alone: the overrides file, what the site serves and
+ * the dots' content. They are reported on the tip, and a later commit changes
+ * what they read.
+ */
+const OF_HEAD: ReadonlySet<Rule> = new Set([
+  "C1",
+  "C2",
+  "C3",
+  "H2",
+  "O1",
+  "O2",
+  "O3",
+  "O4",
+]);
+
+/**
+ * How a commit that is already pushed is corrected: never by rewriting it. A
+ * problem with what HEAD holds needs a later commit and no override, which
+ * would only take the commit's moment away. Otherwise an earlier commit is
+ * overridden. If the report cannot prove the tree alone blocks correction,
+ * explain both options and check the whole chain after the author chooses.
+ * The tip can only be corrected by a later commit.
  */
 function ifPushed(group: readonly Problem[], tip: string | undefined): string {
+  if (group.every(({ rule }) => OF_HEAD.has(rule))) {
+    return "If it is already pushed: fix it in a new commit.";
+  }
   if (group[0]?.commit === tip) {
     return "If it is already pushed: fix it in a new commit, which can carry an override for this one (VERSION_CONTROL.md §9).";
   }

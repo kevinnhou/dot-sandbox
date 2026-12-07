@@ -58,9 +58,35 @@ describe("renderProblems", () => {
   });
 
   test("says that the tip, which no override can name yet, is corrected in a new commit", () => {
-    expect(renderProblems([problem("C1", TIP)], { tip: TIP })).toEndWith(
-      "\n      If it is already pushed: fix it in a new commit, which can carry an override for this one (VERSION_CONTROL.md §9)."
-    );
+    // With a rule read from HEAD alone beside it, the commit is still at fault.
+    for (const rules of [["R4"], ["C2", "R4"]] as const) {
+      expect(
+        renderProblems(
+          rules.map((rule) => problem(rule, TIP)),
+          { tip: TIP }
+        )
+      ).toEndWith(
+        "\n      If it is already pushed: fix it in a new commit, which can carry an override for this one (VERSION_CONTROL.md §9)."
+      );
+    }
+  });
+
+  test("and mentions no override for what is read from HEAD alone, which none could answer", () => {
+    for (const rule of [
+      "C1",
+      "C2",
+      "C3",
+      "H2",
+      "O1",
+      "O2",
+      "O3",
+      "O4",
+    ] as const) {
+      const text = renderProblems([problem(rule, TIP)], { tip: TIP });
+      expect(text).toEndWith(
+        "\n      If it is already pushed: fix it in a new commit."
+      );
+    }
   });
 
   test("says nothing about being pushed of a commit that was checked but not made", () => {
