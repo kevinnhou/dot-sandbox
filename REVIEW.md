@@ -2,7 +2,7 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** Pass 4's steps are complete and five of its six findings are fixed (2026-12-07): RV-11 and RV-13 to RV-16, each in a commit of its own, after which `bun run check` passed. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) is open and waits for the author's choice. The fixes are pushed (`06e70e2`), and CI and Vercel passed. The Vercel logs showed a seventh finding, RV-17, fixed and not yet pushed. Of Step 4.1's list for Vercel, the shallow-clone checks are still to do. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
+> **Where I am:** Pass 4's steps are complete and five of its six findings are fixed (2026-12-07): RV-11 and RV-13 to RV-16, each in a commit of its own, after which `bun run check` passed. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) is open and waits for the author's choice. The fixes are pushed (`06e70e2`), and CI and Vercel passed. The Vercel logs showed a seventh finding, RV-17, fixed and not yet pushed. Step 4.1's list for Vercel is settled, but for what its result says was skipped. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
 > **Next action:** the author's choice on [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes), then its fix, which closes Pass 4. Then [Step 5.1](#step-51-the-clis-shape).
 
 ## In short
@@ -725,6 +725,8 @@ Phase 7 also had an unticked box, "a dot with no text renders its title and does
 **Settled so far, 2026-12-07, at `1bfaba5`.** CI passed and Vercel deployed it. On production, `/two-paths/sketch.svg` answered `PRERENDER` and then `HIT`, with its media type and `nosniff`; `/hey` shows its title and an unknown address is a 404. The build log of the first row is behind Vercel's sign-in and was not read.
 
 **After the pushes of `06e70e2` and the three `try/` branches.** `main` passed CI and deployed. Each `try/` branch, one dot file away from it, failed CI and Vercel, and its preview address shows Vercel's "Deployment has failed" page for every path. Production has no page for the tried dot. Their logs, read by the author, settle the second row: each stopped at `bun run build` with its rule and the message expected, and never reached Next.js. `main`'s log says 104 commits and 7 dots, no problems. Vercel ran Bun 1.4.4, as pinned; its Git version was not shown. The logs also showed [RV-17](#rv-17-a-content-problems-advice-mentions-an-override).
+
+**The shallow clone, 2026-12-08.** With `VERCEL_DEEP_CLONE` removed from Preview, as the author confirms, `try/shallow` built and deployed, so the fallback fetched the history. The `DOT_NO_UNSHALLOW` row was skipped by the author's choice and rests on the tests, as does the Build Command row's Git version, still unseen.
 
 **Five lenses.**
 
