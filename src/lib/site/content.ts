@@ -13,6 +13,7 @@ import type { Extraction } from "@/lib/history/extract";
 import type { Dot } from "@/lib/history/fold";
 import type { Git } from "@/lib/history/git";
 import type { JsonObject } from "@/lib/history/parse";
+import { requireObject } from "@/lib/history/repository";
 import { byCodeUnits } from "@/lib/history/wellformed";
 
 /** One dot as pages read it. */
@@ -78,12 +79,14 @@ export async function writeContent(
       for (const [path, sha] of dot.assets) {
         const target = inside(join(next, FILES, id), path);
         // biome-ignore lint/performance/noAwaitInLoops: one object at a time through one process
-        const object = await objects.read(sha);
-        if (object?.type !== "blob") {
-          throw new Error(`${dot.path}/${path} is not in this clone.`);
-        }
+        const data = await requireObject(
+          objects,
+          sha,
+          "blob",
+          `${dot.path}/${path}`
+        );
         await mkdir(dirname(target), { recursive: true });
-        await writeFile(target, object.data);
+        await writeFile(target, data);
       }
     }
   } finally {

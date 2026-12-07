@@ -2,9 +2,10 @@
 // checking them, or in development the working tree as it is, checked as the
 // build would check it.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { prepare } from "@/lib/build";
+import { HistoryError } from "@/lib/history/repository";
 import { exported, workingTree } from "@/lib/site/source";
 import { mimeOf } from "@/lib/site/types";
 import type { TestRepo } from "../helpers/repo";
@@ -107,6 +108,22 @@ describe("what the build exports", () => {
     await expect(exported(repo.dir).ids()).rejects.toThrow(
       "There is no exported content"
     );
+  });
+
+  test("is removed when a step fails part way, which says what is missing", async () => {
+    using repo = dots();
+    await prepare(repo.dir, repo.env);
+    // A damaged clone: the checks read no file of a bundle, and the export does.
+    const sha = repo.sha("HEAD:dots/b/parts/x.svg");
+    rmSync(join(repo.dir, ".git", "objects", sha.slice(0, 2), sha.slice(2)));
+    const failed = await prepare(repo.dir, repo.env).catch(
+      (error: unknown) => error
+    );
+    expect(failed).toBeInstanceOf(HistoryError);
+    expect((failed as Error).message).toContain(
+      `blob ${sha} (dots/b/parts/x.svg) is missing or unreadable`
+    );
+    expect(existsSync(join(repo.dir, ".generated"))).toBe(false);
   });
 });
 
