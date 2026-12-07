@@ -77,6 +77,22 @@ describe("C3", () => {
     }
   });
 
+  test("rejects an address that is not text, which nothing could check", async () => {
+    const says = (prop: string) =>
+      `C3 In \`dots/a.mdx\` at line 6, column 7, the prop \`${prop}\` is an address, and an address is written as text.`;
+    const cases: [string, string][] = [
+      ['href={["/x"]}', "href"],
+      ['href={{ pathname: "/x" }}', "href"],
+      ["src={3}", "src"],
+      ["src={null}", "src"],
+      ["href", "href"],
+    ];
+    for (const [written, prop] of cases) {
+      // biome-ignore lint/performance/noAwaitInLoops: each case is its own history
+      expect(await body(`<Plot ${written} />\n`)).toEqual([says(prop)]);
+    }
+  });
+
   test("rejects props spread from somewhere else", async () => {
     expect(await body("<Plot {...rest} />\n")).toEqual([
       "C3 In `dots/a.mdx` at line 6, column 7, it spreads props with `{...}`; props are written out as plain data.",

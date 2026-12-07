@@ -2,6 +2,9 @@
 // id names a dot at HEAD, one with a path after it names a file in that dot's
 // bundle, and a relative address names a file in the dot's own bundle.
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { compile } from "@/lib/content/compile";
 import type { Dots } from "@/lib/content/links";
 import { resolve } from "@/lib/content/links";
 import { contentProblems, dot, THOUGHT, withBody } from "../helpers/content";
@@ -58,6 +61,13 @@ describe("C2", () => {
         ].join("\n")
       )
     ).toEqual([]);
+  });
+
+  test("reads an address written as a template with nothing computed in it", async () => {
+    expect(await inBundle("<img src={`pic.svg`} />\n")).toEqual([]);
+    expect(await inBundle("<a href={`/nowhere`}>a</a>\n")).toEqual([
+      "C2 In `dots/main/index.mdx` at line 6, column 4, `/nowhere` goes to `nowhere`, which is not a dot.",
+    ]);
   });
 
   test("accepts what is written in a dot that is a single file, when it is absolute", async () => {
@@ -153,6 +163,21 @@ describe("an address", () => {
     expect(resolve("sketch.svg?v=1", bundle, dots)).toEqual({
       address: "/two/sketch.svg?v=1",
     });
+  });
+
+  test("is made absolute in the page, however its text is written", async () => {
+    for (const src of ['"sketch.svg"', '{"sketch.svg"}', "{`sketch.svg`}"]) {
+      // biome-ignore lint/performance/noAwaitInLoops: three small bodies
+      const Content = await compile(`<img src=${src} />`, {
+        bodyLine: 1,
+        dots,
+        own: bundle,
+      });
+      // React puts a preload before an image.
+      expect(renderToStaticMarkup(createElement(Content))).toContain(
+        '<img src="/two/sketch.svg"/>'
+      );
+    }
   });
 
   test("stays as written when it is absolute or not the site's", () => {

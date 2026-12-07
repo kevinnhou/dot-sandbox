@@ -104,7 +104,7 @@ export interface Reference extends Place {
 
 /**
  * The addresses in a node: a link, an image or a definition, and the `src` or
- * `href` of an element, whether written as text or as a string in braces.
+ * `href` of an element, however its text is written (`textOf`).
  */
 export function referencesIn(node: Node, first: number): Reference[] {
   const found: Reference[] = [];
@@ -203,15 +203,21 @@ function elementIssues(
       });
       continue;
     }
-    const { value } = attribute;
-    if (typeof value === "object" && value !== null) {
-      const problem = notPlain(firstExpression(value.data?.estree));
-      if (problem) {
-        analysis.issues.push({
-          ...at,
-          says: `the prop \`${attribute.name ?? ""}\` is ${problem}, and props are plain data: text, numbers, true or false, null, and lists and objects of those`,
-        });
-      }
+    const { name: prop = "", value } = attribute;
+    const problem =
+      typeof value === "object" && value !== null
+        ? notPlain(firstExpression(value.data?.estree))
+        : undefined;
+    if (problem) {
+      analysis.issues.push({
+        ...at,
+        says: `the prop \`${prop}\` is ${problem}, and props are plain data: text, numbers, true or false, null, and lists and objects of those`,
+      });
+    } else if (ADDRESSED.has(prop) && textOf(value) === undefined) {
+      analysis.issues.push({
+        ...at,
+        says: `the prop \`${prop}\` is an address, and an address is written as text`,
+      });
     }
   }
 }
@@ -224,20 +230,33 @@ const isElement = (node: Node): node is Element =>
 
 const ADDRESSED = new Set(["href", "src"]);
 
-/** The address an attribute holds, if it is one written as text. */
+/** The address an attribute holds, if it is one. */
 function addressOf({ name, type, value }: Attribute): string | undefined {
-  if (type !== "mdxJsxAttribute" || !ADDRESSED.has(name ?? "")) {
-    return;
-  }
+  return type === "mdxJsxAttribute" && ADDRESSED.has(name ?? "")
+    ? textOf(value)
+    : undefined;
+}
+
+/**
+ * The text a prop holds, if it holds text: written in quotes, or in braces as
+ * a string or as a template with nothing computed in it.
+ */
+function textOf(value: Attribute["value"]): string | undefined {
   if (typeof value === "string") {
     return value;
   }
-  const expression = firstExpression(
-    typeof value === "object" && value ? value.data?.estree : undefined
-  );
-  return expression?.type === "Literal" && typeof expression.value === "string"
-    ? expression.value
-    : undefined;
+  const node = firstExpression(value?.data?.estree);
+  if (node?.type === "Literal") {
+    return typeof node.value === "string" ? node.value : undefined;
+  }
+  if (
+    node?.type === "TemplateLiteral" &&
+    (node.expressions as Node[]).length === 0
+  ) {
+    // With nothing computed in it, a template is one part.
+    const [part] = node.quasis as { value: { cooked: string } }[];
+    return part?.value.cooked;
+  }
 }
 
 const firstExpression = (estree?: Estree): Node | undefined =>
