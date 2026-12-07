@@ -8,6 +8,13 @@
 const READINGS = [
   {
     reason:
+      "Flow sequence pairs count toward frontmatter's depth limit as the mappings they compose.",
+    diff: "9.0.0",
+    fingerprint: "320115a11d5f62df334f9c921f482a9ace4fc361",
+    yaml: "2.9.1",
+  },
+  {
+    reason:
       "A dot's reading says which line its body starts on, so that errors in the body can be placed from the top of the file.",
     diff: "9.0.0",
     fingerprint: "8ab2189858c356f0be06b84f965d90c9246701a6",

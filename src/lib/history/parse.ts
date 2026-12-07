@@ -152,6 +152,12 @@ function findClosingLine(
   }
 }
 
+interface DepthFrame {
+  depth: number;
+  pair?: number;
+  token: CST.Token | null | undefined;
+}
+
 /**
  * Where the first collection nested more than MAX_DEPTH deep starts, if any.
  * It reads the library's syntax tree, which is built without recursion, and
@@ -160,24 +166,45 @@ function findClosingLine(
  */
 export function nestsTooDeep(source: string): number | undefined {
   // A stack, last first, so that the first in the text is found first.
-  const pending: { depth: number; token: CST.Token | null | undefined }[] = [
-    ...new Parser().parse(source),
-  ]
+  const pending: DepthFrame[] = [...new Parser().parse(source)]
     .toReversed()
     .map((token) => ({ depth: 0, token }));
   for (let next = pending.pop(); next; next = pending.pop()) {
-    const { depth, token } = next;
+    const { depth, pair, token } = next;
+    if (pair !== undefined && depth > MAX_DEPTH) {
+      return pair;
+    }
     if (token?.type === "document") {
       pending.push({ depth, token: token.value });
     } else if (CST.isCollection(token)) {
-      if (depth === MAX_DEPTH) {
+      if (depth >= MAX_DEPTH) {
         return token.offset;
       }
-      for (const { key, value } of token.items.toReversed()) {
-        pending.push({ depth: depth + 1, token: value });
-        pending.push({ depth: depth + 1, token: key });
-      }
+      queueChildren(pending, token, depth + 1);
     }
+  }
+}
+
+function queueChildren(
+  pending: DepthFrame[],
+  token: CST.BlockMap | CST.BlockSequence | CST.FlowCollection,
+  depth: number
+) {
+  const flowSequence =
+    token.type === "flow-collection" && token.start.source === "[";
+  for (const { key, sep, start, value } of token.items.toReversed()) {
+    // The composer wraps a flow sequence pair in a mapping with no
+    // collection token of its own.
+    const explicit = flowSequence
+      ? start.find((part) => part.type === "explicit-key-ind")
+      : undefined;
+    const pair =
+      flowSequence && (sep || explicit)
+        ? (explicit?.offset ?? key?.offset ?? sep?.[0]?.offset ?? token.offset)
+        : undefined;
+    const childDepth = pair === undefined ? depth : depth + 1;
+    pending.push({ depth: childDepth, token: value });
+    pending.push({ depth: childDepth, pair, token: key });
   }
 }
 

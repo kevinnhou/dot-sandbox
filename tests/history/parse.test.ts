@@ -201,6 +201,20 @@ describe("parse rejects", () => {
     ).toBe("line 2: collections nest more than 32 deep");
   });
 
+  test("an implicit or explicit pair in a flow sequence counts as a mapping", () => {
+    for (const pair of ["[k: 1]", "[? k]", "[k:]"]) {
+      const wrap = (n: number) =>
+        dot(`a: ${"[".repeat(n)}${pair}${"]".repeat(n)}\n`);
+      accepted(wrap(29));
+      expect(rejected(wrap(30))).toBe(
+        "line 2: collections nest more than 32 deep"
+      );
+    }
+    expect(rejected(dot(`a: ${"[k: ".repeat(16)}1${"]".repeat(16)}\n`))).toBe(
+      "line 2: collections nest more than 32 deep"
+    );
+  });
+
   test("a key longer than 1,024 characters", () => {
     expect(rejected(dot(`${"k".repeat(1025)}: 1\n`))).toContain("1024");
   });

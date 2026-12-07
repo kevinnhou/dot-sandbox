@@ -1389,7 +1389,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | --- | --- | --- |
 | A dot file is UTF-8 with no byte-order mark. It opens with a line `---`, and its frontmatter ends at the next line that is exactly `---`. | One reader, `parse`, defines a dot file. | VERSION_CONTROL.md §5 |
 | Frontmatter uses the YAML 1.2 core schema. Unused anchors and the ordinary key `<<` are allowed. Aliases, tags of any kind, repeated keys and keys other than strings are rejected. | Each value means exactly the JSON it becomes, and YAML libraries read tags differently. | VERSION_CONTROL.md §5 |
-| Lists and mappings in frontmatter nest at most 32 deep. | YAML libraries read nesting recursively, so without a limit Bun and Node would accept different files. | VERSION_CONTROL.md §5 |
+| Lists and mappings in frontmatter nest at most 32 deep, including the mappings that flow sequence pairs compose. | YAML libraries read nesting recursively, so without a limit Bun and Node would accept different files. | VERSION_CONTROL.md §5 |
 | Numbers are finite, whole numbers lie within ±(2^53 − 1), and every number keeps the value it is written with: `0.1e-400`, which would become `0`, fails. | JSON would turn the rest into `null`, lose digits or change the value. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
 | A title is more than whitespace, and a note's source URL starts `http://` or `https://`. | A blank title shows nothing, and the page links to the source, where another scheme such as `javascript:` would run code. | §14.2 |

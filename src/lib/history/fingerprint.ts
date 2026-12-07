@@ -47,6 +47,7 @@ text: "café \\ud83d\\ude00"
   "---\ntitle: One\ntitle: Two\n---\n",
   "---\ntitle: !!str 12\n---\n",
   "---\nx: &a 1\ny: *a\n---\n",
+  `---\nx: ${"[k: ".repeat(16)}1${"]".repeat(16)}\n---\n`,
   "---\nx: 0.1e-400\n---\n",
   "---\ncontinues: 3\n---\n",
   "---\nassumes:\n  - id: Not an id\n---\n",
