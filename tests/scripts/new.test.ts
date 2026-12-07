@@ -1,7 +1,7 @@
 // `bun dot new` (ARCHITECTURE.md §18.2, VERSION_CONTROL.md §14.1): a dot made
 // and committed as `dot:`, with the exact commit checked first.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkChain, renderVerdict } from "@/lib/check";
 import { openGit } from "@/lib/history/git";
@@ -289,6 +289,18 @@ describe("bun dot new, for a dot already written", () => {
       readFileSync(join(repo.dir, "dots/habits/my-own-draft.mdx"), "utf8")
     ).toBe(written);
     expect(await verdict(repo)).toStartWith("Checked HEAD, 1 commit and 1 dot");
+  });
+
+  test("finds a draft in a folder whose accented name is stored decomposed", () => {
+    using repo = createRepo();
+    // The form macOS's own apps may write, which Git records composed.
+    repo.write("dots/cafe\u0301/my-own-draft.mdx", written);
+    expect(make(repo, "A new title", "--id", "my-own-draft").code).toBe(0);
+    // The draft itself, and no empty dot made beside it.
+    expect(message(repo)).toBe("dot: My own draft\n\nDot: my-own-draft");
+    expect(existsSync(join(repo.dir, "dots/my-own-draft.mdx"))).toBe(false);
+    expect(files(repo)).toHaveLength(1);
+    expect(repo.git(["status", "--porcelain"])).toBe("");
   });
 
   test("commits a bundle with its assets, whether or not they are staged yet", () => {

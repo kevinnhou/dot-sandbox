@@ -3,7 +3,7 @@
 // out by the rules of a commit's tree. Git says which files there are, so the
 // tests compare the reader with what `git add --all` stages.
 import { describe, expect, test } from "bun:test";
-import { chmodSync } from "node:fs";
+import { chmodSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { openGit } from "@/lib/history/git";
 import { textPath } from "@/lib/history/tree-dots";
@@ -65,6 +65,16 @@ async function filesOf(repo: TestRepo): Promise<string[]> {
     .sort(byCode);
 }
 
+/** What `git add --all` stages under `dots/`, in order. */
+function staged(repo: TestRepo): string[] {
+  repo.git(["add", "--all"]);
+  return repo
+    .git(["ls-files", "-z", "--", "dots"])
+    .split("\0")
+    .filter(Boolean)
+    .sort(byCode);
+}
+
 describe("the working tree", () => {
   test("holds the files Git would stage and none that it ignores", async () => {
     using repo = project();
@@ -81,13 +91,7 @@ describe("the working tree", () => {
     using repo = project();
     clutter(repo);
     const held = await filesOf(repo);
-    repo.git(["add", "--all"]);
-    const staged = repo
-      .git(["ls-files", "-z", "--", "dots"])
-      .split("\0")
-      .filter(Boolean)
-      .sort(byCode);
-    expect(held).toEqual(staged);
+    expect(held).toEqual(staged(repo));
     // Staging changes what is tracked and not what is in the tree.
     expect(await filesOf(repo)).toEqual(held);
   });
@@ -165,6 +169,35 @@ describe("the working tree", () => {
     chmodSync(join(repo.dir, "dots/new.mdx"), 0o755);
     repo.git(["config", "core.fileMode", "false"]);
     expect((await read(repo)).layoutProblems()).toEqual([]);
+  });
+
+  test("names each file as Git records it, in either Unicode form on disk", async () => {
+    using repo = project();
+    // Decomposed, as macOS's own apps may write an accented name.
+    repo.write("dots/cafe\u0301/d.mdx", dot("D"));
+    repo.write("dots/b/parts/re\u0301sume\u0301.svg", "<svg/>\n");
+    const held = await filesOf(repo);
+    expect(held).toHaveLength(6);
+    expect(held).toEqual(staged(repo));
+  });
+
+  test("holds what Git would stage when a name changes only in letter case", async () => {
+    using repo = project();
+    renameSync(join(repo.dir, "dots/folder"), join(repo.dir, "dots/Folder"));
+    // Which names those are is Git's to say, and depends on the disk.
+    const held = await filesOf(repo);
+    expect(held).toEqual(staged(repo));
+  });
+
+  test("looks inside no link, as Git does not", async () => {
+    using repo = project();
+    // The tracked `dots/folder/c.mdx` is still there to be read through the link.
+    renameSync(join(repo.dir, "dots/folder"), join(repo.dir, "elsewhere"));
+    symlinkSync("../elsewhere", join(repo.dir, "dots/folder"));
+    const tree = await read(repo);
+    expect([...tree.ids].sort(byCode)).toEqual(["a", "b"]);
+    expect(tree.layoutProblems().map(({ rule }) => rule)).toContain("W1");
+    expect(staged(repo)).not.toContain("dots/folder/c.mdx");
   });
 
   test("names every path that claims an id", async () => {

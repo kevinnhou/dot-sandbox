@@ -4,9 +4,9 @@
 // authoring commands and the development preview both read it here, so they
 // cannot disagree with each other or with the history check about which files
 // there are and which dot each belongs to.
-import type { Dirent } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import type { Stats } from "node:fs";
+import { lstat } from "node:fs/promises";
+import { join } from "node:path";
 import type { Change } from "@/lib/history/facts";
 import type { Git } from "@/lib/history/git";
 import { TREE_MODE } from "@/lib/history/tree";
@@ -53,60 +53,76 @@ const OWNER_EXECUTE = 0o100;
  * regular file is `100644`, or `100755` where Git reads the execute bit and the
  * file has it set.
  */
-async function modeOf(file: Dirent, path: string, executable: boolean) {
+function modeOf(file: Stats, executable: boolean): string {
   if (!file.isFile()) {
     return "120000";
   }
-  if (!executable) {
-    return "100644";
-  }
   // The owner's execute bit, read by arithmetic as the engine reads a mode.
-  const { mode } = await lstat(path);
-  return Math.floor(mode / OWNER_EXECUTE) % 2 === 1 ? "100755" : "100644";
+  return executable && Math.floor(file.mode / OWNER_EXECUTE) % 2 === 1
+    ? "100755"
+    : "100644";
 }
 
-/** Every file, link and folder on disk under `dots/`, none followed. */
-async function onDisk(root: string) {
-  const directory = join(root, DOTS);
-  return await lstat(directory)
-    .then((stat) =>
-      stat.isDirectory()
-        ? readdir(directory, { recursive: true, withFileTypes: true })
-        : []
-    )
-    .catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") {
+/** What is at a path, a link not followed, or nothing. */
+async function statOf(path: string): Promise<Stats | undefined> {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    // `ENOTDIR`: something above it is now a file.
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== "ENOENT" && code !== "ENOTDIR") {
+      throw error;
+    }
+  }
+}
+
+/**
+ * The files on disk at the paths Git lists under `dots/`. The names are Git's,
+ * and the disk is asked only what is at each: a disk may find a file by a name
+ * it does not list it under (macOS keeps an accented name in either of two
+ * Unicode forms, and may ignore letter case), while a commit holds Git's name.
+ *
+ * A listed path has no file when it was deleted, when a folder now stands in
+ * its place or when a folder above it is now a file or a link, which Git does
+ * not look inside.
+ */
+async function onDisk(root: string, paths: readonly string[]) {
+  const folders = new Map<string, Promise<boolean>>();
+  const isFolder = (path: string): Promise<boolean> => {
+    const known =
+      folders.get(path) ??
+      (async () =>
+        (path === DOTS || (await isFolder(parentOf(path)))) &&
+        ((await statOf(join(root, path)))?.isDirectory() ?? false))();
+    folders.set(path, known);
+    return known;
+  };
+  const found = await Promise.all(
+    paths.map(async (path) => {
+      // `dots` itself is listed when it is a file or a link, and holds no dot.
+      if (!(path.startsWith(`${DOTS}/`) && (await isFolder(parentOf(path))))) {
         return [];
       }
-      throw error;
-    });
+      const file = await statOf(join(root, path));
+      return file && !file.isDirectory() ? [{ file, path }] : [];
+    })
+  );
+  return found.flat();
 }
 
 export async function readWorkingTree(root: string, git: Git) {
-  const [files, tracked, untracked, executable] = await Promise.all([
-    onDisk(root),
+  const [tracked, untracked, executable] = await Promise.all([
     listed(git, ["--cached"]),
     listed(git, ["--others", "--exclude-standard"]),
     readsExecuteBit(git),
   ]);
-  const stageable = new Set([...tracked, ...untracked]);
-  const staged = files
-    .filter((file) => !file.isDirectory())
-    .map((file) => ({
-      file,
-      path: relative(root, join(file.parentPath, file.name))
-        .split(sep)
-        .join("/"),
-    }))
-    .filter(({ path }) => stageable.has(path));
-  const modes = await Promise.all(
-    staged.map(({ file, path }) => modeOf(file, join(root, path), executable))
-  );
+  // A path in conflict is listed once for each side.
+  const stageable = [...new Set([...tracked, ...untracked])].sort(byCodeUnits);
   // The paths serve as object names here. Only layout and modes are read, so
   // file content and object hashes are unnecessary.
   const entries = new Map<string, string>();
-  for (const [index, { path }] of staged.entries()) {
-    entries.set(path, modes[index] ?? "100644");
+  for (const { file, path } of await onDisk(root, stageable)) {
+    entries.set(path, modeOf(file, executable));
     for (
       let folder = parentOf(path);
       folder !== DOTS;
