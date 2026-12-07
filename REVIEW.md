@@ -2,7 +2,7 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** Pass 4 is done: its six findings are fixed, the last, [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes), on 2026-12-08 by the author's choice that a dot holds no HTML, after which `bun run check` passed. That fix is not yet pushed. A seventh finding from the Vercel logs, RV-17, is fixed and pushed, and CI and Vercel passed. Step 4.1's list for Vercel is settled, but for what its result says was skipped. Passes 1 to 3 are done and their fixes committed. Two [questions for the author](#questions-for-the-author) are open.
+> **Where I am:** Pass 4 is done: its six findings are fixed, the last, [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes), on 2026-12-08 by the author's choice that a dot holds no HTML, after which `bun run check` passed. A seventh finding from the Vercel logs, RV-17, is fixed and pushed, and CI and Vercel passed. Step 4.1's list for Vercel is settled, but for what its result says was skipped. Passes 1 to 3 are done and their fixes committed. Two [questions for the author](#questions-for-the-author) are open.
 > **Next action:** [Step 5.1](#step-51-the-clis-shape).
 
 ## In short
