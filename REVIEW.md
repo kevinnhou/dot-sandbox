@@ -2,7 +2,7 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** Pass 4's steps are complete and five of its six findings are fixed (2026-12-07): RV-11 and RV-13 to RV-16, each in a commit of its own, after which `bun run check` passed. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) is open and waits for the author's choice. CI passed on `1bfaba5`; the fixes are not pushed yet. The rest of Step 4.1's list for Vercel is still to do. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
+> **Where I am:** Pass 4's steps are complete and five of its six findings are fixed (2026-12-07): RV-11 and RV-13 to RV-16, each in a commit of its own, after which `bun run check` passed. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) is open and waits for the author's choice. The fixes are pushed (`06e70e2`), and CI and Vercel passed. Of Step 4.1's list for Vercel, the build logs and the shallow-clone checks are still to do. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
 > **Next action:** the author's choice on [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes), then its fix, which closes Pass 4. Then [Step 5.1](#step-51-the-clis-shape).
 
 ## In short
@@ -723,6 +723,8 @@ Tier 3, and the part of the system that meets the outside world. Reviewed as bui
 Phase 7 also had an unticked box, "a dot with no text renders its title and does not fail the build". It holds here (`hey` builds as a title alone). A test now covers it and the box is ticked.
 
 **Settled so far, 2026-12-07, at `1bfaba5`.** CI passed and Vercel deployed it. On production, `/two-paths/sketch.svg` answered `PRERENDER` and then `HIT`, with its media type and `nosniff`; `/hey` shows its title and an unknown address is a 404. The build log of the first row is behind Vercel's sign-in and was not read.
+
+**After the pushes of `06e70e2` and the three `try/` branches.** `main` passed CI and deployed. Each `try/` branch, one dot file away from it, failed CI and Vercel, and its preview address shows Vercel's "Deployment has failed" page for every path. Production has no page for the tried dot. Their logs, and so the messages in the second row, are still to be read.
 
 **Five lenses.**
 
