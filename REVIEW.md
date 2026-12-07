@@ -2,8 +2,8 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** [Step 2.3](#step-23-talking-to-git) is complete (2026-12-07), and with it Pass 2, and its five findings, [RV-03](#rv-03-reader-fingerprints-miss-changes-outside-the-fixtures) and [RV-06](#rv-06-the-local-doors-judge-a-commit-by-the-working-trees-rule-code) to [RV-09](#rv-09-three-failures-of-git-reach-the-author-in-the-wrong-words-or-not-at-all), are fixed and committed (2026-12-07), each commit passing `bun run check` on its own. Three choices in them were made by default and are listed under [Questions for the author](#questions-for-the-author). Pass 1 (the permanent surface) was signed off at Step 1.5.
-> **Next action:** [Step 3.1](#step-31-reviews-and-findings). The three defaults stay open to the author's change.
+> **Where I am:** Pass 3 is complete (2026-12-07). [Step 3.2](#step-32-moments-and-historyjson) found moments faithful and added no finding. Pass 3's one finding, [RV-10](#rv-10-a-finding-is-put-into-words-in-four-places-and-three-get-it-wrong), is fixed and committed. Two [questions for the author](#questions-for-the-author) from Step 3.1 are open. Pass 2's fixes are committed, and Pass 1 (the permanent surface) was signed off at Step 1.5.
+> **Next action:** [Step 4.1](#step-41-build-development-and-deployment).
 
 ## In short
 
@@ -571,7 +571,7 @@ Tier 3. Cheap to change, but it is what the author sees and acts on.
 
 ### Step 3.1: Reviews and findings
 
-- [ ] **Look at:** `reviews.ts`, the edge parts of `edges.ts`, `reading.ts`, `tests/helpers/review-oracle.ts`. **Spec:** VERSION_CONTROL.md §11, F1–F8, T11–T12; ARCHITECTURE.md §3–3.8, §7.
+- [x] **Look at:** `reviews.ts`, the edge parts of `edges.ts`, `reading.ts`, `tests/helpers/review-oracle.ts`. **Spec:** VERSION_CONTROL.md §11, F1–F8, T11–T12; ARCHITECTURE.md §3–3.8, §7.
 - **Question:** Does the code apply §11 as written, and is §11, applied to real writing, what the author wants?
 - **Try to break:**
   - The oracle is "independent". List what it shares with the code under test: `parse`, `norm`, edge extraction, quote search. A bug in a shared piece is invisible to both. Check those pieces directly.
@@ -580,15 +580,97 @@ Tier 3. Cheap to change, but it is what the author sees and acts on.
   - `since` and "new" in a report (§11.3): after a rebase that rewrites the commit that made a finding new.
 - **Done when:** every item has an outcome, and the five lens lines are written.
 
+**Result, 2026-12-07, at `86967e4`.** In plain words: the code applies §11 as written. In everything run, no finding was wrongly raised or lost, and each held the commits §11 names. Where it falls short is what the author is told about one: three of the four places that put a finding into words get abandonment wrong, or its date ([RV-10](#rv-10-a-finding-is-put-into-words-in-four-places-and-three-get-it-wrong)). Two behaviours that follow the spec are questions for the author ([below](#questions-for-the-author)).
+
+**The oracle.** `tests/helpers/review-oracle.ts` works out `start`, the checks, the baseline, `rel`, `since`, the deferral and the order for itself. It shares four pieces with the code: `parse`, `norm`, edge reading (`readEdges`) and message classification (`classify`). Each was checked on its own.
+
+| Check | Outcome |
+| --- | --- |
+| `norm` against a plain reading of §5, and against this runtime's `\s` | No difference over every BMP code unit, nor over 20,000 random strings |
+| Edge shapes: a target twice in a type, under both types, `null`, empty and blank quotes, `__proto__` and `constructor` keys, not a list | Each read or refused as §5 and W6 say; reordered, rewrapped and repeated quotes give one key |
+| Trailers: no space, two spaces, lower case, outside the last paragraph, two `Defer:` for one dot | Refused by the grammar, or (two `Defer:`) by K4 |
+| Random writing histories, far past the default 8 seeds | 300 seeds of 60 commits, and 40 of 80: at every prefix the findings equal §11's |
+
+**Combinations**, each through the real CLI on a scratch repository.
+
+| Case | Outcome |
+| --- | --- |
+| A deferral, then the target abandoned, then taken up again | Set aside while abandoned, back when the target returns, as §11.3 says |
+| A dependant retired with a deferral, then revived | Listed as not counted while retired; returns with its age and deferral |
+| `continues` and `assumes` on one target, the quote gone | Two findings. `Checked:` is refused by K3 with a plain fix; after requoting, the `continues` finding remains |
+| The same edge written the long way; removed and added back over two commits | Kept as one instance; a new instance with nothing to review (§11.1) |
+| A quote that matches twice, the sentence relied on removed | No finding, because the quote still occurs. A [question](#questions-for-the-author) |
+| A deferral, then a further change | The finding is no longer hidden, but the report after that commit does not name it. A [question](#questions-for-the-author) |
+
+**Cost, a target with many dependants** (§12.5), history rules and reviews together:
+
+| Dependants × changes | Quoted | Target's size | Time |
+| ---: | --- | ---: | ---: |
+| 300 × 300 | half | 4 KB | 35 ms |
+| 1,000 × 500 | none | 4 KB | 78 ms |
+| 1,000 × 500 | all | 4 KB | 0.2 s |
+| 1,000 × 500 | all | 40 KB | 1.0 s |
+
+**Real writing, and rebases.** `bun dot status` and `review` on the sandbox's history gave one finding (`two-paths` continues `small-first-steps`, revised after it) and one open question, which is what the commits say. With the hooks on, a rebase that rewrote the commit that caused a finding reported it as new again, which is the definition (§11.3, ARCHITECTURE.md §7.6). A rebase that did not left it counted only, and an empty `revisit:` survived a rebase.
+
+**Five lenses.**
+
+- **Change cost.** Tier 3: findings are recomputed on every build. `Checked:`, `Defer:` and K1–K4 are Tier 1, and nothing found here touches them.
+- **Two implementations.** A finding is worded in four places (RV-10). "Which quotes occur" is worked out in `rules.ts` and in `reviews.ts`, and "hidden until its date" in `check.ts` and `status.ts`. The last two pairs agree and are a cleanup, not findings.
+- **Failure.** All of it is read-only. A history that breaks a rule gives no findings, and `status` says why instead of showing old ones.
+- **Edges of input.** Time zones show through in the days printed, which ROADMAP's friction log already holds for Phase 8. A `status` that a kind does not have is refused by C1 before findings are worked out.
+- **Scale.** As above: far under the one-second target at anything like the planned size.
+
 ### Step 3.2: Moments and `history.json`
 
-- [ ] **Look at:** `moments.ts`, `history.ts`, the diff part of `text.ts`. **Spec:** VERSION_CONTROL.md §10, T4, T8; ARCHITECTURE.md §6.7, §13.4.
+- **From Step 3.1:** a finding holds `since`, when the target first differed, and not when it was abandoned ([RV-10](#rv-10-a-finding-is-put-into-words-in-four-places-and-three-get-it-wrong)). A page built from `history.json` could repeat the mistake. Decide whether the data should hold the second date.
+
+- [x] **Look at:** `moments.ts`, `history.ts`, the diff part of `text.ts`. **Spec:** VERSION_CONTROL.md §10, T4, T8; ARCHITECTURE.md §6.7, §13.4.
 - **Question:** Are moments faithful, and is what is written for the pages shaped so that Phase 8 can read it safely?
 - **Try to break:**
   - T4, faithful moments, on a history with moves, bundles and asset changes.
   - Memory and time for word diffs on a large dot revised many times; a binary asset change; a very long line.
   - `history.json` and its diffs are read by pages as untyped JSON. Is there one type that both the writer and the future reader use, so the shape cannot drift? Phase 8 is the moment to settle it, so this step proposes the shape and does not build the pages.
 - **Done when:** every item has an outcome, and the five lens lines are written.
+
+**Result, 2026-12-07, at `86967e4`.** In plain words: moments are faithful. Everything checked against Git itself matched, and nothing here is a finding. Nothing reads `history.json` yet, and a page would find two things missing, which are proposed below for Phase 8. One cost is worth knowing: a large dot largely rewritten is expensive to diff, and every build pays it again. (`text.ts` has no diff part; the word diff is in `moments.ts`.)
+
+**T4 and what is beside it.** The existing T4 test already checks the dots changed, paths, fields and assets against an independent fold. This added the rest, read with `git ls-tree` and `git cat-file`.
+
+| Checked over 60 random writing histories of 60 commits | Count | Mismatches |
+| --- | ---: | ---: |
+| Moments: one per writing commit, in chain order, with Git's committer time and each dot's version | 2,593 | 0 |
+| Word diffs: `same` and `del` give back the old body exactly, `same` and `ins` the new one | 2,468 | 0 |
+| `versions`: each object of each dot with the first commit holding it | 3,095 | 0 |
+| `dots` at `HEAD`; each finding's commits and baseline version | 352; 225 | 0 |
+
+Word diffs also gave back both texts on 60,000 random pairs of awkward text: CRLF, odd spaces, emoji, CJK, combining marks, a NUL and lone surrogates. A one-word change on a 100,000-word line took 11 ms, and a changed binary asset is `mod` with no diff.
+
+**Cost of a word diff** grows with how much changed, not with how long the dot is:
+
+| Words | 5% changed | Half changed | All changed |
+| ---: | ---: | ---: | ---: |
+| 500 | 2 ms | 16 ms | 54 ms |
+| 2,000 | 3 ms | 0.24 s | 1.2 s |
+| 5,000 | 16 ms | 1.6 s | 5.6 s |
+| 10,000 | 64 ms | 6.5 s | 22 s |
+
+**At the planned size** (12,000 commits, 3,650 dots, 10,782 writing commits): the moments take 31 ms, every word diff 0.26 s, and writing `history.json` (6.0 MB) with its 10,782 diff files (7.4 MB) about 2 s. The build and, after each commit, `bun dev` pay that. Parsing `history.json` takes 13 ms.
+
+**Proposed shape for Phase 8** (not built; also in ROADMAP Phase 8):
+
+1. **One reader beside the writer.** `history.ts` gains `readHistory(root)` and `readDiffs(root, sha)`, and a name for `Record<Id, Diff>`. The file names stay private to it, so no page spells a path. It reads once per process, and fails plainly if `parser` is not the running `PARSER_VERSION`.
+2. **A time on every commit a finding names.** `At` gains `at`. Today a finding whose `since` or `baseline` is a maintenance commit has a SHA and no time anywhere in `history.json`, so a page cannot show its age, which §11.3 says runs from `since`. The two lookups the CLI does for the same thing would go.
+3. **No second date for abandonment** (the question from Step 3.1). The moment that abandoned a dot is already in `moments`, as a change of `status` to `abandoned`. Where a maintenance commit did it there is no moment, and a page says "abandoned" without a date.
+4. **Titles are not in a moment.** ARCHITECTURE.md §13.5 titles a feed item with the dots' titles. Decide whether those are the titles at `HEAD`, which pages can read now, or the titles at the time, which a moment would have to hold.
+
+**Five lenses.**
+
+- **Change cost.** Tier 3: `history.json` and the diffs are recomputed on every build and can change shape at any time (§18).
+- **Two implementations.** Moments are made in one place. When pages arrive, the reader belongs beside the writer (proposal 1).
+- **Failure.** Diffs are written first, `history.json` is renamed into place and stale diffs go last; a chain that breaks a rule leaves neither. Two writers at once ran clean three times at the planned size.
+- **Edges of input.** As above: awkward text, binary assets, a very long line, moves, a file becoming a bundle, overrides.
+- **Scale.** As above. The one sharp edge is the word diff of a large rewrite.
 
 ## Pass 4: Build, content and site
 
@@ -941,6 +1023,34 @@ Three places where a failure of Git is not reported as what happened. Every one 
 **Fixed, 2026-12-07, as proposed.** In [git.ts](src/lib/history/git.ts): a header that claims more than a buffer can hold (`buffer.constants.MAX_LENGTH`, 4 GiB in Bun) rejects the reads with "`<sha>` is `<n>` bytes, more than the object reader can hold" and stops Git; the `data` handler's body is wrapped in one `try`/`catch` that rejects the reads with whatever was thrown; and a process killed by a signal says "killed by SIGKILL", where `run` also no longer lets a signal count as an exit code. In [repository.ts](src/lib/history/repository.ts): "is missing or unreadable in this clone", with `git cat-file -t <sha>` and `git fsck`. Spec: VERSION_CONTROL.md §12.2. Three tests that matched "is not in this clone" now match the new words.
 - *Tests.* `tests/history/git.test.ts` (a signal on the reader and on `run`, two oversized headers, and the exit-code wording kept) and `tests/history/repository.test.ts` (a loose blob overwritten with garbage). All but the exit-code pin fail without the fix.
 
+### RV-10 A finding is put into words in four places, and three get it wrong
+
+**Step 3.1 · Tier 3 · Fixed with Pass 3, 2026-12-07**
+
+A finding says whether its target was abandoned (`withdrawn`) and when the target first differed (`since`). It does not say when it was abandoned. Four places turn it into a sentence, each choosing its own facts. [check.ts](src/lib/check.ts#L312) · [status.ts](src/lib/authoring/status.ts#L113) · [change.ts](src/lib/authoring/change.ts#L91) · [writing.ts](scripts/writing.ts#L144) · [ARCHITECTURE.md §7.7](ARCHITECTURE.md#77-actionable-findings)
+
+| Where the author reads it | What it says of an abandoned target | Evidence |
+| --- | --- | --- |
+| `post-commit` | "which has been abandoned". Right | By reading |
+| `bun dot status` | "`premise` was abandoned on 2026-03-10", for a dot changed on 10 March and abandoned on 20 May | Run |
+| `bun dot review` | "which was abandoned on 2026-03-10", the same | Run |
+| The question `revise` asks at a terminal | "which has changed since `claim` last looked at it", for a dot whose text had not changed at all | Run, through `revise` with scripted answers |
+
+**A correction.** Step 3.1 first listed a second fault here: `status` and `review` print a commit's UTC day while "today" is local. That was a mistake of this review. ROADMAP's friction log already records it and moves it to Phase 8, Step 8.1, to decide once for the site and the CLI, so it is a standing decision ([register of intent](#the-register-of-intent)) and not part of this finding.
+
+By reading, the group header in `status` has a related weakness: it says "abandoned" if any finding in the group is, beside the earliest `since` of all of them.
+
+**Why it is real and matters.** Abandoning a dot after hedging it first is ordinary writing, and the review queue is where the author decides what to do about it. A wrong date sends them to the wrong commit, and "has changed" invites "yes, it still holds" about a premise that was withdrawn. Nothing is stored wrongly: the findings themselves are right.
+
+**The pattern.** The same fact worked out in more than one place. Only one of the four states what a finding holds and no more.
+
+**Fix at a shared function.** One function puts a finding into words, and the four use it. It says "abandoned" whenever `withdrawn`, and gives a date only with the words that are true of it ("has differed since"). Not lower, because correcting two sentences leaves the question `revise` asks and the next surface, the site's, free to differ. If the author wants the day a target was abandoned, that is a field in the derivation and Step 3.2's to decide.
+
+**If nothing is done.** The queue goes on giving a wrong day for some abandoned dots.
+
+**Fixed, 2026-12-07, with Pass 3.** `happenedTo` in [check.ts](src/lib/check.ts) says what happened to a finding's target, and the four surfaces use it. With a day: "has been abandoned, and has differed since 2026-03-10", or "has changed since 2026-03-10". Without one: "has been abandoned", or "has changed since `claim` last looked at it". How a day is worked out is unchanged. Spec: ARCHITECTURE.md §8.6.
+- *Tests.* `status.test.ts` and `review.test.ts` expect the new words, and `revise.test.ts` asks about an abandoned target through `revise` with scripted answers, which fails without the fix.
+
 ## Looked at and dismissed
 
 One row for each worry that failed the first two questions. The reason is kept so it is not raised again.
@@ -979,6 +1089,20 @@ One row for each worry that failed the first two questions. The reason is kept s
 | 2.3 | An older Git misreads a repository | §20.1 already limits the versions. With a Git without `show-ref --exists` (emulated), an empty repository fails loudly with Git's usage text, and one without `--show-object-format` (emulated) fails loudly with odd words. Neither gives a verdict. The partial-clone half could not be run here. No code checks the Git version, which is a choice and not a defect for one author on a current Git |
 | 2.3 | Git's text in another locale changes a verdict | The engine parses only machine output (`rev-parse`'s three lines, `symbolic-ref`'s name, exit codes, framing), and this machine's Git has no translation to try. Step 2.1 ran a German locale with the same verdict |
 | 2.3 | A reftable repository, grafts, a replace ref or a linked worktree changes a verdict | Each gave the plain repository's verdict, and an empty reftable repository an empty chain |
+| 3.1 | The oracle hides bugs in what it shares with the code (`parse`, `norm`, edge reading, classification) | Each shared piece was checked against the spec's wording on its own, and 340 random histories agreed at every prefix |
+| 3.1 | An edge removed and added back, or rewritten, in one commit loses or keeps the wrong baseline | Edges are compared as §5 compares them, so a rewrite keeps the instance. Removal over two commits starts a new one, which §11.1 intends |
+| 3.1 | A deferral is lost when the target is abandoned and revived, or the dependant retired | It was set aside and came back, and a retired dependant returned with its age, as §11.3 says |
+| 3.1 | `continues` and `assumes` on one target cannot be answered apart | One `Checked:` covers both by §11.1, K3 refuses it while a quote no longer matches and says what to do, and after requoting the other finding is still there to answer |
+| 3.1 | A target with many dependants makes the fold slow | 35 ms at 300 dependants and 300 changes. A second needs 1,000 quoting dependants of a 40 KB dot that changed 500 times |
+| 3.1 | A rebase reports an old finding as new | It is new by definition: its `since` is a commit the rebase made (§11.3, ARCHITECTURE.md §7.6) |
+| 3.1 | "Frontmatter other than `status` is excluded" means a question being answered should raise a finding | The bullets and the plain words of §11.2 name abandonment only, and the code does that |
+| 3.1 | "Which quotes occur" and "hidden until its date" are each written twice | Each pair agrees, and the random histories compare the first. A cleanup for when the files are next touched |
+| 3.1 | `status` and `review` print UTC days | Already in ROADMAP's friction log, moved to Phase 8, Step 8.1. Listed in RV-10 by mistake and taken out |
+| 3.2 | The word diff of a large rewrite slows every build, because diffs are computed again each time | Real, and not yet relevant: the sandbox's dots average about 50 words, where the cost is nothing, and a second needs about 2,000 words wholly rewritten. In "Re-review triggers", with the two ways to fix it |
+| 3.2 | Writing 10,782 diff files on every build and every commit under `bun dev` is too slow | About 2 s at the planned size, after the checks, with no target it breaks |
+| 3.2 | A word diff loses or invents text on odd input, so a moment page would misquote | Both texts came back exactly from 60,000 awkward pairs and 2,468 real ones |
+| 3.2 | Two writers of `.generated/` at once break each other | Clean in three overlapping runs. By reasoning, one's sweep can remove the other's temporary file, a window one file wide, and the next run repairs it |
+| 3.2 | A file becoming a bundle is recorded as a move | Both paths are recorded exactly. What a page calls it is Phase 8's wording |
 
 ## Questions for the author
 
@@ -989,6 +1113,15 @@ Decisions recorded on 2026-12-07.
 | Should frontmatter accept unused YAML anchors? | Yes. Align the architecture and the parser specification. | Docs and a regression test. The existing reader already accepts these values. [VERSION_CONTROL.md §5](VERSION_CONTROL.md#5-definitions) |
 | Should scoped or marked spellings of known writing kinds count as near misses? | Yes. For example, reject `revise(scope):` and `revise!:` without requiring a trailer to detect them. | A classification change before go-live. The local refs contain no such subjects. A later change could require overriding an accepted historical commit. [VERSION_CONTROL.md §7.4](VERSION_CONTROL.md#74-classification) |
 | Should the frontmatter depth check count the mappings inside flow sequence pairs? | Yes. Enforce the documented depth of 32 on all collection forms. | A parser change and a new reading. The sandbox chain passes the stricter check. Any later rejection of a previously accepted blob could require an override. [RV-02](#rv-02-the-depth-check-misses-implicit-mappings) |
+
+### Open, from Step 3.1
+
+Both follow the spec as written. Each asks whether the spec is what the author wants in real writing.
+
+| Question | What happens now | The choice |
+| --- | --- | --- |
+| Is "the quote still occurs somewhere in the body" the test you want? | `quote: "scarce"` on "Attention is scarce. Time is scarce." raises nothing when the first sentence becomes "Attention is plentiful". Likewise a passage kept inside a sentence that now qualifies or denies it. ARCHITECTURE.md §3.4 says edits elsewhere stay quiet | Leave it and quote whole sentences; or have G6 or the CLI warn when a new quote occurs twice or is very short. A warning is cheap and can be added at any time; refusing would tighten a permanent rule |
+| Should the report after a commit name a finding whose deferral that commit set aside? | You defer, then change the premise again. The report goes from "1 finding outstanding, 1 of them deferred" to "1 finding outstanding" and names nothing. ARCHITECTURE.md §7.4 says a later change "raises a new finding"; VERSION_CONTROL.md §11.3 calls one new only when its `since` is in the report's commits | Name it in the report (derived, changeable at any time), or reword §7.4 to "is no longer hidden" |
 
 ### Decided by default while fixing Pass 2, 2026-12-07
 
@@ -1004,6 +1137,7 @@ The author asked for Pass 2's fixes before Step 3.1. Three of them had a choice 
 
 What to look at again, and when:
 
+- **When a dot of a few thousand words is largely rewritten, or a build is noticeably slower:** word diffs (Step 3.2). Either keep each by its two blobs, as other values derived from blobs are kept, or give `diffWordsWithSpace` a fixed `maxEditLength` and record a larger change as one removal and one insertion.
 - **After Phase 8:** the pages, the shape `history.json` is read in, backlinks, the feed, and anything the design adds to the content rules (Steps 3.2, 4.2, 4.3).
 - **Before Phase 10:** Pass 1's list, against any change to the permanent surface since it was signed off, and the repository setup checklist for the real repository (ROADMAP.md).
 - **After any change to a tier 1 file** (the message grammar, a history rule, `parse`, the edge syntax): Step 1.5's list.
