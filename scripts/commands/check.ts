@@ -4,7 +4,7 @@
 // (VERSION_CONTROL.md §14).
 import { existsSync } from "node:fs";
 import { text } from "node:stream/consumers";
-import { renderReport, renderVerdict } from "@/lib/check";
+import { renderReport, renderRuleCode, renderVerdict } from "@/lib/check";
 import type { Git } from "@/lib/history/git";
 import { GitError } from "@/lib/history/git";
 import { HistoryError } from "@/lib/history/repository";
@@ -54,6 +54,11 @@ const prePush = async (context: Context) => {
       console.error(
         `[dot] Push stopped: the build would reject ${names.join(" and ")}.\n\n${renderVerdict(verdict)}\n`
       );
+    } else if (renderRuleCode(verdict) !== "") {
+      // Not a reason to stop it: the rule code may be half edited for
+      // something else. But the push is about to pass on rules the build
+      // will not use.
+      console.error(`${renderRuleCode(verdict)}\n`);
     }
   }
   return code;
@@ -117,13 +122,16 @@ async function report(
     );
     return OK;
   }
-  const said = renderReport(
-    verdict,
-    window ?? new Set(verdict.head ? [verdict.head] : []),
-    context.today
-  );
-  if (said !== "") {
-    console.error(said);
+  const said = [
+    renderReport(
+      verdict,
+      window ?? new Set(verdict.head ? [verdict.head] : []),
+      context.today
+    ),
+    renderRuleCode(verdict),
+  ].filter((block) => block !== "");
+  if (said.length > 0) {
+    console.error(said.join("\n\n"));
   }
   return OK;
 }

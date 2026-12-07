@@ -12,7 +12,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Verdict } from "@/lib/check";
-import { checkChain } from "@/lib/check";
+import { checkChain, renderRuleCode } from "@/lib/check";
 import type { Caches } from "@/lib/history/cache";
 import { decodeCommit } from "@/lib/history/commit";
 import type { Git } from "@/lib/history/git";
@@ -163,11 +163,15 @@ async function headOf(git: Git): Promise<string | undefined> {
  * Why a commit was not made, for a person: what was checked is a commit that
  * Git has not made, so its short SHA names nothing to look for.
  */
-export function renderRefusal({ head, problems }: Verdict): string {
+export function renderRefusal(verdict: Verdict): string {
+  const { head, problems } = verdict;
   return [
     "[dot] Nothing was committed: the build would reject this commit.",
     renderProblems(problems, { tip: head, unmade: head }),
-  ].join("\n\n");
+    renderRuleCode(verdict),
+  ]
+    .filter((block) => block !== "")
+    .join("\n\n");
 }
 
 /**

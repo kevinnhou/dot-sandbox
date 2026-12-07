@@ -15,6 +15,7 @@ import { check } from "./history/check";
 import type { Extraction } from "./history/extract";
 import { extract } from "./history/extract";
 import type { Git } from "./history/git";
+import { GitError } from "./history/git";
 import type { Problem } from "./history/problems";
 import { code, list, renderProblems, SHORT_SHA } from "./history/problems";
 import type { Finding } from "./history/reviews";
@@ -38,6 +39,13 @@ export interface Verdict {
   history: Checked;
   /** Every problem: the history's, commit by commit, then the tip's content. */
   problems: Problem[];
+  /**
+   * The files of the rule code (RULE_CODE) that differ between the working
+   * tree and the commit checked. The rules that reached this verdict are the
+   * working tree's, and the build judges a commit by the commit's own (T9),
+   * so it can disagree wherever this is not empty.
+   */
+  ruleCode: string[];
   /** How long each stage took, in milliseconds, for the debug switch. */
   stages: { ms: number; name: string }[];
   /** The commits that changed dots without making a moment, in chain order. */
@@ -106,6 +114,52 @@ export function projectRoot(from: string): string | undefined {
 }
 
 /**
+ * What the rules are made of: the folders and files whose code, run from the
+ * working tree, reaches the verdict. The content rules are code too, so a
+ * component, the schema or the body reader is judged by the working tree's
+ * copy (VERSION_CONTROL.md §14). A test holds every module the checker imports
+ * to this list.
+ */
+export const RULE_CODE = [
+  "src/lib",
+  "src/mdx",
+  "package.json",
+  "bun.lock",
+] as const;
+
+/**
+ * The files of the rule code that the working tree holds differently from
+ * `tip`'s commit, staged or not. None where there is no tip or no working
+ * tree, which has no rule code of its own to differ.
+ */
+async function ruleCodeDiffering(
+  git: Git,
+  tip: string | undefined
+): Promise<string[]> {
+  if (tip === undefined) {
+    return [];
+  }
+  try {
+    const { stdout } = await git.run([
+      "--no-optional-locks",
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      tip,
+      "--",
+      ...RULE_CODE.map((path) => `:(top,literal)${path}`),
+    ]);
+    return stdout.split("\0").filter((path) => path !== "");
+  } catch (error) {
+    if (error instanceof GitError) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+/**
  * Checks the chain that ends at the commit `tip` names, or at HEAD. `caches`
  * only make it quicker: the verdict is the same without them (T7).
  */
@@ -129,14 +183,16 @@ export async function checkChain(
   );
   await analyses?.save();
   const problems = [...history.problems, ...content];
+  const head = extraction.chain.at(-1)?.sha;
   return {
     commits: extraction.chain.length,
     dots: history.snapshot.size,
     extraction,
     findings: problems.length === 0 ? history.findings : undefined,
-    head: extraction.chain.at(-1)?.sha,
+    head,
     history,
     problems,
+    ruleCode: await ruleCodeDiffering(git, head),
     stages,
     unwritten: history.unwritten,
   };
@@ -147,13 +203,9 @@ export async function checkChain(
  * only HEAD was checked, or else every problem and how to correct the commits
  * they are in.
  */
-export function renderVerdict({
-  commits,
-  dots,
-  findings = [],
-  head,
-  problems,
-}: Verdict): string {
+export function renderVerdict(verdict: Verdict): string {
+  const { commits, dots, findings = [], head, problems } = verdict;
+  const note = renderRuleCode(verdict);
   if (problems.length === 0) {
     if (commits === 0) {
       return "No commits yet, so there is nothing to check.";
@@ -167,14 +219,37 @@ export function renderVerdict({
             `${count(counted.length, "finding")} outstanding${deferred > 0 ? `, ${deferred} of them with a deferral on record` : ""}.`,
           ]
         : []),
+      ...(note === "" ? [] : ["", note]),
     ].join("\n");
   }
   const where = new Set(problems.map((problem) => problem.commit)).size;
   return [
     renderProblems(problems, { tip: head }),
     `${count(problems.length, "problem")} in ${count(where, "commit")}. ${CORRECTING}`,
+    ...(note === "" ? [] : [note]),
   ].join("\n\n");
 }
+
+/**
+ * What a verdict adds when the rules that reached it are not the commit's: the
+ * files of the rule code that differ, and why it matters. Empty when none do.
+ * Every door that gives a verdict gives this beside it, passing or not.
+ */
+export function renderRuleCode({ ruleCode }: Verdict): string {
+  if (ruleCode.length === 0) {
+    return "";
+  }
+  const shown = ruleCode.slice(0, SHOWN_FILES);
+  const more = ruleCode.length - shown.length;
+  const files =
+    more > 0
+      ? `${shown.map(code).join(", ")} and ${count(more, "more file")}`
+      : list(shown);
+  return `[dot] The rules that judged this are the ones in your working tree, and ${files} ${ruleCode.length === 1 ? "differs" : "differ"} from the commit's. The build judges a commit by the commit's own rules, so it may not agree. Commit the change first, or check again once it is committed.`;
+}
+
+/** How many files the note on the rule code names. */
+const SHOWN_FILES = 3;
 
 /** History is what is committed, so edits not yet committed are not read. */
 const UNCOMMITTED = "Changes not yet committed are not checked.";

@@ -6,6 +6,7 @@ import {
   renderDifference,
   renderRefusal,
 } from "@/lib/authoring/commit";
+import { renderRuleCode } from "@/lib/check";
 import type { Deferral, Draft } from "@/lib/history/message";
 import { compose, DATE_FORM } from "@/lib/history/message";
 import { malformed, SHORT_SHA } from "@/lib/history/problems";
@@ -183,6 +184,10 @@ export async function commitWriting(
   );
   if (made.report !== "") {
     console.error(made.report.trimEnd());
+  }
+  const rules = renderRuleCode(made.verdict);
+  if (rules !== "") {
+    console.error(`\n${rules}`);
   }
   if (made.differs.length > 0) {
     console.error(`\n${renderDifference(made)}`);

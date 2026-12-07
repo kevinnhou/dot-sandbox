@@ -11,7 +11,8 @@ import type { TestRepo } from "../helpers/repo";
 import { cloneRepo, createRepo, writeHostileSettings } from "../helpers/repo";
 
 /**
- * What --debug adds: the Git processes, what the caches spared, then each
+ * What --debug adds: the Git processes (the two that read history, and the
+ * one that compares the rule code, §14), what the caches spared, then each
  * stage's time. The first run finds nothing in them, and the second all. Of
  * the two texts only the one at HEAD has its body read.
  */
@@ -21,7 +22,7 @@ const debugReport = (
   bodies: { computed: number; found: number }
 ) =>
   new RegExp(
-    `^Git processes: 2\\n {2}git rev-parse .* HEAD\\n {2}git cat-file --batch\\nCache, bodies' uses: ${bodies.found} found, ${bodies.computed} computed\\nCache, commits' facts: ${found} found, ${computed} computed\\nCache, texts' readings: ${found} found, ${computed} computed\\nStages, for a chain of 2 commits:\\n {2}read Git +\\d+\\.\\d ms\\n {2}history rules +\\d+\\.\\d ms\\n {2}content rules +\\d+\\.\\d ms\\n$`,
+    `^Git processes: 3\\n {2}git rev-parse .* HEAD\\n {2}git cat-file --batch\\n {2}git --no-optional-locks diff .*\\nCache, bodies' uses: ${bodies.found} found, ${bodies.computed} computed\\nCache, commits' facts: ${found} found, ${computed} computed\\nCache, texts' readings: ${found} found, ${computed} computed\\nStages, for a chain of 2 commits:\\n {2}read Git +\\d+\\.\\d ms\\n {2}history rules +\\d+\\.\\d ms\\n {2}content rules +\\d+\\.\\d ms\\n$`,
     "u"
   );
 
