@@ -22,9 +22,9 @@ import { check } from "@/lib/history/check";
 import type { Extraction } from "@/lib/history/extract";
 import { extract } from "@/lib/history/extract";
 import type { Facts } from "@/lib/history/facts";
-import { readersFingerprint } from "@/lib/history/fingerprint";
 import type { Git, ObjectReader } from "@/lib/history/git";
 import { openGit } from "@/lib/history/git";
+import { readersIdentity } from "@/lib/history/identity";
 import type { Reading } from "@/lib/history/reading";
 import { HistoryError } from "@/lib/history/repository";
 import { PARSER_VERSION } from "@/lib/history/version";
@@ -119,7 +119,7 @@ async function hold(
   dir: string
 ): Promise<void> {
   const stamp = {
-    fingerprint: await readersFingerprint(),
+    fingerprint: readersIdentity() ?? "",
     parser: PARSER_VERSION,
   };
   const facts = await Cache.open<Facts>(join(dir, "facts.json"), stamp);

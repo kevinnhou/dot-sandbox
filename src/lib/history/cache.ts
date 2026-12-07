@@ -10,14 +10,14 @@
 //   {"parser":5,"fingerprint":"…","digest":"…"}
 //   {"<sha>": <value>, …}
 //
-// The header names the readers that filled it and holds a digest of the
-// entries, so that damage which still reads as JSON, such as a changed byte,
-// is found as truncation is.
+// The header names the readers that filled it (their identity, from
+// identity.ts) and holds a digest of the entries, so that damage which still
+// reads as JSON, such as a changed byte, is found as truncation is.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Facts } from "./facts";
-import { readersFingerprint } from "./fingerprint";
+import { readersIdentity } from "./identity";
 import type { Reading } from "./reading";
 import { PARSER_VERSION } from "./version";
 
@@ -47,12 +47,16 @@ export class Cache<V> implements Memo<V> {
   hits = 0;
   misses = 0;
   private readonly entries: Map<string, V>;
-  private readonly file: string;
-  private readonly stamp: Stamp;
+  private readonly file: string | undefined;
+  private readonly stamp: Stamp | undefined;
   /** How many values were added since the file was last written. */
   private added = 0;
 
-  private constructor(file: string, stamp: Stamp, entries: Map<string, V>) {
+  private constructor(
+    file: string | undefined,
+    stamp: Stamp | undefined,
+    entries: Map<string, V>
+  ) {
     this.entries = entries;
     this.file = file;
     this.stamp = stamp;
@@ -61,6 +65,14 @@ export class Cache<V> implements Memo<V> {
   /** The cache that `file` holds, or an empty one if it cannot be used. */
   static async open<T>(file: string, stamp: Stamp): Promise<Cache<T>> {
     return new Cache(file, stamp, await load<T>(file, stamp));
+  }
+
+  /**
+   * A cache that starts empty and writes nothing, for readers whose identity
+   * is not known (identity.ts): it only costs time.
+   */
+  static none<T>(): Cache<T> {
+    return new Cache<T>(undefined, undefined, new Map());
   }
 
   get size(): number {
@@ -89,7 +101,7 @@ export class Cache<V> implements Memo<V> {
    * only costs time, so a failure is left unreported.
    */
   async save(): Promise<void> {
-    if (this.added === 0) {
+    if (this.added === 0 || !(this.file && this.stamp)) {
       return;
     }
     this.added = 0;
@@ -142,16 +154,25 @@ export interface Caches {
 /** Where the build keeps them (§13), from the project's root. */
 export const CACHE_DIR = ".next/cache/dot";
 
-/** The caches in `dir`, filled by the readers running now. */
+/**
+ * The caches in `dir`, filled by the readers running now. Where those readers
+ * cannot be identified, the caches are empty and stay so.
+ */
 export async function openCaches(dir: string): Promise<Caches> {
-  const stamp = {
-    fingerprint: await readersFingerprint(),
-    parser: PARSER_VERSION,
-  };
-  const [facts, blobs] = await Promise.all([
-    Cache.open<Facts>(join(dir, "facts.json"), stamp),
-    Cache.open<Reading>(join(dir, "blobs.json"), stamp),
-  ]);
+  const fingerprint = readersIdentity();
+  const [facts, blobs] =
+    fingerprint === undefined
+      ? [Cache.none<Facts>(), Cache.none<Reading>()]
+      : await Promise.all([
+          Cache.open<Facts>(join(dir, "facts.json"), {
+            fingerprint,
+            parser: PARSER_VERSION,
+          }),
+          Cache.open<Reading>(join(dir, "blobs.json"), {
+            fingerprint,
+            parser: PARSER_VERSION,
+          }),
+        ]);
   return {
     blobs,
     facts,

@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Analysis } from "./content/body";
 import { checkContent } from "./content/check";
-import { bodyFingerprint } from "./content/fingerprint";
+import { bodyIdentity } from "./content/identity";
 import type { Caches } from "./history/cache";
 import { CACHE_DIR, Cache, openCaches } from "./history/cache";
 import type { Checked, Unwritten } from "./history/check";
@@ -56,12 +56,15 @@ export interface ProjectCaches extends Caches {
 
 /** The caches in `dir`, filled by the readers running now. */
 export async function openProjectCaches(dir: string): Promise<ProjectCaches> {
+  const fingerprint = bodyIdentity();
   const [history, analyses] = await Promise.all([
     openCaches(dir),
-    Cache.open<Analysis>(join(dir, "bodies.json"), {
-      fingerprint: bodyFingerprint(),
-      parser: PARSER_VERSION,
-    }),
+    fingerprint === undefined
+      ? Cache.none<Analysis>()
+      : Cache.open<Analysis>(join(dir, "bodies.json"), {
+          fingerprint,
+          parser: PARSER_VERSION,
+        }),
   ]);
   return {
     ...history,

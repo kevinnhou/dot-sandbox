@@ -554,7 +554,7 @@ The history build records every version of every dot at every commit on the chai
 
 ### 6.9 Incremental processing
 
-Caching is specified in VERSION_CONTROL.md §13. Caches are keyed by object SHA and parser version, and each cache file records the fingerprint of the readers that filled it, so a cache hit always equals recomputation. Rules and findings are recomputed on every build.
+Caching is specified in VERSION_CONTROL.md §13. Caches are keyed by object SHA and parser version, and each cache file records the identity of the readers that filled it (a digest of their source and of the packages' versions), so a cache hit always equals recomputation. Rules and findings are recomputed on every build.
 
 The build fails if any commit or tree on the chain is missing, which covers shallow clones (VERSION_CONTROL.md §12.2).
 

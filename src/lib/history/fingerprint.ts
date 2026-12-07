@@ -1,9 +1,9 @@
 // The readers' fingerprint (VERSION_CONTROL.md §13): a digest of what parse,
 // normalisation, edge extraction and fact extraction return on fixed inputs
-// that use every field of what the caches hold. A cache file records it, so
-// a change to a reader, or to the shape of what it returns, never loads
-// stale values; and a test compares it with the newest reading in
-// version.ts, so such a change also needs a new reading.
+// that use every field of what the caches hold. It no longer stamps a cache
+// file, which identity.ts does by digesting the readers' source. A test
+// compares it with the newest reading in version.ts, so that a change to what
+// a reader returns is recorded with a new reading.
 import { createHash } from "node:crypto";
 import { decodeCommit } from "./commit";
 import type { Facts } from "./facts";
