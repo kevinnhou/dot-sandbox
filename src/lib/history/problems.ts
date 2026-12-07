@@ -694,7 +694,7 @@ export const content = {
     name: string
   ): Violation {
     return {
-      fix: "Add the component to `src/mdx/` and commit it before the dot that uses it, or write HTML elements, which need nothing.",
+      fix: "Add the component to `src/mdx/` and commit it before the dot that uses it, or write Markdown, which needs nothing.",
       ids: [id],
       problem: `In ${code(path)} at ${position(place)}, ${code(`<${name}>`)} is not a component the site has.`,
       rule: "C3",

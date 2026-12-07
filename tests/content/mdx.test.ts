@@ -1,6 +1,6 @@
 // C3 (ARCHITECTURE.md §15.3): every body is MDX that keeps the content rules
-// of §2.6: no imports, exports or computation, props that are plain data, and
-// only HTML elements and the components the site has.
+// of §2.6: no imports, exports or computation, props that are plain data, no
+// HTML elements, and only the components the site has.
 import { describe, expect, test } from "bun:test";
 import { analyse } from "@/lib/content/body";
 import { contentProblems, withBody } from "../helpers/content";
@@ -12,13 +12,13 @@ const body = (text: string, components: ReadonlySet<string> = PLOT) =>
   contentProblems([{ "dots/a.mdx": withBody(text) }], { components });
 
 describe("C3", () => {
-  test("accepts Markdown, HTML, comments in braces and registered components with plain-data props", async () => {
+  test("accepts Markdown, comments in braces and registered components with plain-data props", async () => {
     expect(
       await body(
         [
           "# A heading",
           "",
-          "Some *emphasis*, a `code span`, <b>bold HTML</b> and a comment {/* kept out */}.",
+          "Some *emphasis*, a `code span`, `<b>` in code and a comment {/* kept out */}.",
           "",
           "<>A fragment</>",
           "",
@@ -99,6 +99,23 @@ describe("C3", () => {
     ]);
   });
 
+  test("rejects an HTML element, whatever its name and attributes", async () => {
+    const says = (column: number, name: string) =>
+      `C3 In \`dots/a.mdx\` at line 6, column ${column}, \`<${name}>\` is an HTML element, and dot files have none.`;
+    // `<margin>` is `<Margin>` mistyped. What an element holds is not judged.
+    expect(
+      await body(
+        'A <b style="color: red">x</b> <script /> <margin p={fn()} /> <my-tag />\n'
+      )
+    ).toEqual([
+      says(3, "b"),
+      says(31, "script"),
+      says(42, "margin"),
+      says(62, "my-tag"),
+    ]);
+    expect(await body("<div>\n\nText.\n\n</div>\n")).toEqual([says(1, "div")]);
+  });
+
   test("rejects a component the site does not have, however it is written", async () => {
     expect(
       await body("<Margin>ok</Margin> <Aside /> <Parts.Member /> <ns:name />\n")
@@ -143,17 +160,17 @@ describe("a body's reading", () => {
 
   test("lists what it uses and links to, and nothing else", () => {
     expect(
-      analyse(
-        '<Plot points={[1]} /> [a](/x) <b>text</b> <img src="p.svg" />',
-        1
-      )
+      analyse('<Plot points={[1]} /> [a](/x) <>text</> <Plot src="p.svg" />', 1)
     ).toEqual({
       issues: [],
       links: [
         { column: 23, line: 1, url: "/x" },
-        { column: 48, line: 1, url: "p.svg" },
+        { column: 47, line: 1, url: "p.svg" },
       ],
-      uses: [{ column: 1, line: 1, name: "Plot" }],
+      uses: [
+        { column: 1, line: 1, name: "Plot" },
+        { column: 41, line: 1, name: "Plot" },
+      ],
     });
   });
 

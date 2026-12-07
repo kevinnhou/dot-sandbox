@@ -229,11 +229,12 @@ Content rules:
 - Variables, function calls and arrow functions in props are disallowed.
 - Inline computation such as `{new Date().getFullYear()}` is disallowed.
 - Logic lives in components; content supplies data.
-- Only HTML elements and registered components are used. A comment in braces, `{/* … */}`, is allowed because it computes nothing.
+- A body is Markdown and registered components. It has no HTML elements, the tags with lowercase names: what an element or its attributes do is decided when the page is rendered, which no check reaches, so what Markdown cannot say is a component.
+- A comment in braces, `{/* … */}`, is allowed because it computes nothing.
 - Syntax-tree validation enforces these restrictions (C3, §15.3).
 - Relationships are not encoded in MDX. Typed relationships are frontmatter; links in the body are References.
 
-Assets live in the dot’s bundle and are referenced by a relative path, from Markdown or from the `src` or `href` of a component or element: `![A sketch](sketch.svg)` in `two-paths` names `sketch.svg` beside its `index.mdx`. The build serves them at `/<id>/<path>` and turns each relative address into that one, because a browser would resolve `sketch.svg` on the page `/two-paths` to `/sketch.svg`. A relative address that names no file in the bundle fails the build (C2). Plain Markdown is how images are written; a component is for what Markdown cannot say. No asset is named `index` (VERSION_CONTROL.md §5). They are part of the dot’s version (VERSION_CONTROL.md §16) and an editorial commit for the dot can add, change or remove them. A component is site code: it is committed before the first dot that uses it.
+Assets live in the dot’s bundle and are referenced by a relative path, from Markdown or from the `src` or `href` of a component: `![A sketch](sketch.svg)` in `two-paths` names `sketch.svg` beside its `index.mdx`. The build serves them at `/<id>/<path>` and turns each relative address into that one, because a browser would resolve `sketch.svg` on the page `/two-paths` to `/sketch.svg`. A relative address that names no file in the bundle fails the build (C2). Plain Markdown is how images are written; a component is for what Markdown cannot say. No asset is named `index` (VERSION_CONTROL.md §5). They are part of the dot’s version (VERSION_CONTROL.md §16) and an editorial commit for the dot can add, change or remove them. A component is site code: it is committed before the first dot that uses it.
 
 The component set grows when actual content needs it. Existing component meanings are part of the content format; removal or incompatible changes require migrating current dots.
 
@@ -1171,7 +1172,7 @@ The content rules apply to the dots at `HEAD`. Like the rules in VERSION_CONTROL
 
 - **C1.** Every dot's frontmatter satisfies the schema (§14.2).
 - **C2.** Every address in a body that could be a dot's names something that exists at `HEAD`. One whose first path segment is an id names a dot at `HEAD`, and when a path follows, a file in that dot's bundle other than `index.mdx`. A relative address names a file in the bundle of the dot it is written in, so a dot that is a single file has none. By H2 no other address can look like that, so a link to another site, to a page under `/-/`, to a file such as `/feed.xml` or to a place in the same page is not checked. Addresses are those of Markdown links, images and definitions, and the `src` and `href` of an element or component, written in quotes or in braces as a string or a template with nothing computed in it. An `src` or `href` that holds anything else breaks C3, because nothing could check or rewrite it.
-- **C3.** Every body is MDX that keeps the content rules in §2.6: no imports, exports or computation, props that are plain data, and only HTML elements and the components the site has. A body that is not valid MDX breaks it too, so that the check finds what the compiler would.
+- **C3.** Every body is MDX that keeps the content rules in §2.6: no imports, exports or computation, props that are plain data, no HTML elements and only the components the site has. A body that is not valid MDX breaks it too, so that the check finds what the compiler would.
 
 Findings never fail the build (§8.5).
 

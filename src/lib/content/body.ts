@@ -23,7 +23,7 @@ export interface Link extends Place {
   url: string;
 }
 
-/** A component the body uses; HTML elements are not listed. */
+/** A component the body uses. */
 export interface Use extends Place {
   name: string;
 }
@@ -142,8 +142,8 @@ export function referencesIn(node: Node, first: number): Reference[] {
 
 /**
  * What a body uses, and every way it breaks a content rule that does not
- * depend on the rest of the site: no imports or exports, no computation, and
- * props that are plain data (§2.6).
+ * depend on the rest of the site: no imports or exports, no computation, no
+ * HTML elements, and props that are plain data (§2.6).
  */
 export function analyse(body: string, firstLine: number): Analysis {
   const analysis: Analysis = { issues: [], links: [], uses: [] };
@@ -190,9 +190,18 @@ function elementIssues(
   analysis: Analysis
 ): void {
   const { name } = element;
-  // A component is written with a capital or as `Parts.Member`; the rest are HTML.
-  if (name !== null && !HTML.test(name)) {
-    analysis.uses.push({ ...placeOf(element, firstLine), name });
+  // A fragment has no name.
+  if (name !== null) {
+    const at = placeOf(element, firstLine);
+    // Nothing more is said of an element that cannot be there at all.
+    if (HTML.test(name)) {
+      analysis.issues.push({
+        ...at,
+        says: `\`<${name}>\` is an HTML element, and dot files have none`,
+      });
+      return;
+    }
+    analysis.uses.push({ ...at, name });
   }
   for (const attribute of element.attributes) {
     const at = placeOf(attribute.position ? attribute : element, firstLine);
@@ -222,7 +231,10 @@ function elementIssues(
   }
 }
 
-/** A lowercase name with no `.` or `:` is an HTML element. */
+/**
+ * A lowercase name with no `.` or `:` is an HTML element; a component is
+ * written with a capital or as `Parts.Member`.
+ */
 const HTML = /^[a-z][^.:]*$/u;
 
 const isElement = (node: Node): node is Element =>

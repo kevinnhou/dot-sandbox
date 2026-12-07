@@ -18,15 +18,21 @@ const SITE = {
   "dots/two/sketch.svg": "<svg/>",
 };
 
+/** Components that take addresses, as the site might have. */
+const COMPONENTS = new Set(["Figure", "More"]);
+
 /** The problems when `dots/main/index.mdx`, a bundle, has this body. */
 const inBundle = (body: string) =>
-  contentProblems([
-    {
-      ...SITE,
-      "dots/main/index.mdx": withBody(body),
-      "dots/main/pic.svg": "x",
-    },
-  ]);
+  contentProblems(
+    [
+      {
+        ...SITE,
+        "dots/main/index.mdx": withBody(body),
+        "dots/main/pic.svg": "x",
+      },
+    ],
+    { components: COMPONENTS }
+  );
 
 /** The problems when `dots/main.mdx`, a single file, has this body. */
 const inFile = (body: string) =>
@@ -57,16 +63,16 @@ describe("C2", () => {
           "",
           "[r]: pic.svg",
           "",
-          '<img src="pic.svg" alt="" /> <a href={"pic.svg"}>pic</a>',
+          '<Figure src="pic.svg" alt="" /> <More href={"pic.svg"}>pic</More>',
         ].join("\n")
       )
     ).toEqual([]);
   });
 
   test("reads an address written as a template with nothing computed in it", async () => {
-    expect(await inBundle("<img src={`pic.svg`} />\n")).toEqual([]);
-    expect(await inBundle("<a href={`/nowhere`}>a</a>\n")).toEqual([
-      "C2 In `dots/main/index.mdx` at line 6, column 4, `/nowhere` goes to `nowhere`, which is not a dot.",
+    expect(await inBundle("<Figure src={`pic.svg`} />\n")).toEqual([]);
+    expect(await inBundle("<More href={`/nowhere`}>a</More>\n")).toEqual([
+      "C2 In `dots/main/index.mdx` at line 6, column 7, `/nowhere` goes to `nowhere`, which is not a dot.",
     ]);
   });
 
@@ -115,14 +121,14 @@ describe("C2", () => {
     ]);
   });
 
-  test("rejects an address that is not well formed, in an element or a definition", async () => {
+  test("rejects an address that is not well formed, in a component or a definition", async () => {
     expect(
       await inBundle(
-        '[a](/two/%E0%A4%A.svg)\n\n<a href="/nope">x</a>\n\n[r]: /nowhere\n'
+        '[a](/two/%E0%A4%A.svg)\n\n<More href="/nope">x</More>\n\n[r]: /nowhere\n'
       )
     ).toEqual([
       "C2 In `dots/main/index.mdx` at line 6, column 1, `/two/%E0%A4%A.svg` is not a well-formed address.",
-      "C2 In `dots/main/index.mdx` at line 8, column 4, `/nope` goes to `nope`, which is not a dot.",
+      "C2 In `dots/main/index.mdx` at line 8, column 7, `/nope` goes to `nope`, which is not a dot.",
       "C2 In `dots/main/index.mdx` at line 10, column 1, `/nowhere` goes to `nowhere`, which is not a dot.",
     ]);
   });

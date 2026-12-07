@@ -92,12 +92,9 @@ test(
     using repo = importHistory([
       {
         files: {
-          // Quotes, lists and elements each nest as far as the text goes.
+          // Quotes, lists and fragments each nest as far as the text goes.
           "dots/a.mdx": dot("A", `${"> ".repeat(20_000)}deep [l](/nowhere)`),
-          "dots/b.mdx": dot(
-            "B",
-            `${"<b>".repeat(5000)}x${"</b>".repeat(5000)}`
-          ),
+          "dots/b.mdx": dot("B", `${"<>".repeat(5000)}x${"</>".repeat(5000)}`),
           "dots/c.mdx": dot("C", `${"- ".repeat(5000)}item {1 + 1}`),
         },
         message: "chore: bodies\n",

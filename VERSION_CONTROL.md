@@ -603,7 +603,7 @@ The report aims to finish in under a second with warm caches (ARCHITECTURE.md §
 
 ### 14.3 pre-push
 
-`.githooks/pre-push` reads the pushed refs from stdin (A8). For each ref with a non-zero local SHA, it checks that commit's chain as the build would, with overrides read from that commit and the content rules applied to it, and exits non-zero on any problem. A tag is checked as the commit it names, and a deletion pushes nothing to check. A line it cannot read stops the push: a gate that guessed would let it through. This is the local gate: what it accepts, the build accepts (T9).
+`.githooks/pre-push` reads the pushed refs from stdin (A8). For each ref with a non-zero local SHA, it checks that commit's chain as the build would, with overrides read from that commit and the content rules applied to it, and exits non-zero on any problem. A tag is checked as the commit it names, and a deletion pushes nothing to check. A line it cannot read stops the push: a gate that guessed would let it through. This is the local gate: what it accepts, the build accepts (T9). The one thing it cannot see is a component refusing what a dot gives it, which shows only when the page is rendered.
 
 `git push --no-verify` skips it. The build then fails and §9 applies.
 
