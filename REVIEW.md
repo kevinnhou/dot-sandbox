@@ -2,8 +2,8 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** Pass 3 is complete (2026-12-07). [Step 3.2](#step-32-moments-and-historyjson) found moments faithful and added no finding. Pass 3's one finding, [RV-10](#rv-10-a-finding-is-put-into-words-in-four-places-and-three-get-it-wrong), is fixed and committed. Two [questions for the author](#questions-for-the-author) from Step 3.1 are open. Pass 2's fixes are committed, and Pass 1 (the permanent surface) was signed off at Step 1.5.
-> **Next action:** [Step 4.1](#step-41-build-development-and-deployment).
+> **Where I am:** [Step 4.1](#step-41-build-development-and-deployment) is complete (2026-12-07), with one open finding, [RV-11](#rv-11-a-build-that-fails-after-the-checks-leaves-a-stack-trace-and-half-of-generated), and a list of what to look for on Vercel after the author's push. Passes 1 to 3 are done and their fixes committed. Two [questions for the author](#questions-for-the-author) from Step 3.1 are open.
+> **Next action:** [Step 4.2](#step-42-content-rules-and-compiling). RV-11 is fixed when Pass 4 is complete.
 
 ## In short
 
@@ -678,7 +678,7 @@ Tier 3, and the part of the system that meets the outside world. Reviewed as bui
 
 ### Step 4.1: Build, development and deployment
 
-- [ ] **Look at:** `scripts/build.ts`, `dev.ts`, `next.ts`, `src/lib/build.ts`, `src/lib/unshallow.ts`, `src/lib/site/content.ts`, `.github/workflows/check.yml`, `package.json` scripts. **Spec:** VERSION_CONTROL.md §15; ARCHITECTURE.md §15, §16.
+- [x] **Look at:** `scripts/build.ts`, `dev.ts`, `next.ts`, `src/lib/build.ts`, `src/lib/unshallow.ts`, `src/lib/site/content.ts`, `.github/workflows/check.yml`, `package.json` scripts. **Spec:** VERSION_CONTROL.md §15; ARCHITECTURE.md §15, §16.
 - **From Step 2.3:** `git fetch --unshallow` is the one Git command that reaches a network, and `git.run` has no timeout, so a hung fetch waits for CI's limit. Also find out which Git version Vercel's build image and the Actions runner have: §20.1 needs 2.45 or later to refuse a partial clone and 2.43 or later for an empty repository, and nothing checks.
 - **Question:** Does the build stop when it should, never build from half a history, and do the same thing on Vercel as here?
 - **Try to break:**
@@ -687,6 +687,48 @@ Tier 3, and the part of the system that meets the outside world. Reviewed as bui
   - The unshallow fallback builds a URL from environment variables and gives it to `git fetch`. What happens with an unset, odd or fork-shaped owner or repository name, on a preview of a branch that is not the author's?
   - What the author can verify only on Vercel: the open boxes of Phase 7. This step records, for each, the exact observation that would settle it, so the author's push is one step.
 - **Done when:** every item has an outcome, and the five lens lines are written.
+
+**Result, 2026-12-07, at `a3ab0ed`.** In plain words: the build stops when it should, and in everything run here nothing could be deployed from half a history. The fallback for a shallow clone completed every shape of clone a deployment makes, and stopped with a message when it could not. One local weakness: a failure after the checks gives a stack trace and leaves `.generated/` half new and half old ([RV-11](#rv-11-a-build-that-fails-after-the-checks-leaves-a-stack-trace-and-half-of-generated)). What only Vercel can show is listed below as observations for one push. Linux was not tried: Docker is not running here, and CI has not yet seen the commits since `6a9ac4e`.
+
+**The shallow-clone fallback.** A depth-10 clone of one ref, then the project's own `completeHistory`.
+
+| Deployment | Outcome |
+| --- | --- |
+| `main`; a branch with 3 commits of its own; one with 15, more than the clone holds; an older commit of `main` | Complete, and checked in full |
+| The source is another repository; the branch was deleted and pruned meanwhile | Still shallow, and stopped: "incomplete history: this is a shallow clone" |
+| The source does not exist | Stopped: "fetching the rest from … failed" |
+
+**Build, development and start.**
+
+| Try | Outcome |
+| --- | --- |
+| A failure between `history.json` and `content/` | `next build` is never reached, and the next run writes both again. The half state stays on disk meanwhile (RV-11) |
+| `next start` with `.generated/` removed | Every page and asset served, and unknown addresses 404, all from prerendered output. Nothing at request time reads it or depends on the Node guard |
+| `dev`'s watch on `.git/logs/HEAD` | Noticed commits and resets, and still did after `git reflog expire` replaced the file |
+| The three `try/` branches, rebased onto `main` in a scratch clone | Each build stops before Next.js: C1 `confidence` should be a number; C2 `/nowhere` is not a dot, line 7; C3 an `import` or `export`, line 7 |
+| Git on the runner and on Vercel (from Step 2.3) | GitHub's `ubuntu-24.04` image 20261129 has Git 2.56.1, past the 2.45 that §20.1 needs. Vercel lists Node 26 as available, and states no Git or Bun version |
+| A Turbopack panic | One build earlier in the day printed a Rust panic from inside Turbopack ("task … no longer exists") and still succeeded. Not seen again in 12 builds |
+
+**What to look for on Vercel, so one push settles it.** First rebase the `try/` branches, which are older than the review's fixes, so that Vercel builds the current code: `for b in bad-frontmatter broken-link disallowed-mdx; do git rebase main try/$b; done; git switch main`.
+
+| Do | It is settled when the log or response shows |
+| --- | --- |
+| Push `main` | "Checked HEAD, N commits and 7 dots: no problems", N being `git rev-list --count main`, before "▲ Next.js"; no "The rules that judged this" line and no "panicked" |
+| Push the three `try/` branches with `--no-verify` | Each preview fails with "[dot] The build is stopped" and its rule as above, without "▲ Next.js", and CI fails too |
+| On Preview, unset `VERCEL_DEEP_CLONE` and push a branch | The same "Checked HEAD" line with every commit counted, not 10 |
+| Also set `DOT_NO_UNSHALLOW=1` there | "incomplete history: this is a shallow clone" |
+| On one preview, set the Build Command to `git --version && bun --version && bun run build` | Git 2.45 or later, and which Bun Vercel uses. Restore the command afterwards |
+| `curl -sI <preview>/two-paths/sketch.svg`, twice | `x-vercel-cache` of `PRERENDER` or `HIT` |
+
+Phase 7 also has an unticked box, "a dot with no text renders its title and does not fail the build". It holds here (`hey` builds as a title alone), and no test covers it.
+
+**Five lenses.**
+
+- **Change cost.** Tiers 3 and 4: nothing here touches what history accepts.
+- **Two implementations.** "Read an object the build needs" is written in `requireObject` and again in `site/content.ts` (RV-11). The Node line is read from `package.json` by CI and by `next.ts` alike.
+- **Failure.** A broken rule or an incomplete history stops the build in plain words and the live site stays. The exception is RV-11.
+- **Edges of input.** The fetch address is one argument that begins `https://github.com/`, so no owner or repository name can become an option or another host (by reasoning). A repository with no commit stops `dev` with an error from the watch.
+- **Scale.** Writing `.generated/` was measured in Step 3.2. Fetching a history of the planned size on Vercel is not measured.
 
 ### Step 4.2: Content rules and compiling
 
@@ -1051,6 +1093,28 @@ By reading, the group header in `status` has a related weakness: it says "abando
 **Fixed, 2026-12-07, with Pass 3.** `happenedTo` in [check.ts](src/lib/check.ts) says what happened to a finding's target, and the four surfaces use it. With a day: "has been abandoned, and has differed since 2026-03-10", or "has changed since 2026-03-10". Without one: "has been abandoned", or "has changed since `claim` last looked at it". How a day is worked out is unchanged. Spec: ARCHITECTURE.md §8.6.
 - *Tests.* `status.test.ts` and `review.test.ts` expect the new words, and `revise.test.ts` asks about an abandoned target through `revise` with scripted answers, which fails without the fix.
 
+### RV-11 A build that fails after the checks leaves a stack trace and half of `.generated/`
+
+**Step 4.1 · Tier 3 · Open**
+
+The history checks read no asset. `writeContent` reads each one, through its own copy of "this object is needed", and throws a plain `Error` when one is missing. `build.ts` catches `HistoryError`, so the author gets a stack trace. And `prepare` removes `.generated/` for a broken rule only, not when a step throws. [content.ts](src/lib/site/content.ts#L81) · [build.ts](src/lib/build.ts#L34) · [VERSION_CONTROL.md §15.3](VERSION_CONTROL.md#153-order)
+
+**Evidence.** A scratch clone with the object of `two-paths/sketch.svg` removed:
+
+| Step | Result |
+| --- | --- |
+| `bun dot check` | "no problems" |
+| `bun run build` | An uncaught error with its stack: "dots/two-paths/sketch.svg is not in this clone" |
+| After a good build, a new dot, then the same failure | `history.json` holds the new dot and `content/` does not; `content.next/` is left behind |
+
+**Why it matters here.** Little. It needs a damaged or partial clone, or a full disk, and the build fails either way, so nothing wrong is deployed. Locally the half state matters only to `next build` run by hand and, from Phase 8, to pages in `dev` that read `history.json`. The words are the ones [RV-09](#rv-09-three-failures-of-git-reach-the-author-in-the-wrong-words-or-not-at-all) replaced: its fix changed `requireObject` and missed this second copy.
+
+**The pattern.** Two seen before: the same fact in two places, and a guarantee ("nothing is ever built from half a history") kept for one way of failing and not once for the whole step, as in [RV-08](#rv-08-the-cli-leaves-the-dot-staged-when-the-check-or-commit-tree-throws).
+
+**Fix at the shared function.** `writeContent` reads assets with `requireObject`, which gives a `HistoryError` in the project's own words. `prepare` removes `.generated/` whenever it does not finish, whatever stopped it. Not lower: rewording the one message leaves the folder, and the next kind of failure.
+
+**If nothing is done.** A confusing trace once in a long while, and a `.generated/` that does not agree with itself until the next good build.
+
 ## Looked at and dismissed
 
 One row for each worry that failed the first two questions. The reason is kept so it is not raised again.
@@ -1103,6 +1167,14 @@ One row for each worry that failed the first two questions. The reason is kept s
 | 3.2 | A word diff loses or invents text on odd input, so a moment page would misquote | Both texts came back exactly from 60,000 awkward pairs and 2,468 real ones |
 | 3.2 | Two writers of `.generated/` at once break each other | Clean in three overlapping runs. By reasoning, one's sweep can remove the other's temporary file, a window one file wide, and the next run repairs it |
 | 3.2 | A file becoming a bundle is recorded as a move | Both paths are recorded exactly. What a page calls it is Phase 8's wording |
+| 4.1 | `git fetch --unshallow` has no timeout (from Step 2.3) | It fetches only where a clone is shallow, which CI's is not. A hung build is ended by Vercel's own limit and the live site stays |
+| 4.1 | A branch longer than the clone stays shallow, because only the remote's `HEAD` is asked for | Run: Git deepens every shallow point, and a branch with 15 commits of its own was completed |
+| 4.1 | When the fetch leaves the clone shallow, the message advises the fetch just tried | It needs a source that lacks the deployed commit, which the build's environment does not give. The build stops either way |
+| 4.1 | An odd or hostile owner or repository name steers the fetch | Vercel sets both from the connected repository, and the address is one argument that begins `https://github.com/` |
+| 4.1 | `next start` skips the Node guard | Everything is prerendered, and nothing at request time depends on it |
+| 4.1 | `dev` stops noticing commits after Git rewrites the reflog, or crashes without one | The watch survived the rewrite. Only a repository with no commit has no reflog, which no clone of this project is |
+| 4.1 | A Turbopack panic would fail a deployment | Seen once, the build succeeded, and 12 more did not show it. On the Vercel list above |
+| 4.1 | Two writers of `content/` at once | By reasoning: it needs a commit during a build run by hand, and the next run repairs it |
 
 ## Questions for the author
 
