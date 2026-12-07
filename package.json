@@ -11,7 +11,7 @@
     "lint": "ultracite check",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; git config core.hooksPath .githooks",
     "start": "next start",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "typecheck": "rm -rf .next/dev/types && next typegen && tsc --noEmit && tsc --noEmit -p src/lib/history"
   },
   "dependencies": {

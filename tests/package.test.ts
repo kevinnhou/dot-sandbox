@@ -49,3 +49,9 @@ test("typecheck clears the types a development server left, then makes them agai
   expect(typecheck.indexOf("rm -rf .next/dev/types")).toBe(0);
   expect(typecheck.indexOf("next typegen")).toBeGreaterThan(0);
 });
+
+// A test that fits Bun's 5 s on one machine can miss it on a slower one, as a
+// test that builds the site did in CI (ARCHITECTURE.md §18.4).
+test("test gives every test 30 s, so that none depends on a fast machine", () => {
+  expect(manifest.scripts.test).toBe("bun test --timeout 30000");
+});
