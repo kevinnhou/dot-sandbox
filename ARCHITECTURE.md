@@ -1401,7 +1401,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 
 | Limit | Why | Defined in |
 | --- | --- | --- |
-| A writing commit's subject starts `dot:`, `revise:` or `revisit:` and it names dots with `Dot:` trailers. Any other `word:` subject outside the conventional code types is rejected. | Words for future kinds stay free, and a near miss is never silently dropped. | VERSION_CONTROL.md §7 |
+| A writing commit's subject starts `dot:`, `revise:` or `revisit:` and it names dots with `Dot:` trailers. A scope or breaking-change marker on a writing kind is rejected, as is any other bare `word:` outside the conventional code types. | Words for future kinds stay free, and these writing near misses cannot drop an intended moment. | VERSION_CONTROL.md §7 |
 | Trailer keys are case-sensitive. A writing commit may use only `Dot`, `Checked`, `Defer`, `Co-authored-by` and `Signed-off-by`. | The grammar is exact; Git's own trailer parser accepts forms it should not. | VERSION_CONTROL.md §7.2–7.3 |
 | A message that is not valid UTF-8 can never be editorial. | Its text cannot be shown exactly. | VERSION_CONTROL.md §7.1 |
 | A writing commit changes only the dots it names. Site code, including a new component, comes in an earlier commit, and a move with no change of content is maintenance. | Each moment shows exactly what changed. | VERSION_CONTROL.md E2, R2 |

@@ -179,7 +179,11 @@ Keys are case-sensitive. `T(c)` is the list of `Dot` values in order, `Checked(c
 
 A message's subject word is the lowercased `w` when the subject matches `/^\s*([A-Za-z]+)\s*:/`; otherwise it has none. Subjects such as `feat(ui): …`, `feat!: …` and `Update on-attention.mdx` have no subject word.
 
-`near(c)` holds when the subject word exists and is not in `CodeTypes` or any line matches `/^\s*(dot|checked|defer)\s*:/i`.
+`near(c)` holds when one of these is true:
+
+- The subject word exists and is outside `CodeTypes`.
+- The subject matches `/^\s*(dot|revise|revisit)(?:\([^()\r\n]*\))?!?\s*:/i`. Each of these three kinds with a scope, a breaking-change marker or both is still a near miss, even without trailers. Scoped or marked code subjects such as `feat(ui)!:` remain maintenance.
+- Any line matches `/^\s*(dot|checked|defer)\s*:/i`.
 
 `editorial(c)` holds when all of these hold:
 
@@ -712,7 +716,7 @@ Guarantees that depend on preconditions:
 
 Every build re-checks the whole chain with the current code. A change to parse, classification or rules that would reject an accepted commit therefore fails its own build and `pre-push` stops it locally. To avoid needing overrides:
 
-- **Add, don't tighten.** New kinds, trailer keys, code types and optional edge fields are additions. Every subject word outside `CodeTypes` and every unknown trailer key in an editorial commit, is already rejected, so adding one cannot reinterpret an accepted commit. A new requirement on an existing kind is a tightening; introduce a new kind instead.
+- **Add, don't tighten.** New kinds, trailer keys, code types and optional edge fields are additions. Every bare subject word outside `CodeTypes` and every unknown trailer key in an editorial commit is already rejected, so adding one cannot reinterpret an accepted commit. The scoped and marked spellings reserved by §7.4 are fixed to the original three writing kinds, leaving accepted subjects with other scopes or markers as maintenance. A new requirement on an existing kind is a tightening. Introduce a new kind instead.
 - **A new kind** is defined here first: its subject word, its trailers, the paths it may change, its rules and the moment it emits. Editorial commits change only the dots they name (E2), so a record kept outside `dots/` needs a kind whose rules allow it.
 - **A new record type** must say whether it is read at `HEAD` only or across history. If across history, it becomes part of `Facts` and `PARSER_VERSION` is incremented.
 - **The content schema** applies only at `HEAD` and may change in either direction, with current files migrated in the same commit. History depends only on parse, edges and `status`, which is what lets the schema move freely.

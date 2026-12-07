@@ -97,6 +97,11 @@ const NON_EDITORIAL: Classification = { class: "non-editorial" };
 
 /** §7.4's subject word: `/^\s*([A-Za-z]+)\s*:/`. */
 const SUBJECT_WORD = new RegExp(`^${SPACE}*([A-Za-z]+)${SPACE}*:`, "u");
+/** The original writing kinds reserve their scoped and marked spellings too. */
+const MARKED_KIND = new RegExp(
+  `^${SPACE}*(dot|revise|revisit)(?:\\([^()\\r\\n]*\\))?!?${SPACE}*:`,
+  "u"
+);
 /** A line that names any trailer history reads, matched after folding case. */
 const READ_LINE = new RegExp(`^${SPACE}*(dot|checked|defer)${SPACE}*:`, "u");
 const KEY = /^[A-Za-z0-9-]+$/u;
@@ -120,15 +125,16 @@ export function classify(message: string, isUtf8 = true): Classification {
 }
 
 /**
- * near(c): a subject word outside the code types, or any line that names a
- * trailer history reads, so that no `Dot:`, `Checked:` or `Defer:` line is
- * ever silently dropped.
+ * near(c): a subject word outside the code types, a known writing kind with
+ * a scope or marker, or any line that names a trailer history reads.
  */
 function near(message: string): boolean {
   const lines = message.split("\n");
-  const word = subjectWord(lines[0] ?? "");
+  const subject = lines[0] ?? "";
+  const word = subjectWord(subject);
   return (
     (word !== undefined && !CODE_TYPES.has(word)) ||
+    (word === undefined && MARKED_KIND.test(foldCase(subject))) ||
     lines.some((line) => READ_LINE.test(foldCase(line)))
   );
 }
@@ -265,7 +271,9 @@ function isDeferral(value: string): boolean {
 /** Why a subject is not `kind: text`, for the message most likely meant. */
 function subjectProblem(subject: string, lines: readonly string[]): string {
   const word = subjectWord(subject);
-  const kind = KINDS.find((k) => k === word);
+  const kind =
+    KINDS.find((name) => name === word) ??
+    MARKED_KIND.exec(foldCase(subject))?.[1];
   if (kind) {
     return `the subject starts with \`${kind}: \` exactly, in lowercase with one space, then the title`;
   }

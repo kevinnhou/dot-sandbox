@@ -79,6 +79,8 @@ describe("non-editorial commits", () => {
       "chore: move a dot",
       "feat(ui): a scope makes no subject word",
       "feat!: nor does a bang",
+      "fix(ui)!: scoped breaking change",
+      "other(ui): an unreserved scoped subject",
       "Update on-attention.mdx",
       "Merge branch 'spike'",
       "",
@@ -145,6 +147,22 @@ describe("rejected commits", () => {
         why: [exactly],
       });
     }
+  });
+
+  test("recognise scoped and marked writing kinds even without a trailer", () => {
+    for (const [kind, subject] of [
+      ["dot", "dot(ui): new"],
+      ["revise", "revise!: change"],
+      ["revisit", " Revisit(context)! : look again"],
+    ]) {
+      expect(why(subject)[0]).toContain(`starts with \`${kind}: \` exactly`);
+      expect(why(`${subject}\n\nDot: a`)[0]).toContain(
+        `starts with \`${kind}: \` exactly`
+      );
+    }
+    expect(why("revise!: caf\ufffd", false)).toEqual([
+      "the message is not valid UTF-8",
+    ]);
   });
 
   test("have a Dot line under any other subject", () => {
