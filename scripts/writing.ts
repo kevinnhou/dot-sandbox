@@ -1,7 +1,11 @@
 // What `revise`, `revisit` and `review` share (ARCHITECTURE.md §18.2): the
 // options that say why and what was looked at again, the questions about the
 // findings a dot has, and the commit that ends them all.
-import { commitChecked, renderRefusal } from "@/lib/authoring/commit";
+import {
+  commitChecked,
+  renderDifference,
+  renderRefusal,
+} from "@/lib/authoring/commit";
 import type { Deferral, Draft } from "@/lib/history/message";
 import { compose, DATE_FORM } from "@/lib/history/message";
 import { malformed, SHORT_SHA } from "@/lib/history/problems";
@@ -179,6 +183,10 @@ export async function commitWriting(
   );
   if (made.report !== "") {
     console.error(made.report.trimEnd());
+  }
+  if (made.differs.length > 0) {
+    console.error(`\n${renderDifference(made)}`);
+    return made.verdict.problems.length > 0 ? WRONG : OK;
   }
   return OK;
 }

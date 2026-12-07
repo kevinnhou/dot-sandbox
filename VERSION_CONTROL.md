@@ -577,8 +577,8 @@ Tools that compare a deferral's date with today, `bun dot status` and the report
 - Authoring resolves ids in the working tree (§5). If more than one current path claims an id, it names the paths and stops. A revision stages the current file or bundle and any indexed files from its previous location when the dot moves or changes form.
 - The message is written to a file. `p` is `HEAD` and `tree(c)` is `git write-tree` of the index, which is what `git commit` without paths commits. The CLI first stages the dots it was asked about, as `git add --all` would; anything else already staged is committed too, and the rules then reject it (E2).
 - Git makes that commit as an object that no branch names, with `git commit-tree`, and the check reads it as the tip of its chain, as the build and `pre-push` read a commit, with the overrides it holds.
-- If every rule holds, `git commit --cleanup=verbatim -F <file>` makes the commit for real, with the same parent, tree and message, so the stored message is exactly what was checked. The two commits differ only in their dates, which no rule reads.
-- If a rule fails, or Git refuses, as when a hook fails, the CLI commits nothing and puts the index back as it found it. Writing the author made, a new dot's file included, stays in the working tree.
+- If every rule holds, `git commit --cleanup=verbatim -F <file>` makes the commit for real. Git, and not the CLI, decides what it makes: a merge in progress gives it a second parent, and a hook can change its message or its tree. So the CLI reads the commit back and compares its tree, parents and message with the candidate's. Where they agree, the two commits differ only in their dates, and in a signature when signing is on, which no rule reads. Where they differ, it says which, gives the verdict on the commit Git made and fails if that verdict has problems.
+- If a rule fails, or Git refuses, as when a hook fails, the CLI commits nothing and puts the index back as it found it. So does anything else that stops it before the commit is made: Git having no name to give the candidate, or the check finding the history incomplete. Writing the author made, a new dot's file included, stays in the working tree.
 
 Under P5 nothing changes the index between the check and the commit, so the CLI's verdict equals the build's (T9).
 
@@ -694,7 +694,7 @@ Combined with P1, a moment's `sha` never changes, so moment URLs and RSS GUIDs a
 
 **T9. Local agreement.** If `pre-push` (§14.3) accepts a commit `h` or the CLI's check (§14.1) accepts the commit it then makes and that commit's chain is what reaches `main`, the build gives the same verdict for every commit on it, unless an override is added later.
 
-*Proof.* The fold is pure (§12.4). `pre-push` evaluates it on the same objects and the same overrides as the build. The CLI evaluates it on the message it commits verbatim, the tree that `git commit` writes from the same index (P5) and parent `HEAD`. ∎
+*Proof.* The fold is pure (§12.4). `pre-push` evaluates it on the same objects and the same overrides as the build. The CLI evaluates it on the candidate, then reads back the commit that `git commit` made. Its message is the one committed verbatim, its tree is what `git commit` writes from the same index (P5) and its parent is `HEAD`, unless Git decided otherwise, which the CLI sees by comparing the three. Then it evaluates the commit that exists. ∎
 
 **T10. Durable versions.** A stored `(x, v)` remains valid as long as some commit on the chain contains `v` as dot `x`, including after moves and after commit rewrites that keep that content.
 

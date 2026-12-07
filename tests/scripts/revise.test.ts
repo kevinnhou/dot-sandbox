@@ -13,6 +13,7 @@ import { createRepo } from "../helpers/repo";
 
 const TODAY = "2026-12-06";
 const REVISED = /^Committed [0-9a-f]{7}: revise: more thought\n$/u;
+const REVISED_S = /^Committed [0-9a-f]{7}: revise: s\n$/u;
 const REVISITED = /^Committed [0-9a-f]{7}: revisit: still right\n$/u;
 
 const dotFile = (title: string, body = "Text.", extra = "") =>
@@ -373,6 +374,24 @@ describe("bun dot revise", () => {
     expect(ran.stderr).toContain("[dot] A new finding:");
     expect(ran.stderr).toContain("`b` assumes `a`");
     expect(ran.stderr).toContain("[dot] 1 finding outstanding.");
+  });
+
+  test("says so, and fails, when Git makes a merge commit and not the one it checked", () => {
+    using repo = createRepo();
+    seed(repo);
+    repo.git(["branch", "side"]);
+    repo.git(["switch", "--quiet", "side"]);
+    repo.commit("docs: nothing to merge\n", { allowEmpty: true });
+    repo.git(["switch", "--quiet", "main"]);
+    repo.git(["merge", "--no-ff", "--no-commit", "side"]);
+    repo.write("dots/a.mdx", dotFile("A", "Changed."));
+    const ran = run(repo, "revise", "a", "--summary", "s", "--reason", "r");
+    expect(ran.code).toBe(1);
+    expect(ran.stdout).toMatch(REVISED_S);
+    expect(ran.stderr).toContain(
+      "[dot] Git made a different commit from the one that was checked: its parents differ."
+    );
+    expect(ran.stderr).toContain("G1");
   });
 });
 
