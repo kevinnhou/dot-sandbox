@@ -178,6 +178,26 @@ describe("bun dot review, without a terminal", () => {
     );
   });
 
+  test("refuses multiline summary and checked fields before recording a review", () => {
+    using repo = createRepo();
+    changed(repo);
+    const before = repo.sha();
+    const summary = review_(
+      repo,
+      "b",
+      "--checked",
+      "a",
+      "--summary",
+      "Good\n\nHidden reason"
+    );
+    expect(summary.code).toBe(2);
+    expect(summary.stderr).toContain("Use --reason for paragraphs.");
+    const checked = review_(repo, "b", "--checked", "a\nChecked: b");
+    expect(checked.code).toBe(2);
+    expect(checked.stderr).toContain("--checked takes one dot id per option");
+    expect(repo.sha()).toBe(before);
+  });
+
   test("refuses to record a decision about a finding the dot does not have, naming those it has", () => {
     using repo = createRepo();
     changed(repo);

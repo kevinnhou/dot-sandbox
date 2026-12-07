@@ -3,9 +3,10 @@
 // findings a dot has, and the commit that ends them all.
 import { commitChecked, renderRefusal } from "@/lib/authoring/commit";
 import type { Deferral, Draft } from "@/lib/history/message";
-import { compose } from "@/lib/history/message";
+import { compose, DATE_FORM } from "@/lib/history/message";
 import { SHORT_SHA } from "@/lib/history/problems";
 import type { Finding } from "@/lib/history/reviews";
+import { isId } from "@/lib/history/text";
 import type { Context, Values } from "./cli";
 import { misuse, OK, WRONG } from "./cli";
 
@@ -28,13 +29,26 @@ export const WRITING_USAGE = `  --summary <text>     What changed, in a few word
   --defer <id>:<date>  Review of the reliance on <id> waits until <date>,
                        YYYY-MM-DD (\`Defer:\`); repeat for several.`;
 
-/** The deferrals `--defer <id>:<date>` gives; the rules say whether they are valid. */
+const LINE_BREAK = /[\r\n]/u;
+
+/** Each option value names exactly one target. */
+export function checkedIds(given: readonly string[] = []): string[] {
+  const invalid = given.find((id) => !isId(id));
+  if (invalid !== undefined) {
+    throw misuse(
+      `--checked takes one dot id per option, got ${JSON.stringify(invalid)}. Repeat --checked for each target.`
+    );
+  }
+  return [...given];
+}
+
+/** The deferrals `--defer <id>:<date>` gives; K4 checks calendar dates. */
 export function deferralsOf(given: readonly string[] = []): Deferral[] {
   return given.map((value) => {
     const [id = "", until = "", ...rest] = value.split(":");
-    if (id === "" || until === "" || rest.length > 0) {
+    if (!(isId(id) && DATE_FORM.test(until)) || rest.length > 0) {
       throw misuse(
-        `${value} is not a deferral: write --defer <id>:<date>, such as --defer on-latency:2027-01-15.`
+        `${JSON.stringify(value)} is not a deferral: write --defer <id>:<date>, such as --defer on-latency:2027-01-15.`
       );
     }
     return { id, until };
@@ -47,8 +61,8 @@ export async function summaryOf(
   { summary }: WritingValues,
   command: string
 ): Promise<string> {
-  const said = (summary ?? (await context.ask?.("Summary?")) ?? "").trim();
-  if (said === "") {
+  const said = summary ?? (await context.ask?.("Summary?")) ?? "";
+  if (said.trim() === "") {
     throw misuse(
       `Say what changed in a few words: bun dot ${command} <id> --summary "<text>"`
     );
@@ -69,7 +83,7 @@ export async function checkedOf(
   findings: readonly Finding[] = []
 ): Promise<string[]> {
   if (given !== undefined || !context.ask) {
-    return given ? [...given] : [];
+    return checkedIds(given);
   }
   const checked = new Set<string>();
   for (const { dependent, target, type } of findings) {
@@ -103,6 +117,11 @@ export async function commitWriting(
     where,
   }: { draft: Draft; kept: string; stage?: string[]; where?: string }
 ): Promise<number> {
+  if (LINE_BREAK.test(draft.summary) || draft.summary.trim() === "") {
+    throw misuse(
+      "Give a non-empty summary on one line. Use --reason for paragraphs."
+    );
+  }
   const made = await commitChecked(context.git, context.caches, {
     message: compose(draft),
     stage,

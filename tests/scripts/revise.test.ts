@@ -88,6 +88,42 @@ describe("bun dot revise", () => {
     );
   });
 
+  test("keeps a pasted summary or trailer value from becoming more fields", () => {
+    using repo = createRepo();
+    seed(repo);
+    repo.write("dots/a.mdx", dotFile("A", "Changed."));
+    const before = repo.sha();
+    for (const command of ["revise", "revisit"]) {
+      const summary = run(repo, command, "a", "--summary", "Title\n\nA reason");
+      expect(summary.code).toBe(2);
+      expect(summary.stderr).toContain("Use --reason for paragraphs.");
+      const checked = run(
+        repo,
+        command,
+        "b",
+        "--summary",
+        "Title",
+        "--checked",
+        "a\nChecked: b"
+      );
+      expect(checked.code).toBe(2);
+      expect(checked.stderr).toContain("--checked takes one dot id per option");
+    }
+    const defer = run(
+      repo,
+      "revisit",
+      "b",
+      "--summary",
+      "Title",
+      "--defer",
+      "a:2027-02-01\nChecked: b"
+    );
+    expect(defer.code).toBe(2);
+    expect(defer.stderr).toContain("is not a deferral");
+    expect(repo.sha()).toBe(before);
+    expect(repo.git(["diff", "--cached", "--name-only"])).toBe("");
+  });
+
   test("commits several dots in one moment, in the order named", () => {
     using repo = createRepo();
     seed(repo);
@@ -201,7 +237,7 @@ describe("bun dot revise", () => {
     );
     expect(loose.code).toBe(2);
     expect(loose.stderr).toStartWith(
-      "b is not a deferral: write --defer <id>:<date>"
+      '"b" is not a deferral: write --defer <id>:<date>'
     );
   });
 

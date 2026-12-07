@@ -65,10 +65,9 @@ export interface Draft {
 
 /**
  * The message the grammar reads back as `draft` (§7.2): the subject, the
- * reason if any, then the trailers as the final paragraph. It writes what it
- * is given and never judges it: a summary that runs over two lines, or a
- * reason with a `Dot:` line in it, comes out as the message the rules reject,
- * and the check that precedes every commit says why.
+ * reason if any, then the trailers as the final paragraph. The CLI checks
+ * the draft's fields before formatting it, and the candidate check reads
+ * the resulting Git object as the build would.
  */
 export function compose({
   checked = [],
@@ -105,7 +104,7 @@ const MARKED_KIND = new RegExp(
 /** A line that names any trailer history reads, matched after folding case. */
 const READ_LINE = new RegExp(`^${SPACE}*(dot|checked|defer)${SPACE}*:`, "u");
 const KEY = /^[A-Za-z0-9-]+$/u;
-const DATE = /^\d{4}-\d{2}-\d{2}$/u;
+export const DATE_FORM = /^\d{4}-\d{2}-\d{2}$/u;
 
 /**
  * The class of a commit (§7.4): editorial, non-editorial or rejected, from
@@ -265,7 +264,7 @@ function trailerProblems(
 
 function isDeferral(value: string): boolean {
   const [id = "", until = "", ...rest] = value.split(" ");
-  return rest.length === 0 && isId(id) && DATE.test(until);
+  return rest.length === 0 && isId(id) && DATE_FORM.test(until);
 }
 
 /** Why a subject is not `kind: text`, for the message most likely meant. */

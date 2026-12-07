@@ -12,6 +12,7 @@ import type { Finding } from "@/lib/history/reviews";
 import type { Ask, Context } from "../cli";
 import { defineCommand, misuse, OK, refusal, WRONG } from "../cli";
 import {
+  checkedIds,
   commitWriting,
   deferralsOf,
   WRITING_OPTIONS,
@@ -133,7 +134,7 @@ async function record(
       "Name the dot whose reliance you reviewed: bun dot review <id> --checked <target>"
     );
   }
-  const checked = values.checked ?? [];
+  const checked = checkedIds(values.checked);
   const deferred = deferralsOf(values.defer);
   const have = findings
     .filter((finding) => finding.dependent === id)
@@ -231,7 +232,7 @@ async function decide(
         return { code: OK, stop: false };
       }
       return await committed({
-        deferred: [{ id: target, until }],
+        deferred: deferralsOf([`${target}:${until}`]),
         dots: [dependent],
         reason: await ask("Why? (Enter to skip)"),
         summary: `review of ${target} postponed`,
