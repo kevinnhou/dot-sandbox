@@ -88,7 +88,8 @@ async function confirmUnborn(git: Git): Promise<undefined> {
 /**
  * An object that history needs. A missing one means the history is
  * incomplete (VERSION_CONTROL.md §12.2), whether the clone is shallow
- * (A5) or partial.
+ * (A5), partial or damaged: `cat-file` answers `missing` for an object it
+ * cannot read, so the message names no one cause.
  */
 export async function requireObject(
   objects: ObjectReader,
@@ -98,7 +99,7 @@ export async function requireObject(
   const object = await objects.read(sha);
   if (!object) {
     throw new HistoryError(
-      `incomplete history: ${type} ${sha} is not in this clone. [dot] needs a full clone, neither shallow nor partial.`
+      `incomplete history: ${type} ${sha} is missing or unreadable in this clone. A shallow or partial clone lacks objects, and so does a damaged one: [dot] needs a full, undamaged clone. \`git cat-file -t ${sha}\` gives Git's reason, and \`git fsck\` checks the rest.`
     );
   }
   if (object.type !== type) {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { constants } from "node:buffer";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +26,44 @@ function shaOf({ data, type }: GitObject): string {
     .update(data)
     .digest("hex");
 }
+
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const C = "c".repeat(40);
+
+/** Runs `use` with a stand-in for `git` that is this shell script. */
+async function withStandIn<T>(
+  script: string,
+  use: (git: ReturnType<typeof openGit>) => Promise<T>
+): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), "dot-test-"));
+  try {
+    writeFileSync(join(dir, "git"), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(dir, "git"), 0o755);
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+    return await use(openGit({ cwd: dir, env }));
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+}
+
+/** How two reads of a misbehaving `git cat-file --batch` end. */
+const reads = (script: string) =>
+  withStandIn(script, async (git) => {
+    const objects = git.objects();
+    const settled = await Promise.allSettled([
+      objects.read(A),
+      objects.read(B),
+    ]);
+    await objects.close();
+    return settled.map((result) =>
+      result.status === "rejected" ? String(result.reason) : "read"
+    );
+  });
+
+/** A command of a misbehaving `git`. */
+const run = (script: string, answers?: readonly number[]) =>
+  withStandIn(script, (git) => git.run(["status"], answers));
 
 const MISSING = "0123456789abcdef0123456789abcdef01234567";
 
@@ -145,29 +184,6 @@ describe("the object reader", () => {
   });
 
   test("rejects every read when Git dies, answers garbled or answers out of turn", async () => {
-    const A = "a".repeat(40);
-    const B = "b".repeat(40);
-    const C = "c".repeat(40);
-    const reads = async (script: string) => {
-      const dir = mkdtempSync(join(tmpdir(), "dot-test-"));
-      try {
-        // A stand-in for git that misbehaves on purpose.
-        writeFileSync(join(dir, "git"), `#!/bin/sh\n${script}\n`);
-        chmodSync(join(dir, "git"), 0o755);
-        const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
-        const objects = openGit({ cwd: dir, env }).objects();
-        const settled = await Promise.allSettled([
-          objects.read(A),
-          objects.read(B),
-        ]);
-        await objects.close();
-        return settled.map((result) =>
-          result.status === "rejected" ? String(result.reason) : "read"
-        );
-      } finally {
-        rmSync(dir, { force: true, recursive: true });
-      }
-    };
     expect(await reads("read a; printf 'x'; echo oops >&2; exit 3")).toEqual([
       expect.stringContaining("stopped (exit code 3): oops"),
       expect.stringContaining("stopped (exit code 3): oops"),
@@ -181,5 +197,50 @@ describe("the object reader", () => {
       expect.stringContaining(`answered ${C} out of turn`),
       expect.stringContaining(`answered ${C} out of turn`),
     ]);
+  });
+
+  test("says which signal killed Git, not an exit code it never had", async () => {
+    expect(await reads("read a; kill -KILL $$")).toEqual([
+      expect.stringContaining("stopped (killed by SIGKILL)"),
+      expect.stringContaining("stopped (killed by SIGKILL)"),
+    ]);
+  });
+
+  test("rejects the reads for an object too large to hold, and does not wait", async () => {
+    // Without a limit the buffer's own error was thrown inside an event
+    // handler and the reads waited for ever.
+    const sizes = [String(constants.MAX_LENGTH + 1), "99999999999999999999"];
+    const answers = await Promise.all(
+      sizes.map((size) =>
+        reads(`read a; echo '${A} blob ${size}'; exec sleep 5`)
+      )
+    );
+    answers.forEach((answer, i) => {
+      expect(answer).toEqual([
+        expect.stringContaining(
+          `${A} is ${sizes[i]} bytes, more than the object reader can hold`
+        ),
+        expect.stringContaining("more than the object reader can hold"),
+      ]);
+    });
+  });
+});
+
+describe("a command that runs to completion", () => {
+  test("fails in Git's words for an exit code it does not answer with", async () => {
+    await expect(
+      run("echo 'fatal: nothing here' >&2; exit 128")
+    ).rejects.toThrow("failed (exit code 128): fatal: nothing here");
+    expect((await run("exit 1", [0, 1])).code).toBe(1);
+  });
+
+  test("says which signal killed it", async () => {
+    // The code was shown as -1 and could even be listed as an answer.
+    await expect(run("kill -TERM $$")).rejects.toThrow(
+      "failed (killed by SIGTERM)"
+    );
+    await expect(run("kill -TERM $$", [0, -1])).rejects.toThrow(
+      "failed (killed by SIGTERM)"
+    );
   });
 });

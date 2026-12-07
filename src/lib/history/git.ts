@@ -1,6 +1,7 @@
 // Every Git process the history engine starts goes through here, so they can
 // be counted: extraction starts the same number however long the history is
 // (VERSION_CONTROL.md §12.1).
+import { constants } from "node:buffer";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawn } from "node:child_process";
 
@@ -52,6 +53,13 @@ const SHA1 = /^[0-9a-f]{40}$/u;
 const DIGITS = /^\d+$/u;
 const NEWLINE = 0x0a;
 
+/** How a process ended, in words: an exit code, or the signal that killed it. */
+function ending(code: number | null, signal: NodeJS.Signals | null): string {
+  return code === null
+    ? `killed by ${signal ?? "a signal"}`
+    : `exit code ${code}`;
+}
+
 export function openGit({ cwd, env = process.env }: GitOptions): Git {
   const processes: string[] = [];
   // Git reads only what this clone holds, as stored: no replace refs and no
@@ -82,19 +90,20 @@ export function openGit({ cwd, env = process.env }: GitOptions): Git {
       child.on("error", (error) =>
         reject(new GitError(`git ${args.join(" ")}: ${error.message}`))
       );
-      child.on("close", (exit) => {
+      child.on("close", (exit, signal) => {
+        // A process killed by a signal has no exit code, so it answers nothing.
         const code = exit ?? -1;
         const result = {
           code,
           stderr: Buffer.concat(stderr).toString(),
           stdout: Buffer.concat(stdout).toString(),
         };
-        if (answers.includes(code)) {
+        if (exit !== null && answers.includes(code)) {
           resolve(result);
         } else {
           reject(
             new GitError(
-              `git ${args.join(" ")} failed (exit code ${code}): ${result.stderr.trim()}`
+              `git ${args.join(" ")} failed (${ending(exit, signal)}): ${result.stderr.trim()}`
             )
           );
         }
@@ -159,6 +168,16 @@ function openObjectReader(child: ChildProcessWithoutNullStreams): ObjectReader {
       child.kill();
       return;
     }
+    // An object is held whole in memory, and a buffer has a size limit.
+    if (Number(size) > constants.MAX_LENGTH) {
+      fail(
+        new GitError(
+          `${sha} is ${size} bytes, more than the object reader can hold (${constants.MAX_LENGTH})`
+        )
+      );
+      child.kill();
+      return;
+    }
     const data = Buffer.allocUnsafe(Number(size));
     if (data.length === 0) {
       answer(sha, { data, type });
@@ -168,7 +187,7 @@ function openObjectReader(child: ChildProcessWithoutNullStreams): ObjectReader {
     body = { data, filled: 0, sha, type };
   };
 
-  child.stdout.on("data", (chunk: Buffer) => {
+  const read = (chunk: Buffer) => {
     let pos = 0;
     while (pos < chunk.length && !failure) {
       if (body) {
@@ -199,6 +218,20 @@ function openObjectReader(child: ChildProcessWithoutNullStreams): ObjectReader {
         }
       }
     }
+  };
+  child.stdout.on("data", (chunk: Buffer) => {
+    // Nothing thrown while reading may stop the reads being answered: an
+    // exception in an event handler would leave them waiting for ever.
+    try {
+      read(chunk);
+    } catch (error) {
+      fail(
+        new GitError(
+          `git cat-file --batch: reading its answer failed: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+      child.kill();
+    }
   });
   child.stderr.on("data", (chunk: Buffer) => {
     stderr += chunk.toString();
@@ -209,11 +242,11 @@ function openObjectReader(child: ChildProcessWithoutNullStreams): ObjectReader {
     fail(new GitError(`git cat-file --batch: ${error.message}`))
   );
   const exited = new Promise<void>((resolve) => {
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       if (waiting.length > 0 || !closing) {
         fail(
           new GitError(
-            `git cat-file --batch stopped (exit code ${code}): ${stderr.trim()}`
+            `git cat-file --batch stopped (${ending(code, signal)}): ${stderr.trim()}`
           )
         );
       }

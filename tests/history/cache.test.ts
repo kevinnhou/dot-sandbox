@@ -41,7 +41,8 @@ function tempDir() {
 
 const DIGEST = /^[0-9a-f]{40}$/u;
 const HEX_RUN = /[0-9a-f]{40}/u;
-const MISSING_COMMIT = /incomplete history: commit .* is not in this clone/u;
+const MISSING_COMMIT =
+  /incomplete history: commit .* is missing or unreadable in this clone/u;
 
 const gitOf = (repo: TestRepo) => openGit({ cwd: repo.dir, env: repo.env });
 

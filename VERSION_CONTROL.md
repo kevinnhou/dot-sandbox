@@ -483,7 +483,9 @@ No other Git command runs during extraction: no `git log`, no text diff output t
 
 Starting at `HEAD`, follow first parents until reaching a root commit. A commit in the fact cache (§13) supplies its parent and tree from there; any other commit's object is read and its facts computed (§12.3). Then one pass over the whole chain asks the object reader for every commit on it, so a commit the repository lacks fails extraction whatever the caches hold.
 
-If `cat-file` reports any object extraction reads as missing, extraction fails with "incomplete history", whatever the cause. By A5 this catches a shallow clone even if the shallow check in §12.1 were skipped, and with lazy fetching off it catches a partial clone.
+If `cat-file` reports any object extraction reads as missing, extraction fails with "incomplete history", whatever the cause. By A5 this catches a shallow clone even if the shallow check in §12.1 were skipped, and with lazy fetching off it catches a partial clone. `cat-file` also answers `missing` for a loose object it cannot read, so the message says the object is "missing or unreadable" and names no one cause, with `git cat-file -t <sha>` for Git's reason and `git fsck` for the rest.
+
+The object reader never leaves a read waiting. When `cat-file` stops, is killed (the message names the signal), answers in a shape or an order it should not, or announces an object larger than a buffer can hold (4 GiB in Bun), every read still waiting is rejected in Git's or the reader's own words, and the process is stopped.
 
 ### 12.3 Facts
 

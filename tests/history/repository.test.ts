@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GitError, openGit } from "@/lib/history/git";
@@ -138,9 +138,35 @@ describe("requireObject", () => {
     expect(head).toBe(MISSING);
     const objects = git.objects();
     await expect(requireObject(objects, MISSING, "commit")).rejects.toThrow(
-      `incomplete history: commit ${MISSING} is not in this clone`
+      `incomplete history: commit ${MISSING} is missing or unreadable in this clone`
     );
     await objects.close();
+  });
+
+  test("does not blame the clone for an object that is there but damaged", async () => {
+    using repo = createRepo();
+    twoCommits(repo);
+    const blob = repo.sha("HEAD:dots/a.mdx");
+    // `cat-file` answers `missing` for a loose object it cannot read.
+    const file = join(
+      repo.dir,
+      ".git",
+      "objects",
+      blob.slice(0, 2),
+      blob.slice(2)
+    );
+    chmodSync(file, 0o644);
+    writeFileSync(file, "garbage");
+    const objects = gitFor(repo).objects();
+    const error = await requireObject(objects, blob, "blob").catch(
+      (e: unknown) => String(e)
+    );
+    await objects.close();
+    expect(error).toContain("incomplete history");
+    expect(error).toContain("missing or unreadable");
+    expect(error).toContain(`git cat-file -t ${blob}`);
+    expect(error).toContain("git fsck");
+    expect(error).not.toContain("neither shallow nor partial");
   });
 
   test("catches a shallow clone's missing parent (A5)", async () => {

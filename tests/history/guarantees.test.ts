@@ -175,7 +175,7 @@ test("T2 complete history: a missing commit fails the walk, with the facts cache
           const walk = walkChain(without, tip, cache);
           await expect(walk).rejects.toThrow(HistoryError);
           await expect(walk).rejects.toThrow(
-            `incomplete history: commit ${commit?.sha} is not in this clone`
+            `incomplete history: commit ${commit?.sha} is missing or unreadable in this clone`
           );
         } finally {
           await reader.close();
