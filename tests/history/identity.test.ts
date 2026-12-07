@@ -124,6 +124,37 @@ describe("the readers' identity", () => {
     ).toBeUndefined();
   });
 
+  test("changes when a package that a reader's package depends on changes", () => {
+    using copy = copyOfEngine();
+    const manifest = (path: string, content: object) => {
+      const folder = join(copy.root, "node_modules", path);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "package.json"), JSON.stringify(content));
+    };
+    // `a` depends on `b`, which holds a `c` of its own, and may be given `d`.
+    manifest("a", {
+      dependencies: { b: "1" },
+      peerDependencies: { d: "1" },
+      version: "1.0.0",
+    });
+    manifest("b", { dependencies: { c: "1" }, version: "1.0.0" });
+    manifest("b/node_modules/c", { version: "1.0.0" });
+    const identity = () => identityOf([copy.folder], ["a"]);
+    const before = identity();
+    expect(before).toMatch(DIGEST);
+    manifest("b/node_modules/c", { version: "1.0.1" });
+    const deeper = identity();
+    expect(deeper).not.toBe(before);
+    // A package it may be given counts once it is there.
+    manifest("d", { version: "1.0.0" });
+    expect(identity()).not.toBe(deeper);
+    // One it needs and lacks leaves no identity.
+    rmSync(join(copy.root, "node_modules", "b", "node_modules"), {
+      recursive: true,
+    });
+    expect(identity()).toBeUndefined();
+  });
+
   test("is not known where there is no source, as in a bundle for another runtime", () => {
     const empty = mkdtempSync(join(tmpdir(), "dot-bundle-"));
     try {
