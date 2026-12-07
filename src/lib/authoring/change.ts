@@ -3,6 +3,7 @@
 // its text. Frontmatter is left out: a change to it never makes a finding
 // (VERSION_CONTROL.md §11.2).
 import { diffWordsWithSpace } from "diff";
+import { happenedTo } from "@/lib/check";
 import type { Git } from "@/lib/history/git";
 import { parse } from "@/lib/history/parse";
 import { code } from "@/lib/history/problems";
@@ -87,9 +88,7 @@ export async function describeFinding(
   { dependent, from, target, to, type, withdrawn }: Finding,
   since: string
 ): Promise<string> {
-  const lead = withdrawn
-    ? `${code(dependent)} ${type} ${code(target)}, which was abandoned on ${since}.`
-    : `${code(dependent)} ${type} ${code(target)}, which has changed since ${since}.`;
+  const lead = `${code(dependent)} ${type} ${code(target)}, which ${happenedTo(withdrawn, { day: since })}.`;
   const [before, after] = await Promise.all([
     bodyOf(git, from),
     bodyOf(git, to),

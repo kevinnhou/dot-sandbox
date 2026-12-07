@@ -315,9 +315,28 @@ function renderFinding({
   type,
   withdrawn,
 }: Finding): string {
+  return `${code(dependent)} ${type} ${code(target)}, which ${happenedTo(withdrawn, { lookedBy: code(dependent) })}.`;
+}
+
+/**
+ * What has happened to the dot a finding relies on, in the words every surface
+ * uses (ARCHITECTURE.md §8.6). A finding says whether its target has been
+ * abandoned and when the target first differed, not when it was abandoned, so
+ * a day is only ever given as the day it first differed. `since` is that day,
+ * or the dot that last looked, for a surface that gives none.
+ */
+export function happenedTo(
+  withdrawn: boolean,
+  since: { day: string } | { lookedBy: string }
+): string {
+  if ("lookedBy" in since) {
+    return withdrawn
+      ? "has been abandoned"
+      : `has changed since ${since.lookedBy} last looked at it`;
+  }
   return withdrawn
-    ? `${code(dependent)} ${type} ${code(target)}, which has been abandoned.`
-    : `${code(dependent)} ${type} ${code(target)}, which has changed since ${code(dependent)} last looked at it.`;
+    ? `has been abandoned, and has differed since ${since.day}`
+    : `has changed since ${since.day}`;
 }
 
 /**

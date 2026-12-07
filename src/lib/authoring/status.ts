@@ -2,7 +2,7 @@
 // findings outstanding, grouped by the dot that changed, and the open
 // questions. It is a view of what the build already derives, so it adds no
 // state of its own and has the same answer wherever it is asked.
-import { bySurface } from "@/lib/check";
+import { bySurface, happenedTo } from "@/lib/check";
 import type { Extraction } from "@/lib/history/extract";
 import type { Dot } from "@/lib/history/fold";
 import { code } from "@/lib/history/problems";
@@ -13,7 +13,7 @@ import { byCodeUnits } from "@/lib/history/wellformed";
 export interface Group {
   /** In the order every surface lists findings (ARCHITECTURE.md §8.6). */
   findings: readonly Finding[];
-  /** The committer time, in seconds, of the commit the change began in. */
+  /** The committer time, in seconds, of the earliest commit it differed in. */
   since: number;
   /** The dot relied on, P. */
   target: string;
@@ -110,7 +110,7 @@ export function renderStatus(
   for (const { findings, since, target, withdrawn } of groups) {
     blocks.push(
       [
-        `${code(target)} ${withdrawn ? "was abandoned on" : "has changed since"} ${day(since)}. These rely on it:`,
+        `${code(target)} ${happenedTo(withdrawn, { day: day(since) })}. These rely on it:`,
         ...findings.map(
           (f) => `  ${code(f.dependent)} ${f.type} it${note(f, today)}`
         ),

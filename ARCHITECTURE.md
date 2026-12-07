@@ -715,6 +715,8 @@ The same findings appear at different points:
 - **Dot pages:** a quiet indicator when a dot continues or assumes something that changed after its baseline. This is public, because it is derived from public history. Deferrals are not shown, because a static page cannot follow dates.
 - **Graph:** the affected relationship in context, once the graph exists (§12).
 
+Every surface says the same of a finding’s target: that it has changed, or that it has been abandoned. A finding holds when the target first differed and not when it was abandoned, so a surface gives a day only as the day the target first differed.
+
 Every surface lists withdrawn targets first and `continues` findings after `assumes` ones. That order is all a finding's priority means: every finding stays outstanding until it is answered. Findings whose dependant is abandoned are left out of every count, and `bun dot status` lists them only with `--all`.
 
 There is no inbox route, notification channel or login.

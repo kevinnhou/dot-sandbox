@@ -6,7 +6,7 @@ import {
   renderDifference,
   renderRefusal,
 } from "@/lib/authoring/commit";
-import { renderRuleCode } from "@/lib/check";
+import { happenedTo, renderRuleCode } from "@/lib/check";
 import type { Deferral, Draft } from "@/lib/history/message";
 import { compose, DATE_FORM } from "@/lib/history/message";
 import { malformed, SHORT_SHA } from "@/lib/history/problems";
@@ -135,13 +135,13 @@ export async function checkedOf(
     return checkedIds(given);
   }
   const checked = new Set<string>();
-  for (const { dependent, target, type } of findings) {
+  for (const { dependent, target, type, withdrawn } of findings) {
     if (!ids.includes(dependent) || checked.has(target)) {
       continue;
     }
     // biome-ignore lint/performance/noAwaitInLoops: one question at a time
     const answer = await context.ask(
-      `${dependent} ${type} ${target}, which has changed since ${dependent} last looked at it. Does that still hold? (y/n)`,
+      `${dependent} ${type} ${target}, which ${happenedTo(withdrawn, { lookedBy: dependent })}. Does that still hold? (y/n)`,
       "n"
     );
     if (answer.toLowerCase().startsWith("y")) {

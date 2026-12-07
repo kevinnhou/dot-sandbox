@@ -76,7 +76,7 @@ describe("bun dot status", () => {
       [
         "4 findings outstanding.",
         "",
-        `\`q\` was abandoned on ${FIRST_DAY}. These rely on it:`,
+        `\`q\` has been abandoned, and has differed since ${FIRST_DAY}. These rely on it:`,
         "  `d` assumes it",
         "  `e` assumes it",
         "",

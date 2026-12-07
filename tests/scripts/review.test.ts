@@ -93,7 +93,7 @@ describe("bun dot review, without a terminal", () => {
     );
     repo.commit("revise: pic\n\nGave up.\n\nDot: pic\n");
     expect(review_(repo).stdout).toStartWith(
-      "`b` assumes `pic`, which was abandoned on 2026-01-01.\n"
+      "`b` assumes `pic`, which has been abandoned, and has differed since 2026-01-01.\n"
     );
   });
 
@@ -109,7 +109,7 @@ describe("bun dot review, without a terminal", () => {
     );
     repo.commit("revise: a\n\nGave up.\n\nDot: a\n");
     expect(review_(repo).stdout).toBe(
-      "`b` assumes `a`, which was abandoned on 2026-01-01.\n"
+      "`b` assumes `a`, which has been abandoned, and has differed since 2026-01-01.\n"
     );
   });
 

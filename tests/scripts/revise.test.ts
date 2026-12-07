@@ -436,6 +436,24 @@ describe("bun dot revise at a terminal", () => {
     );
   });
 
+  test("asks about an abandoned target as abandoned, not only as changed", async () => {
+    using repo = createRepo();
+    seed(repo);
+    // Only `a`'s status changes: its words are what `b` last saw.
+    repo.write("dots/a.mdx", dotFile("A", "Text.", "status: abandoned\n"));
+    repo.commit("revise: a\n\nWrong.\n\nDot: a\n");
+    repo.write("dots/b.mdx", dotFile("B", "Looked.", "assumes:\n  - a\n"));
+    const { asked, context } = await contextFor(repo, {
+      answers: ["Looked again", "Still here.", "n"],
+    });
+    await quietly(() =>
+      revise.run(context, { positionals: ["b"], values: {} })
+    );
+    expect(asked.map(({ question }) => question)).toContain(
+      "b assumes a, which has been abandoned. Does that still hold? (y/n)"
+    );
+  });
+
   test("does not ask about findings when --checked answers for the author", async () => {
     using repo = createRepo();
     seed(repo);
