@@ -121,6 +121,12 @@ describe("parse accepts", () => {
     accepted(dot(block));
   });
 
+  test("an unused anchor leaves the same JSON value", () => {
+    expect(accepted(dot("title: &name A\n")).frontmatter).toEqual({
+      title: "A",
+    });
+  });
+
   test("many keys, each checked once for repeats", () => {
     const keys = Array.from({ length: 50_000 }, (_, i) => `k${i}: ${i}\n`);
     expect(Object.keys(accepted(dot(keys.join(""))).frontmatter)).toHaveLength(
