@@ -84,7 +84,7 @@ export function at(
 
 const MODES: Record<string, { what: string; fix: string }> = {
   "100755": {
-    fix: "Clear its executable bit with `git update-index --chmod=-x`.",
+    fix: "Clear its executable bit with `chmod -x`. If Git already has it as executable, record that with `git update-index --chmod=-x`.",
     what: "is executable",
   },
   "120000": {

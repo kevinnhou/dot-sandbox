@@ -38,6 +38,10 @@ export const TEXT = ".mdx";
 export const INDEX = "index.mdx";
 const NO_ASSETS: ReadonlyMap<string, string> = new Map();
 
+/** The path of the dot's text from the repository root. */
+export const textPath = ({ bundle, path }: Pick<Dot, "bundle" | "path">) =>
+  bundle ? `${path}/${INDEX}` : path;
+
 export class TreeDots {
   /** Every entry under `dots/`, folders included: `tree(c)` there. */
   private readonly entries = new Map<string, Entry>();

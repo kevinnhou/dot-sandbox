@@ -3,16 +3,17 @@
 // three times, are written once (ROADMAP.md, friction log).
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { findDraft } from "@/lib/authoring/drafts";
 import { proposeId } from "@/lib/authoring/ids";
 import type { NewDot } from "@/lib/authoring/scaffold";
 import { dotText } from "@/lib/authoring/scaffold";
 import { parse } from "@/lib/history/parse";
 import { isCalendarDate } from "@/lib/history/rules";
 import { isId } from "@/lib/history/text";
+import { textPath } from "@/lib/history/tree-dots";
+import { readWorkingTree } from "@/lib/working-tree";
 import type { Context, Values } from "../cli";
 import { defineCommand, misuse, refusal } from "../cli";
-import { commitWriting } from "../writing";
+import { commitWriting, oneLocation } from "../writing";
 
 const options = {
   body: { type: "string" },
@@ -95,14 +96,17 @@ Without a terminal, whatever it would ask must be given as an option.`,
       );
     }
 
-    const draft = await findDraft(context.git, id);
+    const { candidates } = await readWorkingTree(root, context.git);
+    const draft = oneLocation(id, candidates(id));
     const given = WRITES.filter((name) => values[name] !== undefined);
     if (draft && given.length > 0) {
       throw misuse(
-        `${draft.path} is already written, so ${given.map((name) => `--${name}`).join(", ")} would change nothing. Commit it as it is with: bun dot new --id ${id}`
+        `${textPath(draft)} is already written, so ${given.map((name) => `--${name}`).join(", ")} would change nothing. Commit it as it is with: bun dot new --id ${id}`
       );
     }
-    const path = draft?.path ?? (await write(context, root, id, title, values));
+    const path = draft
+      ? textPath(draft)
+      : await write(context, root, id, title, values);
 
     const retry = `Fix it, then commit it with: bun dot new --id ${id}`;
     const parsed = parse(await readFile(join(root, path)));
@@ -124,7 +128,7 @@ Without a terminal, whatever it would ask must be given as an option.`,
         type: "dot",
       },
       kept: `Your dot is kept at ${path}. Fix what is listed, then commit it with: bun dot new --id ${id}`,
-      stage: [draft?.stage ?? path],
+      stage: [draft?.path ?? path],
       where: path,
     });
   },

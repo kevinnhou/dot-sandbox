@@ -18,7 +18,7 @@ const NOTHING: readonly Violation[] = [];
 
 export class WellFormedness {
   private readonly tree: TreeDots;
-  private readonly texts: ReadonlyMap<string, Reading>;
+  private readonly texts?: ReadonlyMap<string, Reading>;
   /** The current violations, each under a key naming what it is about. */
   private readonly violations = new Map<string, Violation>();
   /** Entries whose names are counted in `names`. */
@@ -34,7 +34,8 @@ export class WellFormedness {
   /** A loop of `continues` edges in the current tree, if there is one. */
   private loop: string[] | undefined;
 
-  constructor(tree: TreeDots, texts: ReadonlyMap<string, Reading>) {
+  /** Without blob readings, check the layout only. */
+  constructor(tree: TreeDots, texts?: ReadonlyMap<string, Reading>) {
     this.tree = tree;
     this.texts = texts;
   }
@@ -166,12 +167,14 @@ export class WellFormedness {
       `W4 ${path}`,
       dot && !isId(dot.id) ? malformed.id(path, dot.id) : undefined
     );
-    this.set(`W6 ${path}`, dot ? this.checkText(dot) : undefined);
+    if (this.texts) {
+      this.set(`W6 ${path}`, dot ? this.checkText(dot) : undefined);
+    }
   }
 
   /** W6: the dot's text parses and its edges are well-shaped. */
   private checkText(dot: Dot): Violation | undefined {
-    const reading = this.texts.get(dot.text);
+    const reading = this.texts?.get(dot.text);
     if (!reading) {
       // Only blobs are read: an `index.mdx` that is a folder or a submodule.
       const path = dot.bundle ? `${dot.path}/${INDEX}` : dot.path;
@@ -186,7 +189,7 @@ export class WellFormedness {
   }
 
   private edgesOf(dot: Dot): readonly Edge[] {
-    const edges = this.texts.get(dot.text)?.edges;
+    const edges = this.texts?.get(dot.text)?.edges;
     return edges?.ok ? edges.edges : [];
   }
 

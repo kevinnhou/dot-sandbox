@@ -1147,7 +1147,7 @@ Preserving historical source does not require recompiling historical components.
 4. **Index:** resolve links, backlinks, relationships and searchable and historical content.
 5. **Render:** build pages, assets, RSS and the search function and print the findings summary.
 
-Local development runs the same steps, so the same rules apply before deployment.
+Local development checks committed history and previews working-tree dots as described in VERSION_CONTROL.md §15.3. Preview and the CLI read the working tree the same way (VERSION_CONTROL.md §5): the files Git would stage, laid out by the same file and bundle definitions as the history check. Layout errors are reported before any draft page is resolved.
 
 ### 15.2 Relationship and review analysis
 
@@ -1262,7 +1262,8 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
 | `src/lib/content/` | The content schema, the content rules checked at `HEAD` (§14.2, §15.3), the reading of a body they share and the compiler (§14.1) |
 | `src/lib/site/` | What pages read: the dots the build exported, or the working tree in development (§15.1), and the media type of a bundle's file |
-| `src/lib/authoring/` | What the CLI needs to write: an id proposed from a title, the text of a new dot's file, finding a dot written but not committed, and the checked commit (VERSION_CONTROL.md §14.1) |
+| `src/lib/authoring/` | What the CLI needs to write: an id proposed from a title, the text of a new dot's file, and the checked commit (VERSION_CONTROL.md §14.1) |
+| `src/lib/working-tree.ts` | The working tree, as the CLI and the development preview both read it: the files Git would stage, laid out by the history's own definition of a dot and a bundle (VERSION_CONTROL.md §5) |
 | `src/lib/check.ts` | Everything the build rejects, history and content rules together: the one verdict for `bun dot check`, the hooks and the build |
 | `src/lib/build.ts`, `src/lib/unshallow.ts` | What the build and the development server do before Next.js starts: complete the history, reach the verdict, write what pages read (VERSION_CONTROL.md §15) |
 | `src/lib/index/` | Index construction and query language |

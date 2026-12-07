@@ -5,6 +5,7 @@ import {
   checkedOf,
   commitWriting,
   deferralsOf,
+  revisionPaths,
   summaryOf,
   WRITING_OPTIONS,
   WRITING_USAGE,
@@ -60,7 +61,7 @@ Without a terminal, whatever it would ask must be given as an option.`,
         type: "revise",
       },
       kept: "Your changes are still in your working tree. Fix what is listed, then run the command again.",
-      stage: dots.map(({ path }) => path),
+      stage: await revisionPaths(context, dots),
     });
   },
 });

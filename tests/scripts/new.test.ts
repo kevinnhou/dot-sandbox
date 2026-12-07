@@ -310,6 +310,19 @@ describe("bun dot new, for a dot already written", () => {
     ]);
   });
 
+  test("names every draft claiming an id and leaves them alone", () => {
+    using repo = createRepo();
+    repo.write("dots/alpha/my-own-draft.mdx", written);
+    repo.write("dots/zeta/my-own-draft/index.mdx", written);
+    repo.write("dots/zeta/my-own-draft/image.svg", "<svg/>\n");
+    const ran = dot(repo, "new", "--id", "my-own-draft");
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain("dots/alpha/my-own-draft.mdx");
+    expect(ran.stderr).toContain("dots/zeta/my-own-draft");
+    expect(repo.git(["diff", "--cached", "--name-only"])).toBe("");
+    expect(repo.run(["rev-parse", "--verify", "--quiet", "HEAD"]).code).toBe(1);
+  });
+
   test("does not accept options that would write a file already there", () => {
     using repo = createRepo();
     repo.write("dots/my-own-draft.mdx", written);

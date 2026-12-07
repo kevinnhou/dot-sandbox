@@ -2,13 +2,21 @@
 // build exported after it had checked them (`content.ts`). In development, from
 // the working tree as it is, so that a dot being written shows at once, before
 // it is committed, and is checked as the build would check it.
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { analyse } from "@/lib/content/body";
 import { bodyViolations, frontmatterViolations } from "@/lib/content/check";
 import type { Dots } from "@/lib/content/links";
+import { readEdges } from "@/lib/history/edges";
+import { openGit } from "@/lib/history/git";
 import { GENERATED } from "@/lib/history/history";
 import { parse } from "@/lib/history/parse";
+import type { Violation } from "@/lib/history/problems";
+import { malformed } from "@/lib/history/problems";
+import type { Dot } from "@/lib/history/tree-dots";
+import { textPath } from "@/lib/history/tree-dots";
+import { byCodeUnits } from "@/lib/history/wellformed";
+import { readWorkingTree } from "@/lib/working-tree";
 import { components } from "@/mdx/components";
 import type { Entry, Index } from "./content";
 import { CONTENT, DOTS, FILES, INDEX, inside } from "./content";
@@ -79,98 +87,71 @@ export function exported(root: string): Source {
   };
 }
 
-/** A dot found in the working tree: where it is, and what is beside it. */
-interface Found {
-  assets: string[];
-  bundle: boolean;
-  /** The absolute path of its text. */
-  file: string;
-  /** The absolute path of its folder, for a bundle. */
-  folder?: string;
-  /** From the root: `dots/two-paths`. */
-  path: string;
+function explain(problems: readonly Violation[]) {
+  if (problems.length > 0) {
+    throw new Error(
+      problems
+        .map(({ fix, problem, rule }) => `${rule}  ${problem}\n    Fix: ${fix}`)
+        .join("\n\n")
+    );
+  }
 }
 
 /**
- * The dots under `dots/` as they are on disk, found as VERSION_CONTROL.md §5
- * finds them: a folder with an `index.mdx` is one dot, and every other `.mdx`
- * file is one.
+ * The dots in the working tree, which is what Git would stage (VERSION_CONTROL.md
+ * §5). Each scan opens its own Git handle: a handle keeps a record of every
+ * process it starts, which a server that scans on every request would never
+ * clear.
  */
-async function scan(root: string): Promise<Map<string, Found>> {
-  const found = new Map<string, Found>();
-  const walk = async (folder: string): Promise<void> => {
-    const entries = await readdir(folder, { withFileTypes: true }).catch(
-      () => []
-    );
-    const isBundle =
-      folder !== join(root, DOTS) &&
-      entries.some((e) => e.isFile() && e.name === "index.mdx");
-    if (isBundle) {
-      const id = folder.slice(folder.lastIndexOf("/") + 1);
-      const files = (
-        await readdir(folder, { recursive: true, withFileTypes: true })
-      )
-        .filter((e) => e.isFile())
-        .map((e) => relative(folder, join(e.parentPath, e.name)));
-      found.set(id, {
-        assets: files.filter((name) => name !== "index.mdx").sort(),
-        bundle: true,
-        file: join(folder, "index.mdx"),
-        folder,
-        path: relative(root, folder),
-      });
-      return;
+async function scan(
+  root: string,
+  env?: NodeJS.ProcessEnv
+): Promise<Map<string, Dot>> {
+  const tree = await readWorkingTree(root, openGit({ cwd: root, env }));
+  explain(tree.layoutProblems());
+  const dots = new Map<string, Dot>();
+  for (const id of tree.ids) {
+    const [dot] = tree.candidates(id);
+    if (dot) {
+      dots.set(id, dot);
     }
-    for (const entry of entries) {
-      const path = join(folder, entry.name);
-      if (entry.isDirectory()) {
-        // biome-ignore lint/performance/noAwaitInLoops: one folder at a time keeps the order stable
-        await walk(path);
-      } else if (entry.name.endsWith(".mdx")) {
-        found.set(entry.name.slice(0, -".mdx".length), {
-          assets: [],
-          bundle: false,
-          file: path,
-          path: relative(root, path),
-        });
-      }
-    }
-  };
-  await walk(join(root, DOTS));
-  return found;
+  }
+  return dots;
 }
 
 /**
  * The working tree, read each time it is asked, and checked as the build
  * would check it: a dot that breaks a content rule is an error here, saying
- * which, rather than a page that hides it.
+ * which, rather than a page that hides it. `env` is the environment for the
+ * Git processes that say which files there are; by default this process's.
  */
-export function workingTree(root: string): Source {
-  const dots: Source["dots"] = async () => {
-    const known = await scan(root);
-    return (id) => {
+export function workingTree(root: string, env?: NodeJS.ProcessEnv): Source {
+  const scanned = () => scan(root, env);
+  const lookup =
+    (known: ReadonlyMap<string, Dot>): Dots =>
+    (id) => {
       const dot = known.get(id);
-      return dot && { assets: new Set(dot.assets) };
+      return dot && { assets: new Set(dot.assets.keys()) };
     };
-  };
+  const dots: Source["dots"] = async () => lookup(await scanned());
   return {
     assets: async () =>
-      [...(await scan(root))].flatMap(([id, { assets }]) =>
-        assets.map((path) => ({ id, path }))
+      [...(await scanned())].flatMap(([id, { assets }]) =>
+        [...assets.keys()].sort(byCodeUnits).map((path) => ({ id, path }))
       ),
     dots,
     entry: async (id) => {
-      const known = await scan(root);
+      const known = await scanned();
       const dot = known.get(id);
       if (!dot) {
         return;
       }
-      const parsed = parse(await readFile(dot.file));
+      const parsed = parse(await readFile(join(root, textPath(dot))));
       if (!parsed.ok) {
         throw new Error(`${dot.path}: ${parsed.problem}`);
       }
       const entry: Entry = {
-        assets: dot.assets,
+        assets: [...dot.assets.keys()].sort(byCodeUnits),
         body: parsed.body,
         bodyLine: parsed.bodyLine,
         bundle: dot.bundle,
@@ -178,37 +159,26 @@ export function workingTree(root: string): Source {
         id,
         path: dot.path,
       };
-      const lookup: Dots = (other) => {
-        const near = known.get(other);
-        return near && { assets: new Set(near.assets) };
-      };
-      const problems = [
+      const edges = readEdges(parsed.frontmatter);
+      explain([
+        ...(edges.ok ? [] : [malformed.edgeShape(dot.path, id, edges.problem)]),
         ...frontmatterViolations(entry, entry.frontmatter),
         ...bodyViolations(
           entry,
           analyse(entry.body, entry.bodyLine),
-          lookup,
+          lookup(known),
           registered
         ),
-      ];
-      if (problems.length > 0) {
-        throw new Error(
-          problems
-            .map(
-              ({ fix, problem, rule }) => `${rule}  ${problem}\n    Fix: ${fix}`
-            )
-            .join("\n\n")
-        );
-      }
+      ]);
       return entry;
     },
     file: async (id, path) => {
-      const dot = (await scan(root)).get(id);
-      if (!(dot?.folder && dot.assets.includes(path))) {
+      const dot = (await scanned()).get(id);
+      if (!dot?.assets.has(path)) {
         return;
       }
-      return await readFile(inside(dot.folder, path));
+      return await readFile(inside(join(root, dot.path), path));
     },
-    ids: async () => [...(await scan(root)).keys()],
+    ids: async () => [...(await scanned()).keys()],
   };
 }

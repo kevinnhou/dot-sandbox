@@ -88,6 +88,43 @@ describe("bun dot revise", () => {
     );
   });
 
+  test("stages both sides of a move or change of form by id", () => {
+    using repo = createRepo();
+    seed(repo);
+    const reviseA = () =>
+      run(
+        repo,
+        "revise",
+        "a",
+        "--summary",
+        "Changed a",
+        "--reason",
+        "An update."
+      );
+    repo.remove("dots/a.mdx");
+    repo.write("dots/a/index.mdx", dotFile("A", "With an image."));
+    repo.write("dots/a/image.svg", "<svg/>\n");
+    expect(reviseA().stderr).toBe("");
+    expect(repo.git(["status", "--porcelain"])).toBe("");
+
+    repo.remove("dots/a/index.mdx");
+    repo.remove("dots/a/image.svg");
+    repo.git(["add", "--all", "--", "dots/a/index.mdx"]);
+    repo.write("dots/a/unrelated.mdx", dotFile("Unrelated"));
+    repo.write("dots/a.mdx", dotFile("A", "Without an image."));
+    expect(reviseA().stderr).toBe("");
+    expect(repo.git(["status", "--porcelain", "--untracked-files=all"])).toBe(
+      "?? dots/a/unrelated.mdx\n"
+    );
+
+    repo.remove("dots/a.mdx");
+    repo.write("dots/other/a.mdx", dotFile("A", "Now in another folder."));
+    expect(reviseA().stderr).toBe("");
+    expect(repo.git(["ls-tree", "-r", "--name-only", "HEAD", "dots"])).toBe(
+      "dots/b.mdx\ndots/other/a.mdx\n"
+    );
+  });
+
   test("keeps a pasted summary or trailer value from becoming more fields", () => {
     using repo = createRepo();
     seed(repo);

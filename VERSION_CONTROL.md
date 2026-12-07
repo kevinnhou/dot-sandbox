@@ -86,6 +86,8 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 **Dot.** A bundle or a dot file. In a tree, each dot has an id, a path, an object, a text blob and assets (a map from path within the bundle to blob).
 
+**Working tree.** What authoring and the development preview read in place of a tree: the files under `dots/` that Git would stage with `git add --all`. These are the files it tracks and the files it does not track and does not ignore (`git ls-files --cached --others --exclude-standard`). Git's own answer decides, by `.gitignore`, `.git/info/exclude` and the author's ignore file, so a file it ignores, such as `.DS_Store`, is not in the working tree and no file name is special. Its dots, bundles and layout are read with the definitions above. Each file's mode is the one Git would record: a link is `120000` and a regular file is `100644`, or `100755` if it has the execute bit and `core.fileMode` is on. So an executable dot is reported under W1 as soon as it is written. With `core.fileMode` off, as on a file system with no such bit, every regular file is `100644`.
+
 **Other change.** `other(c)` is true when `tree(c)` and its parent tree differ at any path outside `dots/`.
 
 **Parse.** `parse(b)` is a function of a blob's bytes only. It returns `⊥` unless:
@@ -570,6 +572,7 @@ Tools that compare a deferral's date with today, `bun dot status` and the report
 `bun dot new`, `bun dot revise`, `bun dot revisit` and `bun dot review` compose messages that satisfy §7 and check the exact commit before making it:
 
 - A summary is a non-empty single line. Additional paragraphs belong in the reason. Each `--checked` names one id, and each `--defer` supplies one id and one date in `YYYY-MM-DD` form. Files and relationships are checked on the candidate, including whether the date exists on the calendar.
+- Authoring resolves ids in the working tree (§5). If more than one current path claims an id, it names the paths and stops. A revision stages the current file or bundle and any indexed files from its previous location when the dot moves or changes form.
 - The message is written to a file. `p` is `HEAD` and `tree(c)` is `git write-tree` of the index, which is what `git commit` without paths commits. The CLI first stages the dots it was asked about, as `git add --all` would; anything else already staged is committed too, and the rules then reject it (E2).
 - Git makes that commit as an object that no branch names, with `git commit-tree`, and the check reads it as the tip of its chain, as the build and `pre-push` read a commit, with the overrides it holds.
 - If every rule holds, `git commit --cleanup=verbatim -F <file>` makes the commit for real, with the same parent, tree and message, so the stored message is exactly what was checked. The two commits differ only in their dates, which no rule reads.
@@ -630,7 +633,7 @@ The history step is the one function the rest of `bun dot check` uses (§14): ma
 
 Next.js runs on the Node that `package.json` names in `engines`, which is the line Vercel and CI use, and not on whichever `node` the shell finds first; a different one stops the build, saying which.
 
-The dev script watches `.git/logs/HEAD`, which Git appends to whenever `HEAD` moves: commits, checkouts, resets and rebases. A history that breaks a rule is reported and the server stays up. In development pages read the working tree as it is, so a dot being written shows before it is committed, and each is checked as the build would check it: a dot that breaks a content rule is an error naming the rule, not a page that hides it. A dot added or removed makes the script ask the server for two addresses no dot can have, which is what makes it rebuild its list of addresses (§19).
+The dev script watches `.git/logs/HEAD`, which Git appends to whenever `HEAD` moves: commits, checkouts, resets and rebases. A history that breaks a rule is reported and the server stays up. In development pages read the working tree (§5), so a dot being written shows before it is committed, and a file Git ignores does not count. Preview checks the draft path layout, reports ambiguous ids, and checks the opened dot's parse, edge shape and content. The history check still validates relationships across Git snapshots when the candidate is made. A dot added or removed makes the script ask the server for two addresses no dot can have, which is what makes it rebuild its list of addresses (§19).
 
 The `.next/cache/dot/` directory is kept between builds by Vercel's build cache. Losing it costs time, not correctness (T7).
 

@@ -29,6 +29,12 @@ const byCode = (a: string, b: string) => (a < b ? -1 : Number(a > b));
 /** The three problems the dot below breaks, in the order they are listed. */
 const ALL_THREE =
   /C1 {2}In `dots\/a\.mdx`, `confidence` should be a number\.[\s\S]*C2 {2}In `dots\/a\.mdx` at line 7, column 5, `\/nowhere`[\s\S]*C3 {2}In `dots\/a\.mdx` at line 7, column 23, `<Aside>` is not a component/u;
+const AMBIGUOUS = /W5.*dots\/a\.mdx.*dots\/deep\/a\.mdx/u;
+const NESTED = /W3.*dots\/b\/nested\/index\.mdx/u;
+const EMPTY_BUNDLE = /W3.*dots\/b/u;
+const STRAY = /W3.*dots\/stray\.svg/u;
+const BAD_EDGE = /W6.*assumes/u;
+const STRAY_DS_STORE = /W3.*dots\/\.DS_Store/u;
 
 const text = (bytes: Uint8Array | undefined) =>
   bytes && new TextDecoder().decode(bytes);
@@ -109,7 +115,7 @@ describe("the working tree, in development", () => {
     using repo = dots();
     repo.write("dots/new.mdx", thought("New", "Not committed."));
     repo.write("dots/deeper/still/d.mdx", thought("D", "Text."));
-    const site = workingTree(repo.dir);
+    const site = workingTree(repo.dir, repo.env);
     expect((await site.ids()).sort(byCode)).toEqual([
       "a",
       "b",
@@ -128,7 +134,7 @@ describe("the working tree, in development", () => {
   test("shows what is in the file now, committed or not", async () => {
     using repo = dots();
     repo.write("dots/a.mdx", thought("A", "Changed, not committed."));
-    expect((await workingTree(repo.dir).entry("a"))?.body).toBe(
+    expect((await workingTree(repo.dir, repo.env).entry("a"))?.body).toBe(
       "Changed, not committed.\n"
     );
   });
@@ -139,16 +145,64 @@ describe("the working tree, in development", () => {
       "dots/a.mdx",
       "---\nkind: thought\ntitle: A\nborn: 2026-01-01\nconfidence: high\n---\nSee [x](/nowhere) and <Aside />.\n"
     );
-    const site = workingTree(repo.dir);
+    const site = workingTree(repo.dir, repo.env);
     await expect(site.entry("a")).rejects.toThrow(ALL_THREE);
   });
 
   test("refuses a file that does not parse, naming it", async () => {
     using repo = dots();
     repo.write("dots/a.mdx", "No frontmatter.\n");
-    await expect(workingTree(repo.dir).entry("a")).rejects.toThrow(
+    await expect(workingTree(repo.dir, repo.env).entry("a")).rejects.toThrow(
       "dots/a.mdx: the file does not start with a line `---`"
     );
+  });
+
+  test("reads the files Git would stage, so a file it ignores never breaks a page", async () => {
+    using repo = dots();
+    repo.write(".gitignore", ".DS_Store\n");
+    for (const path of [
+      "dots/.DS_Store",
+      "dots/folder/.DS_Store",
+      "dots/b/.DS_Store",
+    ]) {
+      repo.write(path, "\0\0\0\u0001Bud1\n");
+    }
+    const site = workingTree(repo.dir, repo.env);
+    expect((await site.ids()).sort(byCode)).toEqual(["a", "b", "c"]);
+    expect((await site.entry("b"))?.assets).toEqual(["parts/x.svg"]);
+    expect(await site.file("b", ".DS_Store")).toBeUndefined();
+    expect(await site.assets()).toEqual([{ id: "b", path: "parts/x.svg" }]);
+    // No file name is special: once Git would stage the same file, the build
+    // would refuse it, and so the preview does.
+    repo.write(".gitignore", "");
+    await expect(site.ids()).rejects.toThrow(STRAY_DS_STORE);
+  });
+
+  test("reports ambiguous ids, broken bundle layouts and malformed edges", async () => {
+    using repo = dots();
+    const site = workingTree(repo.dir, repo.env);
+    repo.write("dots/deep/a.mdx", thought("Other A", "Text."));
+    await expect(site.entry("a")).rejects.toThrow(AMBIGUOUS);
+    repo.remove("dots/deep/a.mdx");
+
+    repo.write("dots/b/nested/index.mdx", thought("Nested", "Text."));
+    await expect(site.entry("b")).rejects.toThrow(NESTED);
+    repo.remove("dots/b/nested/index.mdx");
+    repo.remove("dots/b/parts/x.svg");
+    await expect(site.entry("b")).rejects.toThrow(EMPTY_BUNDLE);
+    repo.write("dots/b/parts/x.svg", "<svg/>\n");
+
+    repo.write("dots/stray.svg", "<svg/>\n");
+    await expect(site.ids()).rejects.toThrow(STRAY);
+    repo.remove("dots/stray.svg");
+    for (const edges of ["[b, b]", '[{ id: b, quote: " " }]']) {
+      repo.write(
+        "dots/a.mdx",
+        `---\nkind: thought\ntitle: A\nborn: 2026-01-01\nassumes: ${edges}\n---\nText.\n`
+      );
+      // biome-ignore lint/performance/noAwaitInLoops: the same draft is overwritten for each case
+      await expect(site.entry("a")).rejects.toThrow(BAD_EDGE);
+    }
   });
 });
 

@@ -9,12 +9,14 @@ import type { Verdict } from "@/lib/check";
 import { renderVerdict } from "@/lib/check";
 import { list } from "@/lib/history/problems";
 import type { Finding } from "@/lib/history/reviews";
+import { textPath } from "@/lib/history/tree-dots";
 import type { Ask, Context } from "../cli";
 import { defineCommand, misuse, OK, refusal, WRONG } from "../cli";
 import {
   checkedIds,
   commitWriting,
   deferralsOf,
+  revisionPaths,
   WRITING_OPTIONS,
   WRITING_USAGE,
 } from "../writing";
@@ -261,7 +263,7 @@ async function revise(
     );
     return { code: OK, stop: false };
   }
-  await context.edit(dot.bundle ? `${dot.path}/index.mdx` : dot.path);
+  await context.edit(textPath(dot));
   const summary = await ask("Summary of the change?");
   const reason = await ask("Why?");
   const code = await commitWriting(context, {
@@ -273,7 +275,7 @@ async function revise(
       type: "revise",
     },
     kept: `${KEPT} Your changes are still in your working tree.`,
-    stage: [dot.path],
+    stage: await revisionPaths(context, [dot]),
   });
   return { code, stop: code !== OK };
 }

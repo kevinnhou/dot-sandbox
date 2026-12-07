@@ -4,11 +4,14 @@
 import { commitChecked, renderRefusal } from "@/lib/authoring/commit";
 import type { Deferral, Draft } from "@/lib/history/message";
 import { compose, DATE_FORM } from "@/lib/history/message";
-import { SHORT_SHA } from "@/lib/history/problems";
+import { malformed, SHORT_SHA } from "@/lib/history/problems";
 import type { Finding } from "@/lib/history/reviews";
 import { isId } from "@/lib/history/text";
+import type { Dot } from "@/lib/history/tree-dots";
+import { textPath } from "@/lib/history/tree-dots";
+import { readWorkingTree } from "@/lib/working-tree";
 import type { Context, Values } from "./cli";
-import { misuse, OK, WRONG } from "./cli";
+import { misuse, OK, refusal, WRONG } from "./cli";
 
 /** The options of a commit that says why and what it reviewed. */
 export const WRITING_OPTIONS = {
@@ -30,6 +33,47 @@ export const WRITING_USAGE = `  --summary <text>     What changed, in a few word
                        YYYY-MM-DD (\`Defer:\`); repeat for several.`;
 
 const LINE_BREAK = /[\r\n]/u;
+
+export function oneLocation(id: string, dots: readonly Dot[]): Dot | undefined {
+  if (dots.length > 1) {
+    const { fix, problem } = malformed.repeatedId(
+      id,
+      dots.map((dot) => dot.path)
+    );
+    throw refusal(`${problem} ${fix}`);
+  }
+  return dots[0];
+}
+
+/** Stage the current location of each dot and any indexed files it left. */
+export async function revisionPaths(
+  { git, root }: Context,
+  dots: readonly Dot[]
+): Promise<string[]> {
+  if (!root) {
+    throw refusal("this repository has no working tree to change.");
+  }
+  const { candidates, tracked } = await readWorkingTree(root, git);
+  const stage = new Set<string>();
+  for (const before of dots) {
+    const after = oneLocation(before.id, candidates(before.id));
+    if (after) {
+      stage.add(after.path);
+    }
+    if (after?.path !== before.path) {
+      const old = [
+        textPath(before),
+        ...[...before.assets.keys()].map((asset) => `${before.path}/${asset}`),
+      ];
+      for (const path of old) {
+        if (tracked.has(path)) {
+          stage.add(path);
+        }
+      }
+    }
+  }
+  return [...stage];
+}
 
 /** Each option value names exactly one target. */
 export function checkedIds(given: readonly string[] = []): string[] {
