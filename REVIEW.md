@@ -2,8 +2,8 @@
 
 How the code and the architecture get reviewed: what to look at, in what order, how to tell a real concern from a worry and how to fix what is real. [ROADMAP.md](ROADMAP.md) says what to build and in what order. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is. This file only says how to question what has been built, and keeps the results. Where it disagrees with the specs, they apply.
 
-> **Where I am:** [Step 4.3](#step-43-pages-routes-and-assets) is complete (2026-12-07), and with it Pass 4's three steps. Six findings of the pass are open, RV-11 to RV-16. [RV-15](#rv-15-a-name-in-macoss-other-unicode-form-is-invisible-to-the-preview-and-the-cli) matters most: it can make `new` publish an empty dot. `main` was pushed at `e4912b3`: Vercel deployed it, and CI failed on a test's 5 s limit, fixed in `1bfaba5` and waiting for a push. The rest of Step 4.1's list for Vercel is still to do. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
-> **Next action:** fix Pass 4's findings, RV-15 first. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) needs the author's choice first. Then [Step 5.1](#step-51-the-clis-shape).
+> **Where I am:** Pass 4's steps are complete and five of its six findings are fixed (2026-12-07): RV-11 and RV-13 to RV-16, each in a commit of its own, after which `bun run check` passed. [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes) is open and waits for the author's choice. CI passed on `1bfaba5`; the fixes are not pushed yet. The rest of Step 4.1's list for Vercel is still to do. Passes 1 to 3 are done and their fixes committed. Three [questions for the author](#questions-for-the-author) are open.
+> **Next action:** the author's choice on [RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes), then its fix, which closes Pass 4. Then [Step 5.1](#step-51-the-clis-shape).
 
 ## In short
 
@@ -720,7 +720,9 @@ Tier 3, and the part of the system that meets the outside world. Reviewed as bui
 | On one preview, set the Build Command to `git --version && bun --version && bun run build` | Git 2.45 or later, and which Bun Vercel uses. Restore the command afterwards |
 | `curl -sI <preview>/two-paths/sketch.svg`, twice | `x-vercel-cache` of `PRERENDER` or `HIT` |
 
-Phase 7 also has an unticked box, "a dot with no text renders its title and does not fail the build". It holds here (`hey` builds as a title alone), and no test covers it.
+Phase 7 also had an unticked box, "a dot with no text renders its title and does not fail the build". It holds here (`hey` builds as a title alone). A test now covers it and the box is ticked.
+
+**Settled so far, 2026-12-07, at `1bfaba5`.** CI passed and Vercel deployed it. On production, `/two-paths/sketch.svg` answered `PRERENDER` and then `HIT`, with its media type and `nosniff`; `/hey` shows its title and an unknown address is a 404. The build log of the first row is behind Vercel's sign-in and was not read.
 
 **Five lenses.**
 
@@ -1134,7 +1136,7 @@ By reading, the group header in `status` has a related weakness: it says "abando
 
 ### RV-11 A build that fails after the checks leaves a stack trace and half of `.generated/`
 
-**Step 4.1 · Tier 3 · Open**
+**Step 4.1 · Tier 3 · Fixed with Pass 4, 2026-12-07**
 
 The history checks read no asset. `writeContent` reads each one, through its own copy of "this object is needed", and throws a plain `Error` when one is missing. `build.ts` catches `HistoryError`, so the author gets a stack trace. And `prepare` removes `.generated/` for a broken rule only, not when a step throws. [content.ts](src/lib/site/content.ts#L81) · [build.ts](src/lib/build.ts#L34) · [VERSION_CONTROL.md §15.3](VERSION_CONTROL.md#153-order)
 
@@ -1153,6 +1155,9 @@ The history checks read no asset. `writeContent` reads each one, through its own
 **Fix at the shared function.** `writeContent` reads assets with `requireObject`, which gives a `HistoryError` in the project's own words. `prepare` removes `.generated/` whenever it does not finish, whatever stopped it. Not lower: rewording the one message leaves the folder, and the next kind of failure.
 
 **If nothing is done.** A confusing trace once in a long while, and a `.generated/` that does not agree with itself until the next good build.
+
+**Fixed, 2026-12-07, as proposed.** [content.ts](src/lib/site/content.ts) reads each file of a bundle with `requireObject`, which now also takes the path, so the message still names the file. [build.ts](src/lib/build.ts) removes `.generated/` unless the run finishes. Spec: VERSION_CONTROL.md §15.3.
+- *Tests.* `tests/site/source.test.ts` removes a bundle file's object and expects a `HistoryError` naming the file and no `.generated/`. It fails without the fix.
 
 ### RV-12 C3 takes any lowercase tag with any attributes
 
@@ -1181,7 +1186,7 @@ A plain React render showed more of the first kind: text inside `<hr>` or `<img>
 
 ### RV-13 An address in a template string is neither checked nor rewritten
 
-**Step 4.2 · Tier 3 · Open**
+**Step 4.2 · Tier 3 · Fixed with Pass 4, 2026-12-07**
 
 A prop may be a template string with nothing computed in it, which `notPlain` counts as plain text. `addressOf` knows only a quoted string, so an `href` or `src` written that way is not an address to C2 or to the compiler. [body.ts](src/lib/content/body.ts#L228) · [ARCHITECTURE.md §15.3](ARCHITECTURE.md#153-integrity-checks)
 
@@ -1202,9 +1207,12 @@ A prop may be a template string with nothing computed in it, which `notPlain` co
 
 **If nothing is done.** A broken link or image that no check reports.
 
+**Fixed, 2026-12-07, as proposed.** `textOf` in [body.ts](src/lib/content/body.ts) gives the text a prop holds, and both the address reader and C3 use it. An `href` or `src` that holds anything else breaks C3. `poster`, `srcSet` and `data` are still not addresses: that belongs to RV-12's list. Spec: ARCHITECTURE.md §15.3.
+- *Tests.* `tests/content/links.test.ts` (checked, and rewritten in the compiled page) and `tests/content/mdx.test.ts`. Three fail without the fix.
+
 ### RV-14 The body cache's stamp does not move when the parser underneath changes
 
-**Step 4.2 · Tier 3 · Open**
+**Step 4.2 · Tier 3 · Fixed with Pass 4, 2026-12-07, in another way than proposed**
 
 The stamp has the installed version of `@mdx-js/mdx`, but a body is parsed by packages it depends on, such as `micromark` and `acorn`. [identity.ts](src/lib/content/identity.ts#L14) · [VERSION_CONTROL.md §13](VERSION_CONTROL.md#13-caching)
 
@@ -1218,9 +1226,12 @@ The stamp has the installed version of `@mdx-js/mdx`, but a body is parsed by pa
 
 **If nothing is done.** A rare, stale content verdict that deleting `.next/cache/dot/` cures.
 
+**Fixed, 2026-12-07, in another way.** `bun.lock` says what should be installed, and can be ahead of `node_modules` between a pull and `bun install`. A check run then would stamp the old parser's values with the new lockfile (by reasoning). Instead `identityOf` in [identity.ts](src/lib/history/identity.ts) follows each package's dependencies as installed, so no list is kept by hand and no lockfile is read. It takes about 10 ms. Spec: VERSION_CONTROL.md §13.
+- *Tests.* `tests/history/identity.test.ts`, which fails without the fix. By hand, a changed version of each of the four packages above now changes the stamp.
+
 ### RV-15 A name in macOS's other Unicode form is invisible to the preview and the CLI
 
-**Step 4.3 · Tier 2 for the CLI, Tier 3 for the preview · Open**
+**Step 4.3 · Tier 2 for the CLI, Tier 3 for the preview · Fixed with Pass 4, 2026-12-07**
 
 macOS keeps an accented name in whichever of two Unicode forms the program that made it used. Git, with `core.precomposeunicode` (on in this repository), records the composed form. `readWorkingTree` walks the disk and keeps the names that are also in Git's list, compared as text, so a name stored decomposed is dropped. [working-tree.ts](src/lib/working-tree.ts#L101) · [VERSION_CONTROL.md §5](VERSION_CONTROL.md#5-definitions): the working tree is "the files under `dots/` that Git would stage".
 
@@ -1241,9 +1252,13 @@ macOS keeps an accented name in whichever of two Unicode forms the program that 
 
 **If nothing is done.** Harmless with plain names. With an accented one, a preview that cannot be used, or a dot born empty.
 
+**Fixed, 2026-12-07, as proposed.** [working-tree.ts](src/lib/working-tree.ts) takes its names from Git's list and asks the disk only what is at each. Spec: VERSION_CONTROL.md §5. Two more cases of the same fault turned up while fixing it: the folder walk went through a linked folder, counting files Git would not stage, and a tracked file whose folder changed only in letter case went unseen.
+- *Tests.* `tests/working-tree.test.ts` compares the reader with what `git add --all` stages, and `tests/scripts/new.test.ts` repeats the empty dot. Four fail without the fix.
+- *Not covered.* A name that is not UTF-8 is read from Git's list as text, so it is not found on disk. macOS refuses to create one (tried), and a commit that holds one is still refused under W2.
+
 ### RV-16 The route check names one of Vercel's configuration files
 
-**Step 4.3 · Tier 3 · Open**
+**Step 4.3 · Tier 3 · Fixed with Pass 4, 2026-12-07**
 
 H2 promises that nothing that could serve an address goes unread. It refuses `vercel.json`. Vercel also reads [`vercel.ts`](https://vercel.com/docs/project-configuration/vercel-ts), or `.js`, `.mjs`, `.cjs` or `.mts`, and [`vercel.toml`](https://vercel.com/docs/project-configuration/vercel-toml), and these too can rewrite and redirect addresses. [site.ts](src/lib/history/site.ts#L43) · [VERSION_CONTROL.md §8.4](VERSION_CONTROL.md#84-head)
 
@@ -1263,6 +1278,9 @@ H2 promises that nothing that could serve an address goes unread. It refuses `ve
 **Fix at the spec.** H2 refuses any `vercel.*` at the top, as it does any `proxy.*`, and a top-level `api/`. The test takes its image names from the table Next.js exports (`STATIC_METADATA_IMAGES`). H2 applies at `HEAD` only, so it can tighten at any time.
 
 **If nothing is done.** The guarantee T13 holds only while no one adds such a file.
+
+**Fixed, 2026-12-07, as proposed.** [site.ts](src/lib/history/site.ts) refuses any `vercel.*` and an `api/` at the top. Spec: VERSION_CONTROL.md §8.4, ARCHITECTURE.md §20.1.
+- *Tests.* `tests/history/site.test.ts`. The metadata test takes names and extensions from `STATIC_METADATA_IMAGES`; with a `touch-icon` added to Next.js by hand, two tests now fail where all passed. A name Next.js added to its patterns and not to that table would still go unseen.
 
 ## Looked at and dismissed
 
