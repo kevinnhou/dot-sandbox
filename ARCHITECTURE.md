@@ -96,6 +96,7 @@ Generated analysis, such as semantic suggestions and topic groups, is cached sep
 | --- | --- |
 | Current prose | MDX body |
 | Title, kind, born date, confidence, status, note source | Frontmatter |
+| Central question of an investigation | `investigates` in the starting dot’s frontmatter (§4.2) |
 | Continues and Assumes, with any quoted passages | Frontmatter of the dot making the statement |
 | References | Links in the body |
 | Earlier versions | Git |
@@ -103,7 +104,7 @@ Generated analysis, such as semantic suggestions and topic groups, is cached sep
 | Reason for a meaningful change | Commit body |
 | Review of a dependency and deferrals | `Checked:` and `Defer:` trailers on commits naming the dependent dot |
 | Corrections to published commits | `vcs/overrides.json` |
-| Backlinks, search indexes, findings | Derived |
+| Backlinks, search indexes, findings, investigation membership | Derived |
 | Similarity scores, candidate groups, suggestions | Generated |
 | Dismissals of suggestions, accepted curation of groups | Author’s decisions; storage open (§19) |
 
@@ -376,9 +377,27 @@ An investigation is the inquiry being pursued across relevant dots and branches.
 
 Topics answer what writing is about. Investigations answer what the author is trying to understand. A topic cluster is therefore not sufficient to define an investigation.
 
-A saved investigation could record a central question, short purpose, starting dot and optional stopping point. It could support resuming work and comparing inquiries with different vocabulary. Its representation is open (§19).
+An investigation is declared on its starting dot, by one frontmatter field holding its central question:
 
-A dot can take part in several investigations. Folder membership does not define exclusive ownership.
+```yaml
+title: Taste can be learned
+investigates: How is taste learned?
+```
+
+Its members are the starting dot and every dot that continues it, at any depth. Only Continues adds a member: a dot that Assumes or references a member may be using it to pursue a different question. Each continuation is a dot of its own, with its own page and history, and never a further version of the dot it continues. Membership is worked out from the dots at `HEAD` and never written down, in a file or a commit message.
+
+| Case | Result |
+| --- | --- |
+| A dot continues members of two investigations | It is in both, and so is every dot that continues it |
+| A member has an `investigates` of its own | It starts a second investigation inside the first, and the dots below it are in both |
+| A dot with no question at or before it | It is in none, and needs none |
+| A dot higher up gains or loses a `continues` | Every dot below it joins or leaves with no change of its own |
+| The starting dot or a member is abandoned | Membership is unchanged |
+| A dot in the middle is taken off the site (§2.7) | The dots that continued it must drop that entry (VERSION_CONTROL.md §9.2), so they and everything below them leave |
+
+Writing, rewording or removing the question is an ordinary revision of the starting dot. History records it as a field change and it never raises a finding (§2.2). The question is not blank (C1). That check applies to the dots at `HEAD` only, so the field can still change without breaking old commits. A dot starts at most one investigation, and a dot can take part in several. Folder membership does not define exclusive ownership.
+
+This is not built. The schema (§2.2, §14.2) gains the key when it is (ROADMAP.md), and until then a dot that uses it fails C1. A stopping point, a lifecycle and a purpose beyond the question are open (§19).
 
 ### 4.3 Alternatives and hypotheticals
 
@@ -1285,7 +1304,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `.next/cache/dot/` | The history caches, never committed and always safe to delete (VERSION_CONTROL.md §13) |
 | `.gitattributes` | LF line endings for dot files |
 
-Paths for saved investigations, graph positions, suggestion feedback and semantic caches are open (§19).
+Paths for graph positions, suggestion feedback and semantic caches are open (§19).
 
 ### 18.2 CLI
 
@@ -1330,7 +1349,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 
 | Area | Decisions still required | See |
 | --- | --- | --- |
-| Investigations | Representation (saved view, record or dot), membership, lifecycle and dormancy, authored or generated purpose, comparison across investigations | §4.2, §4.4, §10.5 |
+| Investigations | Stopping point, lifecycle and dormancy, authored or generated purpose, comparison across investigations, how a page shows one | §4.2, §4.4, §10.5 |
 | Hypotheticals | Recording provisional acceptance and presenting it | §4.3 |
 | Consolidation views | Whether consolidated sources are collapsed or de-emphasised | §5.3 |
 | Visual interface | Layout, arrow direction and styles, stability, pinning, zoom and expansion, cycle display, node design, editing from the graph | §12 |
@@ -1396,6 +1415,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Lists and mappings in frontmatter nest at most 32 deep, including the mappings that flow sequence pairs compose. | YAML libraries read nesting recursively, so without a limit Bun and Node would accept different files. | VERSION_CONTROL.md §5 |
 | Numbers are finite, whole numbers lie within ±(2^53 − 1), and every number keeps the value it is written with: `0.1e-400`, which would become `0`, fails. | JSON would turn the rest into `null`, lose digits or change the value. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
+| A dot starts at most one investigation, and its members are only what continues it. | One field says where an inquiry starts and links already written say the rest. Assumes means a dot uses another, not that it pursues the same question. | §4.2 |
 | A title is more than whitespace, and a note's source URL starts `http://` or `https://`. | A blank title shows nothing, and the page links to the source, where another scheme such as `javascript:` would run code. | §14.2 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
 | Rules compare source text as written, so a quote includes any Markdown syntax in the passage. A quote of whitespace alone is not a quote. | The source is what was committed; rendering can change. A quote that normalises to nothing would match any text. | VERSION_CONTROL.md principle 6, §5 |
@@ -1457,6 +1477,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | A separate store for review records or findings | Excluded. Decisions are commit trailers and findings are derived, so nothing needs keeping in sync. |
 | Separate records for branch, merge, squash and rebase | Excluded. Relationships and ordinary moments carry the provenance. |
 | Inline question syntax | Excluded. Questions are dots. |
+| Investigation membership written down, as a list of dots or an `Investigation:` trailer | Not used. The `continues` links already say it, and two records could disagree (§1.4). A list is reconsidered if real writing often has members that continue nothing. |
 | Hooks that predict a commit (`commit-msg`) | Excluded. Git’s message clean-up and amend parents cannot be predicted reliably; checks run on real commits. |
 | Formatters rewriting dot files on commit | Excluded. Committed text is what the author wrote. |
 | Semantic classification of changes for review relevance | Not used. Whitespace normalisation, quotes and withdrawal are the signals; the author judges the rest. |

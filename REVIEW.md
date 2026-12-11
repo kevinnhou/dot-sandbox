@@ -1406,6 +1406,12 @@ Both follow the spec as written. Each asks whether the spec is what the author w
 | --- | --- | --- |
 | How much HTML should a dot be able to use? ([RV-12](#rv-12-c3-takes-any-lowercase-tag-with-any-attributes)) | None. A dot is Markdown and the site's components, and anything special is a component | Cheap to loosen, since no dot changes. Tightening after go-live would have meant editing every dot that used what was banned |
 
+### Decided on 2026-12-11, investigations
+
+| Question | Author's decision | Cost |
+| --- | --- | --- |
+| How is an investigation recorded, and how does a dot join one? (ARCHITECTURE.md §19) | A central question on a starting dot. Its members are what continues from it ([ARCHITECTURE.md §4.2](ARCHITECTURE.md#42-investigations)) | One optional frontmatter field, read at `HEAD`. Nothing on the permanent surface: no trailer, no history rule and no change to `parse`. Probed in a scratch copy ([ROADMAP.md](ROADMAP.md#investigations)) |
+
 ### Decided by default while fixing Pass 2, 2026-12-07
 
 The author asked for Pass 2's fixes before Step 3.1. Three of them had a choice that the findings left "for the author to decide at Step 7.2". The default taken is the one the finding leaned to, and each is a small change to reverse.
@@ -1422,6 +1428,7 @@ What to look at again, and when:
 
 - **When a dot of a few thousand words is largely rewritten, or a build is noticeably slower:** word diffs (Step 3.2). Either keep each by its two blobs, as other values derived from blobs are kept, or give `diffWordsWithSpace` a fixed `maxEditLength` and record a larger change as one removal and one insertion.
 - **After Phase 8:** the pages, the shape `history.json` is read in, backlinks, the feed, and anything the design adds to the content rules (Steps 3.2, 4.2, 4.3).
+- **When investigations are built:** the one function for membership (two implementations), the schema against ARCHITECTURE.md §2.2 and §14.2, and two defaults to look at with real writing: two dots may ask the same question, which gives two headings that read alike, and a dot can join an investigation with no change of its own, so no moment of that dot says when.
 - **Before Phase 10:** Pass 1's list, against any change to the permanent surface since it was signed off, and the repository setup checklist for the real repository (ROADMAP.md).
 - **After any change to a tier 1 file** (the message grammar, a history rule, `parse`, the edge syntax): Step 1.5's list.
 - **At about 30,000 commits or 40 MB of caches:** `post-commit`'s time against its one second (Step 2.2 measured 0.37 s at 12,000 commits and 0.96 s at 36,000).

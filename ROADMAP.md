@@ -466,10 +466,31 @@ None of this is scheduled. Each feature starts by deciding its open questions fr
 | Authoring network: `bun dot network` and `post-commit` hints | You notice connections between dots going missed | Network, suggestions |
 | Historical search: `was:` and `why:` | There is enough revision history worth searching | Historical search |
 | Graph and visual navigation | There are enough relationships that lists stop showing their shape | Visual interface, further pages |
-| Investigations and hypotheticals | Several lines of inquiry are running at once | Investigations, hypotheticals |
+| [Investigations](#investigations) | Several lines of inquiry are running at once | Stopping point, lifecycle |
+| Hypotheticals | Provisional lines of reasoning need telling apart from settled ones | Hypotheticals |
 | Semantic discovery and topic groups | Word-matching misses things you know are related | Groups, suggestions, analysis execution |
 | Reminders and time intentions | Deferrals pass unnoticed | Time intentions |
 | Editor integration | Switching to the terminal while writing gets in the way | Editor integration |
+
+### Investigations
+
+A central question on a starting dot, with every dot that continues it (ARCHITECTURE.md §4.2). Decided on 2026-12-11 against sample writing, so check it against real writing before building it.
+
+It can wait until after go-live because it only reads links history already holds, and adds one optional field that is checked at `HEAD` alone. A throwaway prototype on 2026-12-11 confirmed it on real commits: a revision that only adds the question passes every rule, shows as a field change in its moment and raises no finding; `bun dot new --continues` and `revise` need no new option; and the rule agreed with a second, simpler version on 20,000 random graphs and with a model of what was written on 40 random histories. With the field in the schema, all 604 tests and a build of the sandbox dots passed.
+
+Work:
+
+- [ ] Add `investigates` to the schema for every kind, not blank, with a test that accepts and one that rejects. Update ARCHITECTURE.md §2.2 and §14.2 in the same commit.
+- [ ] Hold the question to the same rule as a title for what a page will show (Step 8.1).
+- [ ] One function that works out every investigation's members, which every page and command reads. It ends on a cycle or a missing target, which an uncommitted working tree can hold although no commit can.
+- [ ] Try the look on the mock-up first: the question as a heading, one shared line under its members with the starting dot first, and dots in no investigation left on their own. Every dot, each continuation included, is its own stack of versions.
+- [ ] Show investigations on the site.
+
+Done when:
+
+- [ ] Tests cover each row of the table in §4.2, and compare the function with a second, simple version on seeded random graphs.
+- [ ] A build test shows each investigation with exactly its members.
+- [ ] The page is checked at 375 and 1280 pixels wide, in light and dark.
 
 ## Repository setup checklist
 
