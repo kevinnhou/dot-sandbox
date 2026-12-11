@@ -387,7 +387,7 @@ title: Taste can be learned
 investigates: How is taste learned?
 ```
 
-Its members are the starting dot and every dot that continues it, at any depth. Only Continues adds a member: a dot that Assumes or references a member may be using it to pursue a different question. Each continuation is a dot of its own, with its own page and history, and never a further version of the dot it continues. Membership is worked out from the dots at `HEAD` and never written down, in a file or a commit message.
+Its members are the starting dot and every dot that continues it, at any depth. Only Continues adds a member: a dot that Assumes or references a member may be using it to pursue a different question. Each continuation is a dot of its own, with its own page and history, and never a further version of the dot it continues. Membership is worked out from the dots at `HEAD` and never written down, in a file or a commit message. One function works it out (`src/lib/content/investigations.ts`), which every page and command reads. It also reads a working tree, which can hold what no commit can, so it ends on a cycle or a missing target and leaves the check of the dots to report them.
 
 | Case | Result |
 | --- | --- |
@@ -1297,7 +1297,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/components/` | Site UI |
 | `src/mdx/` | Components available within content, registered by the name a dot writes them with |
 | `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
-| `src/lib/content/` | The content schema, the content rules checked at `HEAD` (§14.2, §15.3), the reading of a body they share and the compiler (§14.1) |
+| `src/lib/content/` | The content schema, the content rules checked at `HEAD` (§14.2, §15.3), the reading of a body they share, the compiler (§14.1) and the members of each investigation (§4.2) |
 | `src/lib/site/` | What pages read: the dots the build exported, or the working tree in development (§15.1), and the media type of a bundle's file |
 | `src/lib/authoring/` | What the CLI needs to write: an id proposed from a title, the text of a new dot's file, and the checked commit (VERSION_CONTROL.md §14.1) |
 | `src/lib/working-tree.ts` | The working tree, as the CLI and the development preview both read it: the files Git would stage, laid out by the history's own definition of a dot and a bundle (VERSION_CONTROL.md §5) |

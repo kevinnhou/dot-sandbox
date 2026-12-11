@@ -25,7 +25,7 @@ const TEXTS = [
 const MODES = ["100644", "100755", "120000"];
 
 /** Numbers in [0, 1), the same for the same seed on any machine. */
-function generator(seed: number): () => number {
+export function generator(seed: number): () => number {
   let count = 0;
   return () => {
     count += 1;
