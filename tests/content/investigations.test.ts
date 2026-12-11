@@ -24,8 +24,8 @@ function shape(dots: Dots) {
   ];
 }
 
-const asks = (question: string, ...targets: string[]): JsonObject => ({
-  investigates: question,
+const named = (name: string, ...targets: string[]): JsonObject => ({
+  investigates: name,
   ...(targets.length > 0 ? { continues: targets } : {}),
 });
 const after = (...targets: string[]): JsonObject => ({ continues: targets });
@@ -36,22 +36,20 @@ describe("an investigation", () => {
       read({
         c: after("b"),
         b: after("z"),
-        z: asks("How?"),
+        z: named("How?"),
         d: {},
       })
     ).toEqual({
       alone: ["d"],
-      investigations: [
-        { members: ["z", "b", "c"], question: "How?", start: "z" },
-      ],
+      investigations: [{ members: ["z", "b", "c"], name: "How?", start: "z" }],
     });
   });
 
   test("holds a dot that continues members of two, and every dot that continues it", () => {
     expect(
       shape({
-        a: asks("A?"),
-        b: asks("B?"),
+        a: named("A?"),
+        b: named("B?"),
         both: after("a", "b"),
         below: after("both"),
       })
@@ -61,16 +59,16 @@ describe("an investigation", () => {
   test("can hold a second investigation, whose dots are in both", () => {
     expect(
       shape({
-        a: asks("A?"),
-        inner: asks("Inner?", "a"),
+        a: named("A?"),
+        inner: named("Inner?", "a"),
         leaf: after("inner"),
         side: after("a"),
       })
     ).toEqual(["a: a inner leaf side", "inner: inner leaf", "alone: "]);
   });
 
-  test("leaves out a dot with no question at or before it", () => {
-    expect(shape({ above: {}, asking: asks("Q?", "above") })).toEqual([
+  test("leaves out a dot with no name at or before it", () => {
+    expect(shape({ above: {}, asking: named("Q?", "above") })).toEqual([
       "asking: asking",
       "alone: above",
     ]);
@@ -79,14 +77,14 @@ describe("an investigation", () => {
   test("grows by `continues` alone, never by `assumes` or a body link", () => {
     expect(
       shape({
-        a: asks("A?"),
+        a: named("A?"),
         quoting: { continues: [{ id: "a", quote: "words" }] },
         relying: { assumes: ["a"] },
       })
     ).toEqual(["a: a quoting", "alone: relying"]);
   });
 
-  test("is declared only by a question with something in it", () => {
+  test("is declared only by a name with something in it", () => {
     expect(
       shape({
         a: { investigates: "  " },
@@ -96,8 +94,8 @@ describe("an investigation", () => {
     ).toEqual(["alone: a b c"]);
   });
 
-  test("keeps two dots that ask the same question apart", () => {
-    expect(shape({ a: asks("Why?"), b: asks("Why?") })).toEqual([
+  test("keeps two dots that give the same name apart", () => {
+    expect(shape({ a: named("Why?"), b: named("Why?") })).toEqual([
       "a: a",
       "b: b",
       "alone: ",
@@ -108,10 +106,10 @@ describe("an investigation", () => {
   test("ends on a cycle, a missing target and edges that are not well-shaped", () => {
     expect(
       shape({
-        a: asks("A?", "c"),
+        a: named("A?", "c"),
         b: after("a"),
         c: after("b"),
-        itself: asks("Me?", "itself"),
+        itself: named("Me?", "itself"),
         gone: after("nowhere"),
         odd: { continues: "a" },
       })
@@ -136,7 +134,7 @@ async function shapeAt(repo: TestRepo): Promise<string[]> {
   return shape(dots);
 }
 
-/** `a` asks a question, `b` continues it and `c` continues `b`. */
+/** `a` names an investigation, `b` continues it and `c` continues `b`. */
 function chain(): TestRepo {
   const repo = createRepo();
   repo.write("dots/a.mdx", dot("investigates: A?\n"));
@@ -180,7 +178,7 @@ describe("an investigation, as history changes", () => {
 });
 
 /**
- * The same answer found the slow way: for each question, keep adding any dot
+ * The same answer found the slow way: for each name, keep adding any dot
  * that continues a member until a pass adds none.
  */
 function slowly(dots: Dots): string[] {

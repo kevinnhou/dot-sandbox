@@ -96,7 +96,7 @@ Generated analysis, such as semantic suggestions and topic groups, is cached sep
 | --- | --- |
 | Current prose | MDX body |
 | Title, kind, born date, confidence, status, note source | Frontmatter |
-| Central question of an investigation | `investigates` in the starting dot’s frontmatter (§4.2) |
+| Name of an investigation | `investigates` in the starting dot’s frontmatter (§4.2) |
 | Continues and Assumes, with any quoted passages | Frontmatter of the dot making the statement |
 | References | Links in the body |
 | Earlier versions | Git |
@@ -150,7 +150,7 @@ Its URL is `/on-attention`. It continues `on-scarcity` and references `on-direct
 | `status` | Thoughts and notes | No | `held` by default or `abandoned` |
 | `status` | Questions | No | `open` by default, `resolved` or `abandoned` |
 | `source` | Notes | Yes | Source title and optional URL |
-| `investigates` | All dots | No | The central question of an investigation this dot starts (§4.2) |
+| `investigates` | All dots | No | The name of an investigation this dot starts (§4.2) |
 | `continues` | All dots | No | Dots this one develops (§3.3) |
 | `assumes` | All dots | No | Dots this one relies on, optionally with quoted passages (§3.4) |
 
@@ -380,11 +380,11 @@ An investigation is the inquiry being pursued across relevant dots and branches.
 
 Topics answer what writing is about. Investigations answer what the author is trying to understand. A topic cluster is therefore not sufficient to define an investigation.
 
-An investigation is declared on its starting dot, by one frontmatter field holding its central question:
+An investigation is declared on its starting dot, by one frontmatter field holding its name. A name is often the question being pursued, but need not be a question:
 
 ```yaml
 title: Taste can be learned
-investigates: How is taste learned?
+investigates: How taste is learned
 ```
 
 Its members are the starting dot and every dot that continues it, at any depth. Only Continues adds a member: a dot that Assumes or references a member may be using it to pursue a different question. Each continuation is a dot of its own, with its own page and history, and never a further version of the dot it continues. Membership is worked out from the dots at `HEAD` and never written down, in a file or a commit message. One function works it out (`src/lib/content/investigations.ts`), which every page and command reads. It also reads a working tree, which can hold what no commit can, so it ends on a cycle or a missing target and leaves the check of the dots to report them.
@@ -393,14 +393,14 @@ Its members are the starting dot and every dot that continues it, at any depth. 
 | --- | --- |
 | A dot continues members of two investigations | It is in both, and so is every dot that continues it |
 | A member has an `investigates` of its own | It starts a second investigation inside the first, and the dots below it are in both |
-| A dot with no question at or before it | It is in none, and needs none |
+| A dot with no name at or before it | It is in none, and needs none |
 | A dot higher up gains or loses a `continues` | Every dot below it joins or leaves with no change of its own |
 | The starting dot or a member is abandoned | Membership is unchanged |
 | A dot in the middle is taken off the site (§2.7) | The dots that continued it must drop that entry (VERSION_CONTROL.md §9.2), so they and everything below them leave |
 
-Writing, rewording or removing the question is an ordinary revision of the starting dot. History records it as a field change and it never raises a finding (§2.2). The question is text a page shows, held to the same rule as a title (§2.2, C1). That check applies to the dots at `HEAD` only, so the field can still change without breaking old commits. A dot starts at most one investigation, and a dot can take part in several. Folder membership does not define exclusive ownership.
+Writing, rewording or removing the name is an ordinary revision of the starting dot. History records it as a field change and it never raises a finding (§2.2). The name is text a page shows, held to the same rule as a title (§2.2, C1). That check applies to the dots at `HEAD` only, so the field can still change without breaking old commits. A dot starts at most one investigation, and a dot can take part in several. Folder membership does not define exclusive ownership.
 
-No page shows an investigation yet (ROADMAP.md, Phase 8). A stopping point, a lifecycle and a purpose beyond the question are open (§19).
+No page shows an investigation yet (ROADMAP.md, Phase 8). A stopping point, a lifecycle and a purpose beyond the name are open (§19).
 
 ### 4.3 Alternatives and hypotheticals
 
@@ -882,7 +882,7 @@ Suggestions are never written into dot files. Accepting one means the author add
 
 Two investigations may share a deeper question despite different vocabulary.
 
-Comparing a central question and purpose alongside constituent dots can reveal that connection. Averaging all content into one undifferentiated collection may hide a small but important common issue.
+Comparing their names and purposes alongside constituent dots can reveal that connection. Averaging all content into one undifferentiated collection may hide a small but important common issue.
 
 ### 10.6 Computation and evaluation
 
@@ -1032,9 +1032,9 @@ No site address other than a dot page starts with something that could be an id:
 
 ### 13.2 Homepage
 
-The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the investigations (§4.2), each headed by its question with its dots, and the dots in none on their own. Recent moments of all editorial kinds follow.
+The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the investigations (§4.2), each headed by its name with its dots, and the dots in none on their own. Recent moments of all editorial kinds follow.
 
-An investigation is its question over one line shared by its dots, the starting dot first, each dot a stack of its versions. One that is started by a member of another is shown inside it, under the narrowest investigation holding its starting dot, where the narrowest is the one with the fewest members. A dot is drawn in full once, under the narrowest investigation holding it (the first on the page if two are as narrow), and as an empty outline wherever else it is listed. So each investigation still shows exactly its dots, those of one inside it included. At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
+An investigation is its name over one line shared by its dots, the starting dot first, each dot a stack of its versions. One that is started by a member of another is shown inside it, under the narrowest investigation holding its starting dot, where the narrowest is the one with the fewest members. A dot is drawn in full once, under the narrowest investigation holding it (the first on the page if two are as narrow), and as an empty outline wherever else it is listed. So each investigation still shows exactly its dots, those of one inside it included. At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
 
 A revise moment can be a clarification or expansion as well as a changed position. Its framing must not claim a reversal the data does not establish.
 
@@ -1050,7 +1050,7 @@ Alternative entry points remain deferred:
 A dot page brings together:
 
 - Current content and assets.
-- The investigations it is in (§4.2), and the question it asks if it starts one.
+- The investigations it is in (§4.2), and the name it gives one if it starts one.
 - Kind and status, with abandoned dots clearly marked.
 - Optional confidence.
 - Born and last-revisited dates.
@@ -1144,7 +1144,7 @@ const edge = z.union([
 const base = {
   title: text,
   born: date,
-  investigates: text.optional(), // the question of an investigation (§4.2)
+  investigates: text.optional(), // the name of an investigation (§4.2)
   continues: z.array(edge).optional(),
   assumes: z.array(edge).optional(),
 };
@@ -1436,7 +1436,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Numbers are finite, whole numbers lie within ±(2^53 − 1), and every number keeps the value it is written with: `0.1e-400`, which would become `0`, fails. | JSON would turn the rest into `null`, lose digits or change the value. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
 | A dot starts at most one investigation, and its members are only what continues it. | One field says where an inquiry starts and links already written say the rest. Assumes means a dot uses another, not that it pursues the same question. | §4.2 |
-| A title, a question and a source's title are each one line with something to see, and a note's source URL starts `http://` or `https://` with no spaces. | A blank title shows nothing, a hidden character shows something other than what was written, and the page links to the source, where another scheme such as `javascript:` would run code. | §2.2, §14.2 |
+| A title, an investigation's name and a source's title are each one line with something to see, and a note's source URL starts `http://` or `https://` with no spaces. | A blank title shows nothing, a hidden character shows something other than what was written, and the page links to the source, where another scheme such as `javascript:` would run code. | §2.2, §14.2 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
 | Rules compare source text as written, so a quote includes any Markdown syntax in the passage. A quote of whitespace alone is not a quote. | The source is what was committed; rendering can change. A quote that normalises to nothing would match any text. | VERSION_CONTROL.md principle 6, §5 |
 | Whitespace is a fixed list of characters. | A Unicode update must not change how history is read. | VERSION_CONTROL.md §5 |

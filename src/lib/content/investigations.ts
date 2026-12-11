@@ -15,8 +15,9 @@ import { byCodeUnits } from "@/lib/history/wellformed";
 export interface Investigation {
   /** The starting dot, then every other member in order of id. */
   members: string[];
-  question: string;
-  /** The id of the dot that asks the question. */
+  /** What `investigates` says: a question, or any other line. */
+  name: string;
+  /** The id of the dot that gives the name. */
   start: string;
 }
 
@@ -35,8 +36,8 @@ export function investigationsOf(
   const found: Investigation[] = [];
   const placed = new Set<string>();
   for (const start of [...dots.keys()].sort(byCodeUnits)) {
-    const question = dots.get(start)?.investigates;
-    if (typeof question !== "string" || norm(question) === "") {
+    const name = dots.get(start)?.investigates;
+    if (typeof name !== "string" || norm(name) === "") {
       continue;
     }
     // A set grows while it is walked and holds each dot once, so a cycle ends.
@@ -52,7 +53,7 @@ export function investigationsOf(
     members.delete(start);
     found.push({
       members: [start, ...[...members].sort(byCodeUnits)],
-      question,
+      name,
       start,
     });
   }

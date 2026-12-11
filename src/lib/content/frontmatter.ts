@@ -54,7 +54,7 @@ const edge = z.union([
 const base = {
   title: text,
   born: date,
-  // The central question of the investigation this dot starts (§4.2).
+  // The name of the investigation this dot starts (§4.2): any one line.
   investigates: text.optional(),
   continues: z.array(edge).optional(),
   assumes: z.array(edge).optional(),

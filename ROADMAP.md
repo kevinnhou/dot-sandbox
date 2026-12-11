@@ -420,7 +420,7 @@ Done when:
 
 - [ ] Every route in §13.1 except search exists.
 - [ ] The feed works in a feed reader.
-- [ ] A build test shows each investigation on the homepage with exactly its dots, and the question held to the same rule as a title for what a page shows.
+- [ ] A build test shows each investigation on the homepage with exactly its dots, and its name held to the same rule as a title for what a page shows.
 - [ ] Every page type is checked at 375 and 1280 pixels wide, in light and dark, with no sideways scrolling.
 - [ ] Keyboard navigation works, text contrast is readable in both themes and headings are in order.
 - [ ] No page sends JavaScript to the browser unless it needs to.
@@ -432,7 +432,7 @@ Done when:
 Work:
 
 - [ ] Write in the sandbox as if it were real, using only the CLI and the site: at least 15 new dots and 3 revisions.
-- [ ] Among them, at least two investigations, one with a dot that continues both. Look at whether two questions can read alike, and whether a dot joining through a dot above it, with no change of its own, matters.
+- [ ] Among them, at least two investigations, one with a dot that continues both. Look at whether two names can read alike, and whether a dot joining through a dot above it, with no change of its own, matters.
 - [ ] At least one full rebase: change a dot others assume and review every dependant (ARCHITECTURE.md §5.4).
 - [ ] At least one deferral that comes due and is then dealt with.
 - [ ] Clear the friction log.

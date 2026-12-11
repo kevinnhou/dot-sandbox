@@ -193,16 +193,16 @@ describe("C1", () => {
     ]);
   });
 
-  test("rejects a question that is blank, is not one line or is not text", async () => {
-    const asking = (value: string) => dot(...THOUGHT, `investigates: ${value}`);
+  test("rejects an investigation name that is blank, is not one line or is not text", async () => {
+    const named = (value: string) => dot(...THOUGHT, `investigates: ${value}`);
     expect(
       await problemsAt({
-        "dots/a1.mdx": asking("''"),
-        "dots/a2.mdx": asking('"  "'),
-        "dots/a3.mdx": asking(""),
-        "dots/a4.mdx": asking('"One?\\nTwo?"'),
-        "dots/a5.mdx": asking("2026"),
-        "dots/a6.mdx": asking("[Why?, How?]"),
+        "dots/a1.mdx": named("''"),
+        "dots/a2.mdx": named('"  "'),
+        "dots/a3.mdx": named(""),
+        "dots/a4.mdx": named('"One?\\nTwo?"'),
+        "dots/a5.mdx": named("2026"),
+        "dots/a6.mdx": named("[Why?, How?]"),
       })
     ).toEqual([
       "C1 In `dots/a1.mdx`, `investigates` is blank.",
