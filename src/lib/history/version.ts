@@ -8,6 +8,13 @@
 const READINGS = [
   {
     reason:
+      "Frontmatter holds data alone: comments and anchors are refused, as tags and aliases are, and no reading notes where one was.",
+    diff: "9.0.0",
+    fingerprint: "7294552d0d7cc0bf2211ec6f58401275b68431f5",
+    yaml: "2.9.1",
+  },
+  {
+    reason:
       "A dot's reading says where its frontmatter first has a comment or an anchor, which leave typed text out.",
     diff: "9.0.0",
     fingerprint: "5c105be74223164dea6004639ba925ecb10f88e9",

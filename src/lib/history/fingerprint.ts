@@ -41,7 +41,7 @@ text: "café \\ud83d\\ude00"
 ---
 `,
   "---\ntitle: Empty\n---\n",
-  // Text left out of what is read: after a comment, and in an anchor.
+  // Refused, since YAML would leave text out: a comment and an anchor.
   "---\ntitle: Issue #3\n---\n",
   "---\ntitle: &Co and the rest\n---\n",
   "No frontmatter\n",

@@ -34,10 +34,6 @@ describe("the readers' fingerprint", () => {
       textRead: some(readings, (r) => r.parsed.ok),
       withdrawn: some(readings, (r) => r.withdrawn),
       held: some(readings, (r) => !r.withdrawn),
-      leftOut: some(
-        readings,
-        (r) => r.parsed.ok && r.parsed.unread !== undefined
-      ),
     }).toEqual({
       body: true,
       content: true,
@@ -46,7 +42,6 @@ describe("the readers' fingerprint", () => {
       edgesShort: true,
       edgesWrong: true,
       held: true,
-      leftOut: true,
       textRead: true,
       textWrong: true,
       withdrawn: true,

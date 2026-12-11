@@ -26,14 +26,6 @@ export interface JsonObject {
   [key: string]: Json;
 }
 
-/** Where the frontmatter first leaves typed text out of what it is read as. */
-export interface Unread {
-  /** The line of the file, counting the first as 1. */
-  line: number;
-  /** `#` starts a YAML comment and `&` names an anchor. */
-  mark: "#" | "&";
-}
-
 /**
  * A dot file's frontmatter and body, or why it cannot be read: the `⊥` of
  * VERSION_CONTROL.md §5, with a reason for error messages.
@@ -49,8 +41,6 @@ export type Parsed =
        */
       bodyLine: number;
       frontmatter: JsonObject;
-      /** Present only if the frontmatter has a comment or an anchor. */
-      unread?: Unread;
     }
   | { ok: false; problem: string };
 
@@ -69,6 +59,53 @@ const options: ParseOptions & DocumentOptions & SchemaOptions = {
   strict: true,
   uniqueKeys: false,
   version: "1.2",
+};
+
+const COMMENT =
+  "comments are not allowed, since nothing after the `#` is read: put a value that holds one in quotes";
+const DIRECTIVE = "directives are not allowed";
+
+/**
+ * What each kind of token in YAML's syntax tree is in frontmatter: null for
+ * the keys, values and punctuation that are the data, and otherwise why it is
+ * refused. YAML reads a comment or an anchor without an error and leaves it
+ * out, so `title: Issue #3` would be read as `Issue`. The record names every
+ * kind the library defines, which the type checker holds, and a kind it does
+ * not name is refused too (VERSION_CONTROL.md §5).
+ */
+const TOKENS: Record<CST.Token["type"], string | null> = {
+  alias: "aliases are not allowed",
+  anchor:
+    "anchors are not allowed, since a word that starts `&` is not read: put a value that holds one in quotes",
+  "block-map": null,
+  "block-scalar": null,
+  "block-scalar-header": null,
+  "block-seq": null,
+  "byte-order-mark": null,
+  comma: null,
+  comment: COMMENT,
+  directive: DIRECTIVE,
+  "directive-line": DIRECTIVE,
+  "doc-end": null,
+  "doc-mode": null,
+  "doc-start": null,
+  document: null,
+  "double-quoted-scalar": null,
+  error: "the YAML cannot be read",
+  "explicit-key-ind": null,
+  "flow-collection": null,
+  "flow-error-end": "the YAML cannot be read",
+  "flow-map-end": null,
+  "flow-map-start": null,
+  "flow-seq-end": null,
+  "flow-seq-start": null,
+  "map-value-ind": null,
+  newline: null,
+  scalar: null,
+  "seq-item-ind": null,
+  "single-quoted-scalar": null,
+  space: null,
+  tag: "tags are not allowed",
 };
 
 /**
@@ -108,7 +145,8 @@ export function parse(bytes: Uint8Array): Parsed {
   const source = text.slice(OPEN.length, close.start);
   const body = text.slice(close.end);
 
-  const deep = nestsTooDeep(source);
+  const tokens = [...new Parser().parse(source)];
+  const deep = nestsTooDeep(source, tokens);
   if (deep !== undefined) {
     return fail(
       `collections nest more than ${MAX_DEPTH} deep`,
@@ -123,6 +161,10 @@ export function parse(bytes: Uint8Array): Parsed {
   if (!isMap(doc.contents)) {
     return fail("the frontmatter is not a mapping");
   }
+  const extra = notData(tokens);
+  if (extra) {
+    return fail(extra.problem, at(source, extra.offset));
+  }
   const repeated = repeatedKey(doc.contents);
   if (repeated) {
     return fail("keys must be unique", at(source, repeated.range?.[0] ?? 0));
@@ -136,15 +178,11 @@ export function parse(bytes: Uint8Array): Parsed {
     return fail(warning.message, at(source, warning.pos[0]));
   }
 
-  const unread = firstUnread(source);
   return {
     body,
     bodyLine: text.slice(0, close.end).split("\n").length,
     frontmatter: doc.toJS() as JsonObject,
     ok: true,
-    ...(unread
-      ? { unread: { line: at(source, unread.offset), mark: unread.mark } }
-      : {}),
   };
 }
 
@@ -178,9 +216,12 @@ interface DepthFrame {
  * walks it with a list rather than recursion, so any depth is safe to check
  * before the document is composed.
  */
-export function nestsTooDeep(source: string): number | undefined {
+export function nestsTooDeep(
+  source: string,
+  tokens: readonly CST.Token[] = [...new Parser().parse(source)]
+): number | undefined {
   // A stack, last first, so that the first in the text is found first.
-  const pending: DepthFrame[] = [...new Parser().parse(source)]
+  const pending: DepthFrame[] = tokens
     .toReversed()
     .map((token) => ({ depth: 0, token }));
   for (let next = pending.pop(); next; next = pending.pop()) {
@@ -222,27 +263,16 @@ function queueChildren(
   }
 }
 
-/** The tokens of YAML's syntax tree that no value keeps. */
-const UNREAD = new Map<unknown, Unread["mark"]>([
-  ["anchor", "&"],
-  ["comment", "#"],
-]);
-
 /**
- * The first comment or anchor in the YAML. Both are read without an error and
- * left out of the value, so `title: Issue #3` is read as `Issue`. Parse accepts
- * them, as history must go on doing, and says where one is for the content
- * rules to refuse (ARCHITECTURE.md §15.3). Like `nestsTooDeep`, it walks the
- * syntax tree with a list rather than recursion.
+ * The first token in the YAML that is not data, if any. Like `nestsTooDeep`,
+ * it walks the syntax tree, which holds every character of the source, with a
+ * list rather than recursion.
  */
-function firstUnread(
-  source: string
-): { mark: Unread["mark"]; offset: number } | undefined {
-  if (!(source.includes("#") || source.includes("&"))) {
-    return;
-  }
-  let first: { mark: Unread["mark"]; offset: number } | undefined;
-  const pending: unknown[] = [...new Parser().parse(source)];
+function notData(
+  tokens: readonly CST.Token[]
+): { offset: number; problem: string } | undefined {
+  let first: { offset: number; problem: string } | undefined;
+  const pending: unknown[] = [...tokens];
   while (pending.length > 0) {
     const part = pending.pop();
     if (typeof part !== "object" || part === null) {
@@ -251,14 +281,16 @@ function firstUnread(
     for (const child of Object.values(part)) {
       pending.push(child);
     }
-    const { offset, type } = part as { offset?: number; type?: unknown };
-    const mark = UNREAD.get(type);
-    if (
-      mark &&
-      offset !== undefined &&
-      offset < (first?.offset ?? Number.POSITIVE_INFINITY)
-    ) {
-      first = { mark, offset };
+    // A collection's items are not tokens and have no type of their own.
+    const { offset, type } = part as { offset?: number; type?: string };
+    if (type === undefined || offset === undefined) {
+      continue;
+    }
+    const problem = Object.hasOwn(TOKENS, type)
+      ? TOKENS[type as CST.Token["type"]]
+      : `\`${type}\` is not allowed`;
+    if (problem !== null && (!first || offset < first.offset)) {
+      first = { offset, problem };
     }
   }
   return first;
@@ -289,8 +321,8 @@ export function repeatedKey(root: Node | null): Node | undefined {
 }
 
 /**
- * Rules 3 and 4 of §5 that the YAML library does not enforce itself: no tags
- * and no aliases, and a mapping that means exactly the JSON it becomes.
+ * Rule 4 of §5, which the YAML library does not enforce itself: a mapping that
+ * means exactly the JSON it becomes.
  */
 function checkMeaning(
   root: Node
@@ -300,12 +332,7 @@ function checkMeaning(
     found = { offset: node.range?.[0] ?? 0, problem };
     return visit.BREAK;
   };
-  // The library gives a node a tag only when the text writes one.
-  const tagged = (node: Node) =>
-    node.tag === undefined ? undefined : report(node, "tags are not allowed");
   visit(root, {
-    Alias: (_, node) => report(node, "aliases are not allowed"),
-    Map: (_, node) => tagged(node),
     Pair: (_, pair) => {
       const { key } = pair;
       if (!(isScalar(key) && typeof key.value === "string")) {
@@ -314,8 +341,8 @@ function checkMeaning(
     },
     Scalar: (_, node) => {
       const { source, value } = node;
-      if (node.tag !== undefined || typeof value !== "number") {
-        return tagged(node);
+      if (typeof value !== "number") {
+        return;
       }
       if (!Number.isFinite(value)) {
         return report(node, "numbers must be finite");
@@ -333,7 +360,6 @@ function checkMeaning(
         );
       }
     },
-    Seq: (_, node) => tagged(node),
   });
   return found;
 }

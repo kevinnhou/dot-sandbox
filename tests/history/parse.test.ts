@@ -121,46 +121,31 @@ describe("parse accepts", () => {
     accepted(dot(block));
   });
 
-  test("an unused anchor leaves the same JSON value", () => {
-    expect(accepted(dot("title: &name A\n")).frontmatter).toEqual({
-      title: "A",
+  test("a `#` or `&` that is part of a value", () => {
+    expect(
+      accepted(
+        dot(
+          [
+            "a: C# and F#",
+            "b: 'Issue #3'",
+            'c: "&Co #1"',
+            "d: Fish & chips",
+            "e: https://a.com/#part",
+            "f: >-",
+            "  Issue #3",
+            "  &co",
+            "",
+          ].join("\n")
+        )
+      ).frontmatter
+    ).toEqual({
+      a: "C# and F#",
+      b: "Issue #3",
+      c: "&Co #1",
+      d: "Fish & chips",
+      e: "https://a.com/#part",
+      f: "Issue #3 &co",
     });
-  });
-
-  test("where YAML first leaves text out: a comment or an anchor", () => {
-    const noted = (yaml: string) => accepted(dot(yaml)).unread;
-    expect(noted("title: Issue #3\n")).toEqual({ line: 2, mark: "#" });
-    expect(noted("title: A\n  # on a line of its own\n")).toEqual({
-      line: 3,
-      mark: "#",
-    });
-    expect(noted("a: 1\ntitle: &Co and the rest\n")).toEqual({
-      line: 3,
-      mark: "&",
-    });
-    // Deep inside, in a flow collection or a block scalar's first line, and
-    // whichever comes first when there are both.
-    expect(noted("a:\n  - id: b\n    quote: see #3\n")).toEqual({
-      line: 4,
-      mark: "#",
-    });
-    expect(noted("a: [b, &c d]\n")).toEqual({ line: 2, mark: "&" });
-    expect(noted("a: >- # why\n  text\n")).toEqual({ line: 2, mark: "#" });
-    expect(noted("a: &b c\nd: e # f\n")).toEqual({ line: 2, mark: "&" });
-    expect(noted("a: e # f\ng: &h i\n")).toEqual({ line: 2, mark: "#" });
-  });
-
-  test("a `#` or `&` that is text, with nothing left out", () => {
-    for (const yaml of [
-      "title: C# and F#\n",
-      "title: 'Issue #3'\n",
-      'title: "&Co #1"\n',
-      "title: Fish & chips\n",
-      "title: >-\n  Issue #3\n  &co\n",
-      "url: https://a.com/#part\n",
-    ]) {
-      expect(accepted(dot(yaml))).not.toHaveProperty("unread");
-    }
   });
 
   test("many keys, each checked once for repeats", () => {
@@ -274,9 +259,8 @@ describe("parse rejects", () => {
   });
 
   test("aliases", () => {
-    expect(rejected(dot("a: &x 1\nb: *x\n"))).toBe(
-      "line 3: aliases are not allowed"
-    );
+    expect(rejected(dot("b: *x\n"))).toBe("line 2: aliases are not allowed");
+    rejected(dot("a: &x 1\nb: *x\n"));
     rejected(dot("<<: *x\n"));
   });
 
@@ -306,6 +290,29 @@ describe("parse rejects", () => {
     rejected(dot("# only a comment\n"));
     rejected(dot("- a\n- b\n"));
     rejected(dot("just text\n"));
+  });
+
+  // Each would be left out of what is read, with no error from YAML itself.
+  test("comments and anchors, which would leave typed text out", () => {
+    const comment =
+      "comments are not allowed, since nothing after the `#` is read: put a value that holds one in quotes";
+    const anchor =
+      "anchors are not allowed, since a word that starts `&` is not read: put a value that holds one in quotes";
+    expect(rejected(dot("title: Issue #3\n"))).toBe(`line 2: ${comment}`);
+    expect(rejected(dot("title: A\n  # on its own line\n"))).toBe(
+      `line 3: ${comment}`
+    );
+    expect(rejected(dot("a: 1\ntitle: &Co and the rest\n"))).toBe(
+      `line 3: ${anchor}`
+    );
+    expect(rejected(dot("a:\n  - id: b\n    quote: see #3\n"))).toBe(
+      `line 4: ${comment}`
+    );
+    expect(rejected(dot("a: [b, &c d]\n"))).toBe(`line 2: ${anchor}`);
+    expect(rejected(dot("a: >- # why\n  text\n"))).toBe(`line 2: ${comment}`);
+    // The first in the file is the one named.
+    expect(rejected(dot("a: &b c\nd: e # f\n"))).toBe(`line 2: ${anchor}`);
+    expect(rejected(dot("a: e # f\ng: &h i\n"))).toBe(`line 2: ${comment}`);
   });
 
   test("infinite numbers and NaN, which JSON turns into null", () => {

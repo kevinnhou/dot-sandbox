@@ -6,7 +6,6 @@ import type { z } from "zod";
 import type { Memo } from "@/lib/history/cache";
 import type { Extraction } from "@/lib/history/extract";
 import type { Dot, Folded } from "@/lib/history/fold";
-import type { Unread } from "@/lib/history/parse";
 import type { Problem, Violation } from "@/lib/history/problems";
 import { at, code, content, list } from "@/lib/history/problems";
 import { byCodeUnits } from "@/lib/history/wellformed";
@@ -58,7 +57,7 @@ export function checkContent(
       continue;
     }
     if (reading.edges?.ok) {
-      found.push(...frontmatterViolations(dot, reading.parsed));
+      found.push(...frontmatterViolations(dot, reading.parsed.frontmatter));
     }
     const { body, bodyLine } = reading.parsed;
     let analysis = analyses?.get(dot.text);
@@ -71,16 +70,13 @@ export function checkContent(
   return at(head.sha, head.facts.message, found);
 }
 
-/**
- * C1 for one dot: each issue the schema finds, said once, and anything typed
- * that was left out of what the schema was given.
- */
+/** C1 for one dot: each issue the schema finds, said once. */
 export function frontmatterViolations(
-  { bundle, id, path }: Pick<Dot, "bundle" | "id" | "path">,
-  { frontmatter: given, unread }: { frontmatter: unknown; unread?: Unread }
+  { id, path }: Pick<Dot, "id" | "path">,
+  given: unknown
 ): Violation[] {
   const result = frontmatter.safeParse(given, { error: plainWords });
-  const found = result.success
+  return result.success
     ? []
     : [
         content.frontmatter(
@@ -89,15 +85,7 @@ export function frontmatterViolations(
           result.error.issues.map((issue) => issue.message)
         ),
       ];
-  if (unread) {
-    found.push(content.unread(textFile(bundle, path), id, unread));
-  }
-  return found;
 }
-
-/** The file that holds a dot's text, which a bundle keeps in `index.mdx`. */
-const textFile = (bundle: boolean, path: string) =>
-  bundle ? `${path}/index.mdx` : path;
 
 /**
  * C2 and C3 for one body, from what it was found to use: top to bottom, as
@@ -109,8 +97,8 @@ export function bodyViolations(
   dots: Dots,
   registered: ReadonlySet<string>
 ): Violation[] {
-  // Positions are in the text.
-  const file = textFile(bundle, path);
+  // Positions are in the text, which a bundle keeps in `index.mdx`.
+  const file = bundle ? `${path}/index.mdx` : path;
   const found: [Place, Violation][] = [];
   for (const issue of issues) {
     found.push([issue, content.body(file, id, issue, issue.says)]);

@@ -267,7 +267,7 @@ describe("bun dot new, when the commit would break a rule", () => {
     );
   });
 
-  test("commits nothing of a hand-written title that `#` cuts short", () => {
+  test("commits nothing of a hand-written title that `#` would cut short", () => {
     using repo = createRepo();
     repo.write(
       "dots/cut.mdx",
@@ -275,9 +275,7 @@ describe("bun dot new, when the commit would break a rule", () => {
     );
     const ran = dot(repo, "new", "--id", "cut");
     expect(ran.code).toBe(1);
-    expect(ran.stderr).toContain(
-      "line 2 has a `#` that YAML takes as a comment"
-    );
+    expect(ran.stderr).toContain("line 2: comments are not allowed");
     expect(repo.git(["rev-list", "--all", "--count"]).trim()).toBe("0");
   });
 
