@@ -1,0 +1,46 @@
+{
+  "files.exclude": {
+    "**/.githooks": true,
+    "**/.next": true,
+
+    "**/node_modules": true,
+
+    ".editorconfig": true,
+    ".gitignore": true,
+    ".lintstagedrc.mjs": true,
+    "biome.json": true,
+    "bun.lock": true,
+    "next-env.d.ts": true,
+    "next.config.ts": true,
+    "package.json": true,
+    "tsconfig.json": true,
+    "tsconfig.tsbuildinfo": true
+  },
+  "[javascript][javascriptreact][typescript][typescriptreact][json][jsonc][css]": {
+    "editor.defaultFormatter": "biomejs.biome",
+    "editor.formatOnSave": true,
+    "editor.formatOnPaste": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.biome": "explicit",
+      "source.organizeImports.biome": "explicit"
+    }
+  },
+  "[markdown][mdx]": {
+    "files.trimTrailingWhitespace": false
+  },
+  // Without an MDX extension the editor has no `mdx` language, so a dot
+  // would lose the two trailing spaces that make a line break on save.
+  "files.associations": {
+    "*.mdx": "markdown"
+  },
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  "npm.packageManager": "bun",
+  "search.exclude": {
+    "**/.next": true,
+    "**/node_modules": true,
+    "**/out": true
+  }
+}

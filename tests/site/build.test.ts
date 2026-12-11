@@ -1,0 +1,185 @@
+// The build (VERSION_CONTROL.md §15.3, ROADMAP.md Phase 7): `bun scripts/build.ts`
+// reaches the verdict `bun dot check` does, and only then builds the site. These
+// run it on a copy of this project's site, in a repository of each test's own.
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { TestRepo } from "../helpers/repo";
+import { cloneRepo } from "../helpers/repo";
+import { siteRepo } from "../helpers/site";
+
+const SLOW = 120_000;
+const VERDICT = /^Checked HEAD, 2 commits and 3 dots: no problems\./u;
+
+/** The addresses a site has whatever its dots are. */
+const NOT_DOTS = new Set([
+  "/",
+  "/_global-error",
+  "/_not-found",
+  "/favicon.ico",
+]);
+
+const thought = (title: string, body: string, extra = "") =>
+  `---\nkind: thought\ntitle: ${title}\nborn: 2026-01-01\n${extra}---\n${body}\n`;
+
+/** Runs the build in a site's folder, and gives how it ended. */
+function build(repo: TestRepo, env: Record<string, string> = {}) {
+  const result = spawnSync("bun", ["scripts/build.ts"], {
+    cwd: repo.dir,
+    encoding: "utf8",
+    env: { ...repo.env, ...env },
+  });
+  return {
+    code: result.status,
+    stderr: result.stderr,
+    stdout: result.stdout,
+  };
+}
+
+const at = (repo: TestRepo, ...path: string[]) => join(repo.dir, ...path);
+const app = (repo: TestRepo, file: string) =>
+  at(repo, ".next", "server", "app", file);
+
+describe("the build", () => {
+  test(
+    "gives every dot a page at /<id> and every file of a bundle an address at /<id>/<path>",
+    () => {
+      using repo = siteRepo({
+        "dots/a.mdx": thought("Dot A", "See [b](/b), and *this*."),
+        "dots/folder/b/index.mdx": thought("Dot B", "![pic](pic.svg)"),
+        "dots/folder/b/pic.svg": "<svg>one</svg>\n",
+        // A title and no text, which capturing a thought may leave.
+        "dots/c.mdx":
+          "---\nkind: thought\ntitle: Dot C\nborn: 2026-01-01\n---\n",
+      });
+      const { code, stdout } = build(repo);
+      expect(code).toBe(0);
+      // The verdict, with the findings totals, comes before Next.js starts.
+      expect(stdout).toMatch(VERDICT);
+      const page = readFileSync(app(repo, "a.html"), "utf8");
+      expect(page).toContain("<h1>Dot A</h1>");
+      expect(page).toContain('<a href="/b">b</a>');
+      expect(page).toContain("<title>Dot A</title>");
+      expect(readFileSync(app(repo, "c.html"), "utf8")).toContain(
+        "<h1>Dot C</h1>"
+      );
+      // A relative address becomes the one the file is served at.
+      expect(readFileSync(app(repo, "b.html"), "utf8")).toContain(
+        '<img src="/b/pic.svg" alt="pic"/>'
+      );
+      expect(readFileSync(app(repo, "b/pic.svg.body"), "utf8")).toBe(
+        "<svg>one</svg>\n"
+      );
+      expect(readFileSync(app(repo, "b/pic.svg.meta"), "utf8")).toContain(
+        "image/svg+xml"
+      );
+      // Nothing is served at a folder's name, and only what exists is prerendered.
+      expect(existsSync(app(repo, "folder.html"))).toBe(false);
+      const manifest = JSON.parse(
+        readFileSync(at(repo, ".next", "prerender-manifest.json"), "utf8")
+      ) as {
+        dynamicRoutes: Record<string, { fallback: unknown }>;
+        routes: Record<string, unknown>;
+      };
+      expect(
+        Object.keys(manifest.routes).filter((route) => !NOT_DOTS.has(route))
+      ).toEqual(["/a", "/b", "/b/pic.svg", "/c"]);
+      // `dynamicParams = false`: an address that is not one of them is a 404 without running code.
+      expect(manifest.dynamicRoutes["/[id]"].fallback).toBe(false);
+      expect(manifest.dynamicRoutes["/[id]/[...path]"].fallback).toBe(false);
+    },
+    SLOW
+  );
+
+  test(
+    "builds a site with no dots at all",
+    () => {
+      using repo = siteRepo();
+      const { code, stdout } = build(repo);
+      expect(code).toBe(0);
+      expect(stdout).toContain("no problems");
+      expect(existsSync(app(repo, "index.html"))).toBe(true);
+      expect(existsSync(app(repo, "a.html"))).toBe(false);
+    },
+    SLOW
+  );
+});
+
+describe("a build that is refused", () => {
+  /** What was left behind: the build must leave no page or file of a history it refused. */
+  const nothingBuilt = (repo: TestRepo) => {
+    expect(existsSync(at(repo, ".generated"))).toBe(false);
+    expect(existsSync(at(repo, ".next", "server"))).toBe(false);
+  };
+
+  test("stops before Next.js starts, and says why, on frontmatter, a broken link and disallowed MDX", () => {
+    const cases: [string, string, string][] = [
+      [
+        "C1",
+        thought("A", "Text.", "confidence: high\n"),
+        "In `dots/a.mdx`, `confidence` should be a number.",
+      ],
+      [
+        "C2",
+        thought("A", "See [it](/nowhere)."),
+        "In `dots/a.mdx` at line 6, column 5, `/nowhere` goes to `nowhere`, which is not a dot.",
+      ],
+      [
+        "C3",
+        thought("A", 'import X from "y"'),
+        "In `dots/a.mdx` at line 6, column 1, it has an `import` or `export`; dot files have neither.",
+      ],
+    ];
+    for (const [rule, file, says] of cases) {
+      using repo = siteRepo({ "dots/a.mdx": file });
+      const { code, stderr, stdout } = build(repo);
+      expect([rule, code]).toEqual([rule, 1]);
+      expect(stderr).toContain("The build is stopped");
+      expect(stderr).toContain(`${rule} (ARCHITECTURE.md §15.3)  ${says}`);
+      expect(stdout).not.toContain("Next.js");
+      nothingBuilt(repo);
+    }
+  });
+
+  test("stops on a history that breaks a rule, and removes what an earlier build wrote", () => {
+    using repo = siteRepo({ "dots/a.mdx": thought("A", "Text.") });
+    expect(build(repo).code).toBe(0);
+    expect(existsSync(at(repo, ".generated", "history.json"))).toBe(true);
+    repo.write("dots/a.mdx", thought("A", "Changed."));
+    repo.commit("revise: A\n\nDot: a\n");
+    const { code, stderr } = build(repo);
+    expect(code).toBe(1);
+    expect(stderr).toContain("R4 (§8.2)  This revise gives no reason.");
+    expect(existsSync(at(repo, ".generated"))).toBe(false);
+  });
+
+  test("stops on a clone that is shallow when it cannot fetch the rest, and says what to do", () => {
+    using source = siteRepo({ "dots/a.mdx": thought("A", "Text.") });
+    using clone = cloneRepo(source.dir, { depth: 1 });
+    // The fallback is off: no place to fetch from, as outside Vercel.
+    const { code, stderr } = build(clone);
+    expect(code).toBe(1);
+    expect(stderr).toContain("incomplete history: this is a shallow clone");
+    expect(stderr).toContain("git fetch --unshallow");
+    nothingBuilt(clone);
+  });
+
+  test("stops when the Node on the path is not the line package.json names", () => {
+    using repo = siteRepo();
+    using other = siteRepo();
+    const fake = at(other, "fake-node");
+    mkdirSync(fake);
+    writeFileSync(join(fake, "node"), "#!/bin/sh\necho v20.1.2\n", {
+      mode: 0o755,
+    });
+    const { code, stderr } = build(repo, {
+      PATH: `${fake}:${process.env.PATH}`,
+    });
+    expect(code).toBe(1);
+    expect(stderr).toContain(
+      "package.json names Node 26.x, but `node` is v20.1.2."
+    );
+    nothingBuilt(repo);
+  });
+});

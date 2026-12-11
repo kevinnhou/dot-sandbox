@@ -1,0 +1,7 @@
+# Under dots/, Git never guesses whether a file is text (VERSION_CONTROL.md
+# P4). Dot text and text assets are stored with LF line endings, whatever the
+# author's platform and settings, and every other file byte for byte. A new
+# kind of text asset gets a line of its own.
+dots/** -text
+dots/**/*.mdx text eol=lf
+dots/**/*.svg text eol=lf

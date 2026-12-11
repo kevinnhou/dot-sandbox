@@ -1,0 +1,94 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": [
+    "ultracite/biome/core",
+    "ultracite/biome/type-aware",
+    "ultracite/biome/react",
+    "ultracite/biome/next"
+  ],
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": [
+      "!node_modules",
+      "!.next",
+      "!dist",
+      "!build",
+      "!bun.lock",
+      "!dots"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    },
+    "domains": {
+      "next": "recommended",
+      "react": "recommended"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/lib/history/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "bun": "History code also runs inside Next.js, on Node, so it uses Node's APIs, not Bun's (ARCHITECTURE.md §18.4).",
+                  "next": "The history engine stands alone: it never imports Next.js (ARCHITECTURE.md §18.4).",
+                  "react": "The history engine stands alone: it never imports React (ARCHITECTURE.md §18.4).",
+                  "react-dom": "The history engine stands alone: it never imports React (ARCHITECTURE.md §18.4)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "next/**",
+                      "@next/**",
+                      "react/**",
+                      "react-dom/**"
+                    ],
+                    "message": "The history engine stands alone: it never imports Next.js or React (ARCHITECTURE.md §18.4)."
+                  },
+                  {
+                    "group": ["../**", "@/**"],
+                    "message": "The history engine stands alone: it imports only its own files, from ./, and the packages it reads history with (ARCHITECTURE.md §18.4)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

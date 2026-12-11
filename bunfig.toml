@@ -1,0 +1,9 @@
+# Every dependency is pinned to an exact version (ARCHITECTURE.md §18.4).
+[install]
+exact = true
+
+# `bun dot …` would otherwise print bun's own "$ bun scripts/dot.ts …" line
+# first, and "error: script exited with code 1" after a refusal, around messages
+# that are already complete. The Git hooks pass --silent for the same reason.
+[run]
+silent = true

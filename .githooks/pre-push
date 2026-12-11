@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stops a push the build would reject (VERSION_CONTROL.md §14.3).
+exec bun --silent dot check --hook pre-push -- "$@"

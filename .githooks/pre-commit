@@ -1,0 +1,5 @@
+#!/bin/sh
+# Formats staged site code, never dots (VERSION_CONTROL.md P5). Quiet unless a
+# task fails, so that a commit of writing, which has nothing to format, says
+# nothing about it.
+exec bun run lint-staged --quiet
