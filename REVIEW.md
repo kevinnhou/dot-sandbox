@@ -1410,7 +1410,8 @@ Both follow the spec as written. Each asks whether the spec is what the author w
 
 | Question | Author's decision | Cost |
 | --- | --- | --- |
-| How is an investigation recorded, and how does a dot join one? (ARCHITECTURE.md §19) | A central question on a starting dot. Its members are what continues from it ([ARCHITECTURE.md §4.2](ARCHITECTURE.md#42-investigations)) | One optional frontmatter field, read at `HEAD`. Nothing on the permanent surface: no trailer, no history rule and no change to `parse`. Probed in a scratch copy ([ROADMAP.md](ROADMAP.md#investigations)) |
+| How is an investigation recorded, and how does a dot join one? (ARCHITECTURE.md §19) | A central question on a starting dot. Its members are what continues from it ([ARCHITECTURE.md §4.2](ARCHITECTURE.md#42-investigations)) | One optional frontmatter field, read at `HEAD`. Nothing on the permanent surface: no trailer, no history rule and no change to `parse`. Probed in a scratch copy ([ROADMAP.md](ROADMAP.md#phase-8-the-mvp-site)) |
+| Are investigations in the first release, and does the homepage still feature the latest revision? | Both. The latest revision at the top, investigations below ([ARCHITECTURE.md §13.2](ARCHITECTURE.md#132-homepage)) | More in Phase 8: a field, one function and a part of the homepage. Nothing added to the permanent surface |
 
 ### Decided by default while fixing Pass 2, 2026-12-07
 

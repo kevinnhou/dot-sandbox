@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 7, first pages live, is done (2026-12-08), as are Phases 0 to 6: history is read, checked, folded into moments and findings, made fast and tried by hand, the CLI (`new`, `revise`, `revisit`, `review`, `status` and `find`) writes it with a verdict equal to the build's, and the site builds from checked history on Vercel, with a page for every sandbox dot and a broken rule stopping the build.
-> **Next action:** Phase 8, Step 8.1: the design, which needs the author's taste first. The phase's updates are in (2026-12-08).
+> **Next action:** Phase 8, Step 8.1: the design, which needs the author's taste first. The phase's updates are in (2026-12-08). Investigations joined the phase on 2026-12-11: their field and membership come first, so that the design has real data.
 > **Review:** the code and the specs are also being reviewed, in [REVIEW.md](REVIEW.md), which has its own "Where I am". Its first pass, on what history accepts, is done and committed, so the fixes that had to come before Phase 9 are in. Its second pass, on whether the verdict can be trusted, is done: Step 2.1, whether every gate gives one verdict, found three findings, Step 2.2, the caches, confirmed that the guard against a stale cache was weaker than the spec said, and Step 2.3, talking to Git, found that Git's failures are refused cleanly but sometimes reported in the wrong words. All five findings are fixed (2026-12-07), with three choices taken by default that the author can change (REVIEW.md "Questions for the author"). Its third pass, on what is derived, is done: findings and moments are worked out as the spec says, and the one finding, that a finding was sometimes worded or dated wrongly, is fixed. It left two questions for the author, and a shape for `history.json` that Phase 8, Step 8.1 takes up. Its fourth pass, on the build, content and site, has begun: Step 4.1 found that the build stops when it should, with one small weakness open, and listed what to look for on Vercel. Step 4.2, content, found that the check and the compiler agree, but that the check lets through HTML which then stops the build or carries code into the page, with two smaller weaknesses; what a dot may hold is a question for the author. Step 4.3, pages and files, found that on macOS the preview and the CLI can miss files with accented names, so that `new` can publish an empty dot, and that the route check does not know all of Vercel's configuration files. Pass 4's fixes are all in (2026-12-08), the last being the author's choice that a dot holds no HTML, only Markdown and the site's components. Next is Pass 5.
 
 ## In short
@@ -58,11 +58,11 @@ These keep the build slow, steady and free of debt. When a new question comes up
 - **History engine:** reading Git, every rule, overrides, moments, findings and caches.
 - **Local checks:** `bun dot check` and the `post-commit`, `post-rewrite` and `pre-push` hooks.
 - **CLI:** `new`, `revise`, `revisit`, `review`, `status` and a basic `find`.
-- **Site:** dot pages with their assets, the timeline, moment pages, the homepage, RSS and review indicators.
+- **Site:** dot pages with their assets, the timeline, moment pages, the homepage with its investigations, RSS and review indicators.
 - **Deployment:** Vercel with full Git history, build caching and branch previews, plus CI.
 - **The real repo:** set up with the [repository setup checklist](#repository-setup-checklist).
 
-**Out, until after go-live:** the search page and query language, the authoring network, historical search, the graph, investigations, semantic discovery, reminders and editor integration.
+**Out, until after go-live:** the search page and query language, the authoring network, historical search, the graph, semantic discovery, reminders and editor integration.
 
 These only read history, so adding them later changes nothing already written. A basic `bun dot find` is in, because writing links needs a quick way to look up ids.
 
@@ -387,10 +387,16 @@ From here on, every step ends deployed.
 
 ## Phase 8: The MVP site
 
-**Goal:** every page the first release needs, in one calm visual language. **Size:** large, in three steps, each deployed. **Spec:** ARCHITECTURE.md §1.1, §8.6, §13.
+**Goal:** every page the first release needs, in one calm visual language. **Size:** large, in three steps, each deployed. **Spec:** ARCHITECTURE.md §1.1, §4.2, §8.6, §13.
 
 **Step 8.1: Design and the dot page**
 
+Investigations (ARCHITECTURE.md §4.2) are in the first release because the homepage is built around them. A throwaway prototype on 2026-12-11 confirmed on real commits that a revision adding only the question passes every rule, shows as a field change and raises no finding, that the CLI needs no new option and that the membership rule holds on random histories. None of it is in the code yet.
+
+- [ ] Add `investigates` to the schema for every kind, not blank, with a test that accepts and one that rejects. Update ARCHITECTURE.md §2.2 and §14.2 in the same commit. The sandbox dots can use it only after this.
+- [ ] One function that works out every investigation's members, which every page and command reads. It reads edges with the history's own reader, and ends on a cycle or a missing target, which an uncommitted working tree can hold although no commit can. Its tests cover each row of the table in §4.2 and compare it with a second, simple version on seeded random graphs.
+- [ ] Give sandbox dots at least two questions, with a fork and a dot that continues both, so that the design has real data.
+- [ ] Design how an investigation looks, trying it on the mock-up first: the question as a heading, one shared line under its dots with the starting dot first, every dot its own stack of versions and dots in no investigation left on their own. Decide how a stack and its drawing work without JavaScript, at 375 pixels wide and from the keyboard, and whether a dot page names the investigations it is in.
 - [ ] Design before pages: type, spacing, colour, light and dark, decided once and used everywhere. Fonts are served from the repository, so no build fetches them (see the friction log).
 - [ ] Titles and source addresses are checked for what the page will show: one line, no control characters (see the friction log).
 - [ ] Decide which day a commit is on, UTC or the author's own, for every date a page or the CLI shows, and make `status` and `review` agree with it (see the friction log).
@@ -405,7 +411,7 @@ From here on, every step ends deployed.
 
 **Step 8.3: Homepage and feed**
 
-- [ ] The homepage. Decide the featured-revision wording and what shows before any revisions exist (§13.2).
+- [ ] The homepage: the latest revision, then the investigations and the dots in none, then recent moments. Decide the featured-revision wording, the order of investigations and what shows before any revision or investigation exists (§13.2).
 - [ ] `/feed.xml`. Decide the item limit (§13.5).
 
 Throughout, MDX components are added only when a dot needs one, each committed before the dots that use it.
@@ -414,6 +420,7 @@ Done when:
 
 - [ ] Every route in §13.1 except search exists.
 - [ ] The feed works in a feed reader.
+- [ ] A build test shows each investigation on the homepage with exactly its dots, and the question held to the same rule as a title for what a page shows.
 - [ ] Every page type is checked at 375 and 1280 pixels wide, in light and dark, with no sideways scrolling.
 - [ ] Keyboard navigation works, text contrast is readable in both themes and headings are in order.
 - [ ] No page sends JavaScript to the browser unless it needs to.
@@ -425,6 +432,7 @@ Done when:
 Work:
 
 - [ ] Write in the sandbox as if it were real, using only the CLI and the site: at least 15 new dots and 3 revisions.
+- [ ] Among them, at least two investigations, one with a dot that continues both. Look at whether two questions can read alike, and whether a dot joining through a dot above it, with no change of its own, matters.
 - [ ] At least one full rebase: change a dot others assume and review every dependant (ARCHITECTURE.md §5.4).
 - [ ] At least one deferral that comes due and is then dealt with.
 - [ ] Clear the friction log.
@@ -466,31 +474,11 @@ None of this is scheduled. Each feature starts by deciding its open questions fr
 | Authoring network: `bun dot network` and `post-commit` hints | You notice connections between dots going missed | Network, suggestions |
 | Historical search: `was:` and `why:` | There is enough revision history worth searching | Historical search |
 | Graph and visual navigation | There are enough relationships that lists stop showing their shape | Visual interface, further pages |
-| [Investigations](#investigations) | Several lines of inquiry are running at once | Stopping point, lifecycle |
+| Investigation stopping points and lifecycle | An investigation wanders off its question or needs ending | Stopping point, lifecycle |
 | Hypotheticals | Provisional lines of reasoning need telling apart from settled ones | Hypotheticals |
 | Semantic discovery and topic groups | Word-matching misses things you know are related | Groups, suggestions, analysis execution |
 | Reminders and time intentions | Deferrals pass unnoticed | Time intentions |
 | Editor integration | Switching to the terminal while writing gets in the way | Editor integration |
-
-### Investigations
-
-A central question on a starting dot, with every dot that continues it (ARCHITECTURE.md §4.2). Decided on 2026-12-11 against sample writing, so check it against real writing before building it.
-
-It can wait until after go-live because it only reads links history already holds, and adds one optional field that is checked at `HEAD` alone. A throwaway prototype on 2026-12-11 confirmed it on real commits: a revision that only adds the question passes every rule, shows as a field change in its moment and raises no finding; `bun dot new --continues` and `revise` need no new option; and the rule agreed with a second, simpler version on 20,000 random graphs and with a model of what was written on 40 random histories. With the field in the schema, all 604 tests and a build of the sandbox dots passed.
-
-Work:
-
-- [ ] Add `investigates` to the schema for every kind, not blank, with a test that accepts and one that rejects. Update ARCHITECTURE.md §2.2 and §14.2 in the same commit.
-- [ ] Hold the question to the same rule as a title for what a page will show (Step 8.1).
-- [ ] One function that works out every investigation's members, which every page and command reads. It ends on a cycle or a missing target, which an uncommitted working tree can hold although no commit can.
-- [ ] Try the look on the mock-up first: the question as a heading, one shared line under its members with the starting dot first, and dots in no investigation left on their own. Every dot, each continuation included, is its own stack of versions.
-- [ ] Show investigations on the site.
-
-Done when:
-
-- [ ] Tests cover each row of the table in §4.2, and compare the function with a second, simple version on seeded random graphs.
-- [ ] A build test shows each investigation with exactly its members.
-- [ ] The page is checked at 375 and 1280 pixels wide, in light and dark.
 
 ## Repository setup checklist
 

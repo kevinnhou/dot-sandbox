@@ -1029,7 +1029,7 @@ No site address other than a dot page starts with something that could be an id:
 
 ### 13.2 Homepage
 
-The homepage features the most recent revise moment in detail, with old and new wording and reason, followed by recent moments of all editorial kinds.
+The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the investigations (§4.2), each headed by its question with its dots, and the dots in none on their own. Recent moments of all editorial kinds follow.
 
 A revise moment can be a clarification or expansion as well as a changed position. Its framing must not claim a reversal the data does not establish.
 
@@ -1354,7 +1354,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Consolidation views | Whether consolidated sources are collapsed or de-emphasised | §5.3 |
 | Visual interface | Layout, arrow direction and styles, stability, pinning, zoom and expansion, cycle display, node design, editing from the graph | §12 |
 | Further pages | Graph, investigation and index pages under `/-/` | §13.1 |
-| Homepage | Featured-revision wording and selection, fallback with no revisions, relation to the graph | §13.2 |
+| Homepage | Featured-revision wording and selection, fallback with no revisions or investigations, how investigations are drawn and ordered, relation to the graph | §13.2 |
 | Alternative entries | Field of dots, belief snapshot, search-led entry, on-this-day view | §12.6, §13.2 |
 | Sources | Identity, equivalent URLs, editions, sources without URLs, indexing source text | §2.4 |
 | Diff display | Readable diffs of component-heavy content and changed assets | §2.6, §13.4 |
