@@ -214,6 +214,54 @@ describe("C1", () => {
     ]);
   });
 
+  test("rejects a comment or an anchor, which would leave out what was typed", async () => {
+    const comment =
+      "has a `#` that YAML takes as a comment, so what follows it is not read";
+    const anchor =
+      "has an `&` that YAML takes as an anchor, so the word it starts is not read";
+    expect(
+      await problemsAt({
+        "dots/a1.mdx": dot(
+          "kind: thought",
+          "title: Why does issue #3 return?",
+          "born: 2026-01-01"
+        ),
+        "dots/a2.mdx": dot(...THOUGHT, "investigates: &Co and the rest"),
+        "dots/b/index.mdx": dot(
+          ...THOUGHT,
+          "assumes:",
+          "  - id: a1",
+          "    quote: see #3 here"
+        ),
+        "dots/b/sketch.svg": "<svg/>",
+        // Beside another problem, each is said.
+        "dots/c.mdx": dot("kind: thought", "title: T # an aside"),
+      })
+    ).toEqual([
+      `C1 In \`dots/a1.mdx\`, line 3 ${comment}.`,
+      `C1 In \`dots/a2.mdx\`, line 5 ${anchor}.`,
+      `C1 In \`dots/b/index.mdx\`, line 7 ${comment}.`,
+      "C1 In `dots/c.mdx`, `born` is missing.",
+      `C1 In \`dots/c.mdx\`, line 3 ${comment}.`,
+    ]);
+  });
+
+  test("accepts a `#` or `&` that is part of the text", async () => {
+    expect(
+      await problemsAt({
+        "dots/a.mdx": dot(
+          "kind: note",
+          'title: "Issue #3 & after"',
+          "born: 2026-01-01",
+          "investigates: C# against F#, or Fish & chips",
+          "source:",
+          "  title: 'A #1 source'",
+          "  url: https://a.com/page#part"
+        ),
+      })
+    ).toEqual([]);
+  });
+
   test("lists dots by path, whatever order they arrived in", async () => {
     expect(
       await problemsAt(

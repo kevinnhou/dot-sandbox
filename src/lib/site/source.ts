@@ -162,7 +162,7 @@ export function workingTree(root: string, env?: NodeJS.ProcessEnv): Source {
       const edges = readEdges(parsed.frontmatter);
       explain([
         ...(edges.ok ? [] : [malformed.edgeShape(dot.path, id, edges.problem)]),
-        ...frontmatterViolations(entry, entry.frontmatter),
+        ...frontmatterViolations(entry, parsed),
         ...bodyViolations(
           entry,
           analyse(entry.body, entry.bodyLine),

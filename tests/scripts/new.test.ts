@@ -247,6 +247,40 @@ describe("bun dot new, when the commit would break a rule", () => {
     );
   });
 
+  test("quotes a title or source that holds `#` or `&`, so that all of it is kept", async () => {
+    using repo = createRepo();
+    const ran = make(
+      repo,
+      "Issue #3 & after",
+      "--id",
+      "issue-three",
+      "--note",
+      "--source",
+      "&Co #1",
+      "--body",
+      "x"
+    );
+    expect(ran.code).toBe(0);
+    expect(message(repo)).toBe("dot: Issue #3 & after\n\nDot: issue-three");
+    expect(await verdict(repo)).toStartWith(
+      "Checked HEAD, 1 commit and 1 dot: no problems."
+    );
+  });
+
+  test("commits nothing of a hand-written title that `#` cuts short", () => {
+    using repo = createRepo();
+    repo.write(
+      "dots/cut.mdx",
+      "---\ntitle: Issue #3\nkind: thought\nborn: 2026-12-06\n---\n"
+    );
+    const ran = dot(repo, "new", "--id", "cut");
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain(
+      "line 2 has a `#` that YAML takes as a comment"
+    );
+    expect(repo.git(["rev-list", "--all", "--count"]).trim()).toBe("0");
+  });
+
   test("commits the kept file as it is, once it is fixed", () => {
     using repo = createRepo();
     make(repo, "On attention", "--body", "x");

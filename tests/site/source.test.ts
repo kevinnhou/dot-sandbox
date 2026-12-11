@@ -166,6 +166,14 @@ describe("the working tree, in development", () => {
     await expect(site.entry("a")).rejects.toThrow(ALL_THREE);
   });
 
+  test("refuses a title that `#` cuts short, as the build would", async () => {
+    using repo = dots();
+    repo.write("dots/a.mdx", thought("Issue #3", "Text."));
+    await expect(workingTree(repo.dir, repo.env).entry("a")).rejects.toThrow(
+      "line 3 has a `#` that YAML takes as a comment"
+    );
+  });
+
   test("refuses a file that does not parse, naming it", async () => {
     using repo = dots();
     repo.write("dots/a.mdx", "No frontmatter.\n");

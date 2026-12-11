@@ -8,6 +8,13 @@
 const READINGS = [
   {
     reason:
+      "A dot's reading says where its frontmatter first has a comment or an anchor, which leave typed text out.",
+    diff: "9.0.0",
+    fingerprint: "5c105be74223164dea6004639ba925ecb10f88e9",
+    yaml: "2.9.1",
+  },
+  {
+    reason:
       "Flow sequence pairs count toward frontmatter's depth limit as the mappings they compose.",
     diff: "9.0.0",
     fingerprint: "320115a11d5f62df334f9c921f482a9ace4fc361",

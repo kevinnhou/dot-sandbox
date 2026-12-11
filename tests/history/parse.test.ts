@@ -127,6 +127,42 @@ describe("parse accepts", () => {
     });
   });
 
+  test("where YAML first leaves text out: a comment or an anchor", () => {
+    const noted = (yaml: string) => accepted(dot(yaml)).unread;
+    expect(noted("title: Issue #3\n")).toEqual({ line: 2, mark: "#" });
+    expect(noted("title: A\n  # on a line of its own\n")).toEqual({
+      line: 3,
+      mark: "#",
+    });
+    expect(noted("a: 1\ntitle: &Co and the rest\n")).toEqual({
+      line: 3,
+      mark: "&",
+    });
+    // Deep inside, in a flow collection or a block scalar's first line, and
+    // whichever comes first when there are both.
+    expect(noted("a:\n  - id: b\n    quote: see #3\n")).toEqual({
+      line: 4,
+      mark: "#",
+    });
+    expect(noted("a: [b, &c d]\n")).toEqual({ line: 2, mark: "&" });
+    expect(noted("a: >- # why\n  text\n")).toEqual({ line: 2, mark: "#" });
+    expect(noted("a: &b c\nd: e # f\n")).toEqual({ line: 2, mark: "&" });
+    expect(noted("a: e # f\ng: &h i\n")).toEqual({ line: 2, mark: "#" });
+  });
+
+  test("a `#` or `&` that is text, with nothing left out", () => {
+    for (const yaml of [
+      "title: C# and F#\n",
+      "title: 'Issue #3'\n",
+      'title: "&Co #1"\n',
+      "title: Fish & chips\n",
+      "title: >-\n  Issue #3\n  &co\n",
+      "url: https://a.com/#part\n",
+    ]) {
+      expect(accepted(dot(yaml))).not.toHaveProperty("unread");
+    }
+  });
+
   test("many keys, each checked once for repeats", () => {
     const keys = Array.from({ length: 50_000 }, (_, i) => `k${i}: ${i}\n`);
     expect(Object.keys(accepted(dot(keys.join(""))).frontmatter)).toHaveLength(

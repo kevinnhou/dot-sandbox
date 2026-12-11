@@ -1,6 +1,7 @@
 // Rule failures (ARCHITECTURE.md §18.4): every one is a record
 // of the rule, the commit, the dots involved and the likely fix, and one
 // function turns them into text for the CLI, the hooks and the build alike.
+import type { Unread } from "./parse";
 import { MAX_DEPTH } from "./parse";
 
 /**
@@ -663,6 +664,20 @@ export const content = {
       fix: "Correct the frontmatter. ARCHITECTURE.md §2.2 lists the fields each kind of dot has.",
       ids: [id],
       problem: `In ${code(path)}, ${issues.join("; ")}.`,
+      rule: "C1",
+    };
+  },
+
+  /** C1: frontmatter holding what YAML leaves out of what it reads. */
+  unread(file: string, id: string, { line, mark }: Unread): Violation {
+    const how =
+      mark === "#"
+        ? "a `#` that YAML takes as a comment, so what follows it is not read"
+        : "an `&` that YAML takes as an anchor, so the word it starts is not read";
+    return {
+      fix: 'Put the whole value in quotes, as in `title: "Issue #3"`. Nothing keeps a comment or an anchor, so frontmatter takes neither.',
+      ids: [id],
+      problem: `In ${code(file)}, line ${line} has ${how}.`,
       rule: "C1",
     };
   },

@@ -26,6 +26,14 @@ export interface JsonObject {
   [key: string]: Json;
 }
 
+/** Where the frontmatter first leaves typed text out of what it is read as. */
+export interface Unread {
+  /** The line of the file, counting the first as 1. */
+  line: number;
+  /** `#` starts a YAML comment and `&` names an anchor. */
+  mark: "#" | "&";
+}
+
 /**
  * A dot file's frontmatter and body, or why it cannot be read: the `⊥` of
  * VERSION_CONTROL.md §5, with a reason for error messages.
@@ -41,6 +49,8 @@ export type Parsed =
        */
       bodyLine: number;
       frontmatter: JsonObject;
+      /** Present only if the frontmatter has a comment or an anchor. */
+      unread?: Unread;
     }
   | { ok: false; problem: string };
 
@@ -126,11 +136,15 @@ export function parse(bytes: Uint8Array): Parsed {
     return fail(warning.message, at(source, warning.pos[0]));
   }
 
+  const unread = firstUnread(source);
   return {
     body,
     bodyLine: text.slice(0, close.end).split("\n").length,
     frontmatter: doc.toJS() as JsonObject,
     ok: true,
+    ...(unread
+      ? { unread: { line: at(source, unread.offset), mark: unread.mark } }
+      : {}),
   };
 }
 
@@ -206,6 +220,48 @@ function queueChildren(
     pending.push({ depth: childDepth, token: value });
     pending.push({ depth: childDepth, pair, token: key });
   }
+}
+
+/** The tokens of YAML's syntax tree that no value keeps. */
+const UNREAD = new Map<unknown, Unread["mark"]>([
+  ["anchor", "&"],
+  ["comment", "#"],
+]);
+
+/**
+ * The first comment or anchor in the YAML. Both are read without an error and
+ * left out of the value, so `title: Issue #3` is read as `Issue`. Parse accepts
+ * them, as history must go on doing, and says where one is for the content
+ * rules to refuse (ARCHITECTURE.md §15.3). Like `nestsTooDeep`, it walks the
+ * syntax tree with a list rather than recursion.
+ */
+function firstUnread(
+  source: string
+): { mark: Unread["mark"]; offset: number } | undefined {
+  if (!(source.includes("#") || source.includes("&"))) {
+    return;
+  }
+  let first: { mark: Unread["mark"]; offset: number } | undefined;
+  const pending: unknown[] = [...new Parser().parse(source)];
+  while (pending.length > 0) {
+    const part = pending.pop();
+    if (typeof part !== "object" || part === null) {
+      continue;
+    }
+    for (const child of Object.values(part)) {
+      pending.push(child);
+    }
+    const { offset, type } = part as { offset?: number; type?: unknown };
+    const mark = UNREAD.get(type);
+    if (
+      mark &&
+      offset !== undefined &&
+      offset < (first?.offset ?? Number.POSITIVE_INFINITY)
+    ) {
+      first = { mark, offset };
+    }
+  }
+  return first;
 }
 
 /**

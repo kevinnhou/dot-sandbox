@@ -158,6 +158,8 @@ No other keys are allowed. There is no `id` key: the name is the id.
 
 Text that a page shows, which is `title`, `investigates` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that changes the line without showing (§14.2). The joiners that emoji and some scripts are spelt with are allowed. A source's URL has no space and no character that shows nothing, the joiners included, since a copied link can pick one up.
 
+Everything typed in frontmatter is read. YAML takes a `#` after a space as the start of a comment and a word that starts `&` as an anchor, and leaves either out without an error, so `title: Issue #3` would read as `Issue`. Neither is allowed (§15.3). A value that holds one is written in quotes: `title: "Issue #3"`.
+
 Every kind can be `abandoned`, because dots are retired rather than deleted (§2.7).
 
 Confidence is optional. Adding or removing it appears accurately in history, including transitions such as `none → 60`.
@@ -1213,7 +1215,7 @@ The content build rejects:
 
 The content rules apply to the dots at `HEAD`. Like the rules in VERSION_CONTROL.md, each failure is a record naming its rule:
 
-- **C1.** Every dot's frontmatter satisfies the schema (§14.2).
+- **C1.** Every dot's frontmatter satisfies the schema (§14.2) and has no YAML comment and no anchor, either of which would leave typed text out of what the schema is given (§2.2). `parse` says where the first one is.
 - **C2.** Every address in a body that could be a dot's names something that exists at `HEAD`. One whose first path segment is an id names a dot at `HEAD`, and when a path follows, a file in that dot's bundle other than `index.mdx`. A relative address names a file in the bundle of the dot it is written in, so a dot that is a single file has none. By H2 no other address can look like that, so a link to another site, to a page under `/-/`, to a file such as `/feed.xml` or to a place in the same page is not checked. Addresses are those of Markdown links, images and definitions, and the `src` and `href` of an element or component, written in quotes or in braces as a string or a template with nothing computed in it. An `src` or `href` that holds anything else breaks C3, because nothing could check or rewrite it.
 - **C3.** Every body is MDX that keeps the content rules in §2.6: no imports, exports or computation, props that are plain data, no HTML elements and only the components the site has. A body that is not valid MDX breaks it too, so that the check finds what the compiler would.
 
@@ -1435,7 +1437,8 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Limit | Why | Defined in |
 | --- | --- | --- |
 | A dot file is UTF-8 with no byte-order mark. It opens with a line `---`, and its frontmatter ends at the next line that is exactly `---`. | One reader, `parse`, defines a dot file. | VERSION_CONTROL.md §5 |
-| Frontmatter uses the YAML 1.2 core schema. Unused anchors and the ordinary key `<<` are allowed. Aliases, tags of any kind, repeated keys and keys other than strings are rejected. | Each value means exactly the JSON it becomes, and YAML libraries read tags differently. | VERSION_CONTROL.md §5 |
+| Frontmatter uses the YAML 1.2 core schema. Parse allows unused anchors and the ordinary key `<<`. Aliases, tags of any kind, repeated keys and keys other than strings are rejected. | Each value means exactly the JSON it becomes, and YAML libraries read tags differently. | VERSION_CONTROL.md §5 |
+| A dot at `HEAD` has no YAML comment and no anchor in its frontmatter. | Each leaves typed text out without an error, so a title or a quote could lose words that no one sees go. | §2.2, §15.3 |
 | Lists and mappings in frontmatter nest at most 32 deep, including the mappings that flow sequence pairs compose. | YAML libraries read nesting recursively, so without a limit Bun and Node would accept different files. | VERSION_CONTROL.md §5 |
 | Numbers are finite, whole numbers lie within ±(2^53 − 1), and every number keeps the value it is written with: `0.1e-400`, which would become `0`, fails. | JSON would turn the rest into `null`, lose digits or change the value. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |

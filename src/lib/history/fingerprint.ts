@@ -41,6 +41,9 @@ text: "café \\ud83d\\ude00"
 ---
 `,
   "---\ntitle: Empty\n---\n",
+  // Text left out of what is read: after a comment, and in an anchor.
+  "---\ntitle: Issue #3\n---\n",
+  "---\ntitle: &Co and the rest\n---\n",
   "No frontmatter\n",
   "---\ntitle: Open\n",
   "﻿---\ntitle: Mark\n---\n",
