@@ -17,11 +17,12 @@ describe("C1", () => {
   test("accepts every kind with every field it may have", async () => {
     expect(
       await problemsAt({
-        "dots/minimal.mdx": dot(...THOUGHT),
+        "dots/minimal.mdx": dot(...THOUGHT, "investigates: Why?"),
         "dots/note/index.mdx": dot(
           "kind: note",
           "title: N",
           "born: 2026-12-01",
+          "investigates: What does the source get wrong?",
           "confidence: 0",
           "status: abandoned",
           "source:",
@@ -37,6 +38,9 @@ describe("C1", () => {
           "title: Q?",
           "born: 2024-02-29",
           "status: resolved",
+          "investigates: >-",
+          "  A long question may be folded over two lines,",
+          "  and still be one line of text.",
           "continues: [thought]"
         ),
         "dots/thought.mdx": dot(
@@ -180,6 +184,27 @@ describe("C1", () => {
       "C1 In `dots/a5.mdx`, `title` is blank.",
       `C1 In \`dots/b1.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
       `C1 In \`dots/b2.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
+    ]);
+  });
+
+  test("rejects a question that is blank, is not one line or is not text", async () => {
+    const asking = (value: string) => dot(...THOUGHT, `investigates: ${value}`);
+    expect(
+      await problemsAt({
+        "dots/a1.mdx": asking("''"),
+        "dots/a2.mdx": asking('"  "'),
+        "dots/a3.mdx": asking(""),
+        "dots/a4.mdx": asking('"One?\\nTwo?"'),
+        "dots/a5.mdx": asking("2026"),
+        "dots/a6.mdx": asking("[Why?, How?]"),
+      })
+    ).toEqual([
+      "C1 In `dots/a1.mdx`, `investigates` is blank.",
+      "C1 In `dots/a2.mdx`, `investigates` is blank.",
+      "C1 In `dots/a3.mdx`, `investigates` is empty.",
+      "C1 In `dots/a4.mdx`, `investigates` has a line break or a character that does not show.",
+      "C1 In `dots/a5.mdx`, `investigates` is read as a number, so put it in quotes to make it text.",
+      "C1 In `dots/a6.mdx`, `investigates` should be text.",
     ]);
   });
 

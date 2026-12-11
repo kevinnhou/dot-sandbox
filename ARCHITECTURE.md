@@ -150,12 +150,13 @@ Its URL is `/on-attention`. It continues `on-scarcity` and references `on-direct
 | `status` | Thoughts and notes | No | `held` by default or `abandoned` |
 | `status` | Questions | No | `open` by default, `resolved` or `abandoned` |
 | `source` | Notes | Yes | Source title and optional URL |
+| `investigates` | All dots | No | The central question of an investigation this dot starts (§4.2) |
 | `continues` | All dots | No | Dots this one develops (§3.3) |
 | `assumes` | All dots | No | Dots this one relies on, optionally with quoted passages (§3.4) |
 
 No other keys are allowed. There is no `id` key: the name is the id.
 
-Text that a page shows, which is `title` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that changes the line without showing (§14.2). The joiners that emoji and some scripts are spelt with are allowed. A source's URL has no spaces or hidden characters.
+Text that a page shows, which is `title`, `investigates` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that changes the line without showing (§14.2). The joiners that emoji and some scripts are spelt with are allowed. A source's URL has no spaces or hidden characters.
 
 Every kind can be `abandoned`, because dots are retired rather than deleted (§2.7).
 
@@ -397,9 +398,9 @@ Its members are the starting dot and every dot that continues it, at any depth. 
 | The starting dot or a member is abandoned | Membership is unchanged |
 | A dot in the middle is taken off the site (§2.7) | The dots that continued it must drop that entry (VERSION_CONTROL.md §9.2), so they and everything below them leave |
 
-Writing, rewording or removing the question is an ordinary revision of the starting dot. History records it as a field change and it never raises a finding (§2.2). The question is not blank (C1). That check applies to the dots at `HEAD` only, so the field can still change without breaking old commits. A dot starts at most one investigation, and a dot can take part in several. Folder membership does not define exclusive ownership.
+Writing, rewording or removing the question is an ordinary revision of the starting dot. History records it as a field change and it never raises a finding (§2.2). The question is text a page shows, held to the same rule as a title (§2.2, C1). That check applies to the dots at `HEAD` only, so the field can still change without breaking old commits. A dot starts at most one investigation, and a dot can take part in several. Folder membership does not define exclusive ownership.
 
-This is not built. The schema (§2.2, §14.2) gains the key when it is (ROADMAP.md), and until then a dot that uses it fails C1. A stopping point, a lifecycle and a purpose beyond the question are open (§19).
+No page shows an investigation yet (ROADMAP.md, Phase 8). A stopping point, a lifecycle and a purpose beyond the question are open (§19).
 
 ### 4.3 Alternatives and hypotheticals
 
@@ -1138,6 +1139,7 @@ const edge = z.union([
 const base = {
   title: text,
   born: date,
+  investigates: text.optional(), // the question of an investigation (§4.2)
   continues: z.array(edge).optional(),
   assumes: z.array(edge).optional(),
 };
@@ -1429,7 +1431,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Numbers are finite, whole numbers lie within ±(2^53 − 1), and every number keeps the value it is written with: `0.1e-400`, which would become `0`, fails. | JSON would turn the rest into `null`, lose digits or change the value. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
 | A dot starts at most one investigation, and its members are only what continues it. | One field says where an inquiry starts and links already written say the rest. Assumes means a dot uses another, not that it pursues the same question. | §4.2 |
-| A title and a source's title are one line with something to see, and a note's source URL starts `http://` or `https://` with no spaces. | A blank title shows nothing, a hidden character shows something other than what was written, and the page links to the source, where another scheme such as `javascript:` would run code. | §2.2, §14.2 |
+| A title, a question and a source's title are each one line with something to see, and a note's source URL starts `http://` or `https://` with no spaces. | A blank title shows nothing, a hidden character shows something other than what was written, and the page links to the source, where another scheme such as `javascript:` would run code. | §2.2, §14.2 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
 | Rules compare source text as written, so a quote includes any Markdown syntax in the passage. A quote of whitespace alone is not a quote. | The source is what was committed; rendering can change. A quote that normalises to nothing would match any text. | VERSION_CONTROL.md principle 6, §5 |
 | Whitespace is a fixed list of characters. | A Unicode update must not change how history is read. | VERSION_CONTROL.md §5 |

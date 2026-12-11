@@ -4,6 +4,7 @@
 // marking with * a commit that made no moment.
 import { describe, expect, test } from "bun:test";
 import { check } from "@/lib/history/check";
+import { historyOf } from "@/lib/history/history";
 import type { At } from "@/lib/history/reviews";
 import { extractFrom } from "../helpers/oracle";
 import type { TestRepo } from "../helpers/repo";
@@ -131,6 +132,29 @@ describe("a finding", () => {
     });
     expect(await findingsIn(repo)).toEqual([
       "b assumes a, baseline 1, since 3",
+    ]);
+  });
+
+  test("is never made by an investigation's question, which history records as a field", async () => {
+    using repo = withAB();
+    commit(repo, "dot: C\n\nDot: c\n", {
+      "dots/c.mdx": text("C", edge("continues", "a")),
+    });
+    const questions = ["investigates: Why?\n", "investigates: Why now?\n", ""];
+    for (const question of questions) {
+      reviseA(repo, BODY, question);
+    }
+    expect(await findingsIn(repo)).toEqual([]);
+    const extraction = await extractFrom(repo);
+    const history = historyOf(extraction, check(extraction));
+    expect(
+      history?.moments
+        .slice(-questions.length)
+        .map(({ changes }) => changes.a?.fields)
+    ).toEqual([
+      { investigates: { to: "Why?" } },
+      { investigates: { from: "Why?", to: "Why now?" } },
+      { investigates: { from: "Why now?" } },
     ]);
   });
 
