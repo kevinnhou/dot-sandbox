@@ -402,7 +402,7 @@ Its members are the starting dot and every dot that continues it, at any depth. 
 
 Writing, rewording or removing the name is an ordinary revision of the starting dot. History records it as a field change and it never raises a finding (§2.2). The name is text a page shows, held to the same rule as a title (§2.2, C1). That check applies to the dots at `HEAD` only, so the field can still change without breaking old commits. A dot starts at most one investigation, and a dot can take part in several. Folder membership does not define exclusive ownership.
 
-No page shows an investigation yet (ROADMAP.md, Phase 8). A stopping point, a lifecycle and a purpose beyond the name are open (§19).
+On the homepage an investigation is the name of a group, which `continues` makes with or without one (§13.2). No page shows an investigation yet (ROADMAP.md, Phase 8). A stopping point, a lifecycle and a purpose beyond the name are open (§19).
 
 ### 4.3 Alternatives and hypotheticals
 
@@ -1022,7 +1022,7 @@ The field is not the chosen solution for focused tracing. A time-based position 
 
 | Route | Content |
 | --- | --- |
-| `/` | Featured recent revision with recent moments below |
+| `/` | Featured recent revision, the groups of dots and recent moments |
 | `/<id>` | Current dot, metadata, development history, relationships |
 | `/<id>/<path>` | An asset in the dot’s bundle |
 | `/-/timeline` | Meaningful moments, newest first, grouped by month |
@@ -1034,9 +1034,11 @@ No site address other than a dot page starts with something that could be an id:
 
 ### 13.2 Homepage
 
-The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the investigations (§4.2), each headed by its name with its dots, and the dots in none on their own. Recent moments of all editorial kinds follow.
+The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the groups of dots, and the dots in none on their own. Recent moments of all editorial kinds follow.
 
-An investigation is its name over one line shared by its dots, the starting dot first, each dot a stack of its versions. One that is started by a member of another is shown inside it, under the narrowest investigation holding its starting dot, where the narrowest is the one with the fewest members. A dot is drawn in full once, under the narrowest investigation holding it (the first on the page if two are as narrow), and as an empty outline wherever else it is listed. So each investigation still shows exactly its dots, those of one inside it included. At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
+A group is a dot and every dot that continues it, at any depth. One starts at each investigation’s starting dot (§4.2) and at each dot that continues nothing and is continued. So `continues` alone makes a group, and an investigation only names one: its group is headed by its name, and the others have no heading. A dot in no group is on its own. Two lines that share a dot stay two groups, each listing it: joining everything linked would in time put most dots in one.
+
+A group is its heading, if it has one, over one line shared by its dots, the starting dot first, each dot a stack of its versions. One that is started by a member of another is shown inside it, under the narrowest group holding its starting dot, where the narrowest is the one with the fewest members, and the dots of the inner one are not repeated on the outer line. A dot is drawn in full once, under the narrowest group holding it (the first on the page if two are as narrow), and as an empty outline wherever else it is listed. So each group still shows exactly its dots, those of one inside it included. The shared line does not say which dot continues which. How that is shown, forks included, is open (§19). At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
 
 A revise moment can be a clarification or expansion as well as a changed position. Its framing must not claim a reversal the data does not establish.
 
@@ -1376,7 +1378,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Consolidation views | Whether consolidated sources are collapsed or de-emphasised | §5.3 |
 | Visual interface | Layout, arrow direction and styles, stability, pinning, zoom and expansion, cycle display, node design, editing from the graph | §12 |
 | Further pages | Graph, investigation and index pages under `/-/` | §13.1 |
-| Homepage | Featured-revision wording and selection, fallback with no revisions or investigations, how investigations are ordered, relation to the graph | §13.2 |
+| Homepage | Featured-revision wording and selection, fallback with no revisions or groups, how groups and the dots in them are ordered, how a group shows which dot continues which, review indicators, a view over time beside the stacks, relation to the graph | §13.2 |
 | Alternative entries | Field of dots, belief snapshot, search-led entry, on-this-day view | §12.6, §13.2 |
 | Sources | Identity, equivalent URLs, editions, sources without URLs, indexing source text | §2.4 |
 | Diff display | Readable diffs of component-heavy content and changed assets | §2.6, §13.4 |

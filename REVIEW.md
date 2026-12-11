@@ -1416,6 +1416,14 @@ Both follow the spec as written. Each asks whether the spec is what the author w
 | Does a dot page name its investigations? | Yes ([ARCHITECTURE.md §13.3](ARCHITECTURE.md#133-dot-page)) | Display only |
 | Must pages work without JavaScript? | Not as a design goal, since such readers are very few. The writing is in the page as built | Drawings may be made in the browser |
 
+### Decided on 2026-12-11, links and groups
+
+| Question | Author's decision | Cost |
+| --- | --- | --- |
+| May a dot stop continuing another? | No. A `continues` link is permanent while both dots exist, and `assumes` stays removable ([VERSION_CONTROL.md §8.1](VERSION_CONTROL.md#81-all-commits), G7) | On the permanent surface: one more history rule, which could not be added once real writing existed. The sandbox's history already kept it |
+| What makes a group on the homepage? | `continues`. An investigation only names a group, so a line of thought with no name is still shown as one ([ARCHITECTURE.md §13.2](ARCHITECTURE.md#132-homepage)) | Display only |
+| Must an investigation be a question? | No, its name is any one line | Wording only |
+
 ### Decided by default while fixing Pass 2, 2026-12-07
 
 The author asked for Pass 2's fixes before Step 3.1. Three of them had a choice that the findings left "for the author to decide at Step 7.2". The default taken is the one the finding leaned to, and each is a small change to reverse.

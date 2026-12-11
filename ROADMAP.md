@@ -3,7 +3,7 @@
 How [dot] gets from an empty Next.js app to its first release: what to build, in what order and how to tell each step is finished. [ARCHITECTURE.md](ARCHITECTURE.md) and [VERSION_CONTROL.md](VERSION_CONTROL.md) say what the system is; this file only says the order. Where they disagree with this file, they apply.
 
 > **Where I am:** Phase 7, first pages live, is done (2026-12-08), as are Phases 0 to 6: history is read, checked, folded into moments and findings, made fast and tried by hand, the CLI (`new`, `revise`, `revisit`, `review`, `status` and `find`) writes it with a verdict equal to the build's, and the site builds from checked history on Vercel, with a page for every sandbox dot and a broken rule stopping the build.
-> **Next action:** Phase 8, Step 8.1: the rest of the design (type, spacing, colour, light and dark), which needs the author's taste. How an investigation looks is decided (2026-12-11). The phase's updates are in (2026-12-08). Investigations joined the phase on 2026-12-11: their field, membership and sample dots are in (2026-12-11), so the design has real data.
+> **Next action:** Phase 8, Step 8.1: the rest of the design (type, spacing, colour, light and dark), which needs the author's taste. How an investigation looks is decided (2026-12-11), and `continues`, now permanent, makes the homepage’s groups with or without a name; showing which dot continues which inside a group is open, to be tried on the mock-up. The phase's updates are in (2026-12-08). Investigations joined the phase on 2026-12-11: their field, membership and sample dots are in (2026-12-11), so the design has real data.
 > **Review:** the code and the specs are also being reviewed, in [REVIEW.md](REVIEW.md), which has its own "Where I am". Its first pass, on what history accepts, is done and committed, so the fixes that had to come before Phase 9 are in. Its second pass, on whether the verdict can be trusted, is done: Step 2.1, whether every gate gives one verdict, found three findings, Step 2.2, the caches, confirmed that the guard against a stale cache was weaker than the spec said, and Step 2.3, talking to Git, found that Git's failures are refused cleanly but sometimes reported in the wrong words. All five findings are fixed (2026-12-07), with three choices taken by default that the author can change (REVIEW.md "Questions for the author"). Its third pass, on what is derived, is done: findings and moments are worked out as the spec says, and the one finding, that a finding was sometimes worded or dated wrongly, is fixed. It left two questions for the author, and a shape for `history.json` that Phase 8, Step 8.1 takes up. Its fourth pass, on the build, content and site, has begun: Step 4.1 found that the build stops when it should, with one small weakness open, and listed what to look for on Vercel. Step 4.2, content, found that the check and the compiler agree, but that the check lets through HTML which then stops the build or carries code into the page, with two smaller weaknesses; what a dot may hold is a question for the author. Step 4.3, pages and files, found that on macOS the preview and the CLI can miss files with accented names, so that `new` can publish an empty dot, and that the route check does not know all of Vercel's configuration files. Pass 4's fixes are all in (2026-12-08), the last being the author's choice that a dot holds no HTML, only Markdown and the site's components. Next is Pass 5.
 
 ## In short
@@ -58,7 +58,7 @@ These keep the build slow, steady and free of debt. When a new question comes up
 - **History engine:** reading Git, every rule, overrides, moments, findings and caches.
 - **Local checks:** `bun dot check` and the `post-commit`, `post-rewrite` and `pre-push` hooks.
 - **CLI:** `new`, `revise`, `revisit`, `review`, `status` and a basic `find`.
-- **Site:** dot pages with their assets, the timeline, moment pages, the homepage with its investigations, RSS and review indicators.
+- **Site:** dot pages with their assets, the timeline, moment pages, the homepage with its groups of dots, RSS and review indicators.
 - **Deployment:** Vercel with full Git history, build caching and branch previews, plus CI.
 - **The real repo:** set up with the [repository setup checklist](#repository-setup-checklist).
 
@@ -391,12 +391,14 @@ From here on, every step ends deployed.
 
 **Step 8.1: Design and the dot page**
 
-Investigations (ARCHITECTURE.md §4.2) are in the first release because the homepage is built around them. A throwaway prototype on 2026-12-11 confirmed on real commits that a revision adding only the question passes every rule, shows as a field change and raises no finding, that the CLI needs no new option and that the membership rule holds on random histories. None of it is in the code yet.
+Investigations (ARCHITECTURE.md §4.2) are in the first release because the homepage is built around them. A throwaway prototype on 2026-12-11 confirmed on real commits that a revision adding only the question passes every rule, shows as a field change and raises no finding, that the CLI needs no new option and that the membership rule holds on random histories. The field and the one function for membership are in (2026-12-11).
 
 - [x] Add `investigates` to the schema for every kind, not blank, with a test that accepts and one that rejects. Update ARCHITECTURE.md §2.2 and §14.2 in the same commit. The sandbox dots can use it only after this.
 - [x] One function that works out every investigation's members, which every page and command reads. It reads edges with the history's own reader, and ends on a cycle or a missing target, which an uncommitted working tree can hold although no commit can. Its tests cover each row of the table in §4.2 and compare it with a second, simple version on seeded random graphs.
 - [x] Give sandbox dots at least two questions, with a fork and a dot that continues both, so that the design has real data. There are three, one inside another, so ten dots make thirteen entries on a homepage that lists each investigation with its dots: the design has to settle how a dot that is in several shows. Three findings are open and one has been checked off.
 - [x] Design how an investigation looks, tried on a mock-up first (2026-12-11): ARCHITECTURE.md §13.2 and §13.3 say how it is drawn, nested ones included, how it works on a phone and from the keyboard, and that a dot page names its investigations. Working without JavaScript is not a design goal.
+- [x] Make `continues` permanent (VERSION_CONTROL.md G7), decided while no real writing exists (2026-12-11).
+- [ ] Show which dot continues which inside a group, forks included, at 375 pixels wide too. §13.2 draws one shared line, which does not say. Try it on the mock-up first.
 - [ ] Design before pages: type, spacing, colour, light and dark, decided once and used everywhere. Fonts are served from the repository, so no build fetches them (see the friction log).
 - [x] Titles and source addresses are checked for what the page will show: one line, no control characters (see the friction log).
 - [ ] Decide which day a commit is on, UTC or the author's own, for every date a page or the CLI shows, and make `status` and `review` agree with it (see the friction log).
@@ -411,7 +413,7 @@ Investigations (ARCHITECTURE.md §4.2) are in the first release because the home
 
 **Step 8.3: Homepage and feed**
 
-- [ ] The homepage: the latest revision, then the investigations and the dots in none, then recent moments. Decide the featured-revision wording, the order of investigations and what shows before any revision or investigation exists (§13.2).
+- [ ] The homepage: the latest revision, then the groups and the dots in none, then recent moments. Work out the groups in the same place as the members of investigations (`src/lib/content/investigations.ts`). Decide the featured-revision wording, the order of groups and what shows before any revision or group exists (§13.2).
 - [ ] `/feed.xml`. Decide the item limit (§13.5).
 
 Throughout, MDX components are added only when a dot needs one, each committed before the dots that use it.
@@ -420,7 +422,7 @@ Done when:
 
 - [ ] Every route in §13.1 except search exists.
 - [ ] The feed works in a feed reader.
-- [ ] A build test shows each investigation on the homepage with exactly its dots, and its name held to the same rule as a title for what a page shows.
+- [ ] A build test shows each group on the homepage with exactly its dots, named or not.
 - [ ] Every page type is checked at 375 and 1280 pixels wide, in light and dark, with no sideways scrolling.
 - [ ] Keyboard navigation works, text contrast is readable in both themes and headings are in order.
 - [ ] No page sends JavaScript to the browser unless it needs to.
