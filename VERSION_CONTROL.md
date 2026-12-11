@@ -855,6 +855,7 @@ Checked on 2026-12-06 with Bun 1.4.4, for O1 and the content schema:
 - `JSON.parse` keeps the last of two equal keys without an error and rejects a leading byte-order mark. It reads the escape `\ud800` as a string holding half a character, which `isWellFormed()` rejects.
 - `yaml` 2.9.1 reads the same text with its JSON schema, keeping both of two equal keys, so O1 finds them as parse does (§5).
 - Zod 4.6.7's `z.url()` accepts `javascript:alert(1)`, so the content schema limits a source's URL to `http` and `https` (ARCHITECTURE.md §14.2).
+- Zod 4.6.7's `z.url()` trims the text it is given and drops its tabs and line breaks before judging it, so `" https://a.com"` passed. The schema looks at a source's URL as written first (ARCHITECTURE.md §14.2).
 
 Checked on 2026-12-06, in the check-up after Phase 4:
 

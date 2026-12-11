@@ -140,6 +140,49 @@ describe("C1", () => {
     ]);
   });
 
+  test("rejects text a page cannot show as one line, and keeps what some scripts need", async () => {
+    const titled = (title: string) =>
+      dot("kind: thought", `title: "${title}"`, "born: 2026-01-01");
+    const note = (url: string) =>
+      dot(
+        "kind: note",
+        "title: N",
+        "born: 2026-01-01",
+        "source:",
+        '  title: "S\\t"',
+        `  url: "${url}"`
+      );
+    const hidden = "has a line break or a character that does not show";
+    expect(
+      await problemsAt({
+        "dots/a1.mdx": titled("Two\\nlines"),
+        "dots/a2.mdx": dot(
+          "kind: thought",
+          "title: |",
+          "  A block",
+          "born: 2026-01-01"
+        ),
+        "dots/a3.mdx": titled("Zero\\u200bwidth"),
+        "dots/a4.mdx": titled("\\u202eReversed"),
+        // Nothing to see, though none of it is whitespace.
+        "dots/a5.mdx": titled("\\u200b\\u200d\\u00ad"),
+        "dots/b1.mdx": note(" https://a.com"),
+        "dots/b2.mdx": note("https://a.com/\\t"),
+        // An emoji spelt with joiners, and Persian with a non-joiner.
+        "dots/c1.mdx": titled("\\U0001F469\\u200d\\U0001F4BB"),
+        "dots/c2.mdx": titled("می\\u200cروم"),
+      })
+    ).toEqual([
+      `C1 In \`dots/a1.mdx\`, \`title\` ${hidden}.`,
+      `C1 In \`dots/a2.mdx\`, \`title\` ${hidden}.`,
+      `C1 In \`dots/a3.mdx\`, \`title\` ${hidden}.`,
+      `C1 In \`dots/a4.mdx\`, \`title\` ${hidden}.`,
+      "C1 In `dots/a5.mdx`, `title` is blank.",
+      `C1 In \`dots/b1.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
+      `C1 In \`dots/b2.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
+    ]);
+  });
+
   test("lists dots by path, whatever order they arrived in", async () => {
     expect(
       await problemsAt(

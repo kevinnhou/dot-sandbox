@@ -155,6 +155,8 @@ Its URL is `/on-attention`. It continues `on-scarcity` and references `on-direct
 
 No other keys are allowed. There is no `id` key: the name is the id.
 
+Text that a page shows, which is `title` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that changes the line without showing (§14.2). The joiners that emoji and some scripts are spelt with are allowed. A source's URL has no spaces or hidden characters.
+
 Every kind can be `abandoned`, because dots are retired rather than deleted (§2.7).
 
 Confidence is optional. Adding or removing it appears accurately in history, including transitions such as `none → 60`.
@@ -1109,12 +1111,23 @@ Bodies are therefore compiled with `@mdx-js/mdx` directly. `parse` splits off th
 ```ts
 import { z } from "zod";
 
-import { ID, norm } from "@/lib/history/text";
+import { ID } from "@/lib/history/text";
+
+const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
+const HIDDEN = /[\p{Cc}\u2028\u2029\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]/u;
 
 const id = z.string().regex(ID); // the id pattern (VERSION_CONTROL.md §5)
 const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
-// Not empty, nor only whitespace as VERSION_CONTROL.md §5 lists it.
-const text = z.string().refine((value) => norm(value) !== "", { params: { says: "is blank" } });
+// Text a page shows: one line with something in it to see.
+const text = z
+  .string()
+  .refine((value) => VISIBLE.test(value), { abort: true, params: { says: "is blank" } })
+  .refine((value) => !HIDDEN.test(value), { params: { says: "has a line break or a character that does not show" } });
+// Looked at as written first: `z.url` trims before it judges.
+const address = z
+  .string()
+  .refine((value) => !(/\s/u.test(value) || HIDDEN.test(value)), { abort: true, params: { says: "has a space or a character that does not show" } })
+  .pipe(z.url({ protocol: /^https?$/u }));
 const confidence = z.number().int().min(0).max(100).optional();
 const quote = z.string().min(1);
 const edge = z.union([
@@ -1146,12 +1159,12 @@ export const frontmatter = z.discriminatedUnion("kind", [
     kind: z.literal("note"),
     confidence,
     status: z.enum(["held", "abandoned"]).default("held"),
-    source: z.strictObject({ title: text, url: z.url({ protocol: /^https?$/u }).optional() }),
+    source: z.strictObject({ title: text, url: address.optional() }),
   }),
 ]);
 ```
 
-The schema validates `parse(b).frontmatter` for every dot at `HEAD` (C1, §15.3) and in the working tree during development. A title is more than whitespace, as VERSION_CONTROL.md §5 lists it, and the id pattern is the one history uses, so the two can never disagree. A source's URL is a web address, `http` or `https`, because the page links to it: Zod's `z.url()` alone accepts `javascript:`, which would run code (VERSION_CONTROL.md §19). History depends only on `parse`, relationships and `status` (VERSION_CONTROL.md §18), so the rest of the schema can change, with current dots migrated in the same commit. Relationship shapes must stay as VERSION_CONTROL.md §5 defines them.
+The schema validates `parse(b).frontmatter` for every dot at `HEAD` (C1, §15.3) and in the working tree during development. Text a page shows is one visible line (§2.2), and the id pattern is the one history uses, so the two can never disagree. A source's URL is a web address, `http` or `https`, because the page links to it: Zod's `z.url()` alone accepts `javascript:`, which would run code (VERSION_CONTROL.md §19), and it trims the text it is given, so the address is looked at as written first. History depends only on `parse`, relationships and `status` (VERSION_CONTROL.md §18), so the rest of the schema can change, with current dots migrated in the same commit. Relationship shapes must stay as VERSION_CONTROL.md §5 defines them.
 
 ### 14.3 Compiler and historical content
 
@@ -1416,7 +1429,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Numbers are finite, whole numbers lie within ±(2^53 − 1), and every number keeps the value it is written with: `0.1e-400`, which would become `0`, fails. | JSON would turn the rest into `null`, lose digits or change the value. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
 | A dot starts at most one investigation, and its members are only what continues it. | One field says where an inquiry starts and links already written say the rest. Assumes means a dot uses another, not that it pursues the same question. | §4.2 |
-| A title is more than whitespace, and a note's source URL starts `http://` or `https://`. | A blank title shows nothing, and the page links to the source, where another scheme such as `javascript:` would run code. | §14.2 |
+| A title and a source's title are one line with something to see, and a note's source URL starts `http://` or `https://` with no spaces. | A blank title shows nothing, a hidden character shows something other than what was written, and the page links to the source, where another scheme such as `javascript:` would run code. | §2.2, §14.2 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
 | Rules compare source text as written, so a quote includes any Markdown syntax in the passage. A quote of whitespace alone is not a quote. | The source is what was committed; rendering can change. A quote that normalises to nothing would match any text. | VERSION_CONTROL.md principle 6, §5 |
 | Whitespace is a fixed list of characters. | A Unicode update must not change how history is read. | VERSION_CONTROL.md §5 |
