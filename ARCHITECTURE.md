@@ -739,7 +739,7 @@ The same findings appear at different points:
 - **`bun dot status`:** the complete queue, grouped by changed target, with deferred findings hidden until their date (`--all` shows them), plus open questions.
 - **After each commit:** the findings the commit created and the number outstanding, or nothing when there are neither.
 - **Build log:** counts of outstanding findings and of those with a deferral on record.
-- **Dot pages:** a quiet indicator when a dot continues or assumes something that changed after its baseline. This is public, because it is derived from public history. Deferrals are not shown, because a static page cannot follow dates.
+- **Dot pages and the homepage:** a quiet indicator when a dot continues or assumes something that changed after its baseline (§13.2). This is public, because it is derived from public history. Deferrals are not shown, because a static page cannot follow dates.
 - **Graph:** the affected relationship in context, once the graph exists (§12).
 
 Every surface says the same of a finding’s target: that it has changed, or that it has been abandoned. A finding holds when the target first differed and not when it was abandoned, so a surface gives a day only as the day the target first differed.
@@ -1036,11 +1036,20 @@ No site address other than a dot page starts with something that could be an id:
 
 ### 13.2 Homepage
 
-The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the groups of dots, and the dots in none on their own. Recent moments of all editorial kinds follow.
+The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the groups of dots, and the dots in none on their own, drawn as stacks or as a timeline. Recent moments of all editorial kinds follow.
 
 A group is a dot and every dot that continues it, at any depth. One starts at each investigation’s starting dot (§4.2) and at each dot that continues nothing and is continued. So `continues` alone makes a group, and an investigation only names one: its group is headed by its name, and the others have no heading. A dot in no group is on its own. Two lines that share a dot stay two groups, each listing it: joining everything linked would in time put most dots in one.
 
-A group is its heading, if it has one, over one line shared by its dots, the starting dot first, each dot a stack of its versions. One that is started by a member of another is shown inside it, under the narrowest group holding its starting dot, where the narrowest is the one with the fewest members, and the dots of the inner one are not repeated on the outer line. A dot is drawn in full once, under the narrowest group holding it (the first on the page if two are as narrow), and as an empty outline wherever else it is listed. So each group still shows exactly its dots, those of one inside it included. The shared line does not say which dot continues which. How that is shown, forks included, is open (§19). At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
+A switch chooses how the groups are drawn, and changes nothing else: both drawings have the same groups, in the same order, nested alike, with the same re-check marks.
+
+- **Stacks**, shown first. A group is its heading, if it has one, over one line shared by its dots, each dot a stack of its versions. At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
+- **Timeline.** Each dot is a row with its life drawn over true dates, which opens into its versions. It is a view of the homepage, not the moments page at `/-/timeline` (§13.4).
+
+A group that is started by a member of another is shown inside it, under the narrowest group holding its starting dot, where the narrowest is the one with the fewest members, and the dots of the inner one are not repeated in the outer. A dot is drawn in full once, under the narrowest group holding it (the first on the page if two are as narrow), and empty wherever else it is listed. So each group still shows exactly its dots, those of one inside it included. The shared line of the stacks does not say which dot continues which. How that is shown, forks included, is open (§19).
+
+The most recently changed group comes first: the one holding a dot of the latest moment, by its place in history rather than its date. A group inside another is ordered the same way among those beside it, and groups changed by one moment go by their starting dot’s id. The dots on their own follow the groups, ordered the same way. Within a group, dots are listed in one order everywhere: the earlier born first, except that a dot never comes before one it continues. Among those of one day, the shorter chain comes first, then the earlier id.
+
+A dot with a finding (§7) is marked where it is drawn in full. The mark says which dot it continues or assumes has changed or been abandoned, the first as §8.6 orders them if there are several, and the page says how many dots need a re-check. A finding with a deferral on record is still marked, and an abandoned dot is neither marked nor counted (§8.6).
 
 A revise moment can be a clarification or expansion as well as a changed position. Its framing must not claim a reversal the data does not establish.
 
@@ -1380,7 +1389,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Consolidation views | Whether consolidated sources are collapsed or de-emphasised | §5.3 |
 | Visual interface | Layout, arrow direction and styles, stability, pinning, zoom and expansion, cycle display, node design, editing from the graph | §12 |
 | Further pages | Graph, investigation and index pages under `/-/` | §13.1 |
-| Homepage | Featured-revision wording and selection, fallback with no revisions or groups, how groups and the dots in them are ordered, how a group shows which dot continues which, review indicators, a view over time beside the stacks, relation to the graph | §13.2 |
+| Homepage | Featured-revision wording and selection, fallback with no revisions or groups, how a group shows which dot continues which, replaying the timeline to a past date, relation to the graph | §13.2 |
 | Alternative entries | Field of dots, belief snapshot, search-led entry, on-this-day view | §12.6, §13.2 |
 | Sources | Identity, equivalent URLs, editions, sources without URLs, indexing source text | §2.4 |
 | Diff display | Readable diffs of component-heavy content and changed assets | §2.6, §13.4 |

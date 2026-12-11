@@ -45,6 +45,46 @@ describe("an investigation", () => {
     });
   });
 
+  test("lists its dots oldest first, though never before one it continues", () => {
+    const born = (day: string, ...targets: string[]): JsonObject => ({
+      born: day,
+      ...after(...targets),
+    });
+    expect(
+      shape({
+        z: { ...born("2026-01-01"), investigates: "Z?" },
+        // `a` is the earlier thought, but it develops `b`.
+        a: born("2025-05-05", "b"),
+        b: born("2026-03-01", "z"),
+        m: born("2026-02-01", "z"),
+      })
+    ).toEqual(["z: z m b a", "alone: "]);
+  });
+
+  test("lists one day's dots by the length of their chain, then by id", () => {
+    const today = (...targets: string[]): JsonObject => ({
+      born: "2026-01-01",
+      ...after(...targets),
+    });
+    expect(
+      shape({
+        z: { ...today(), investigates: "Z?" },
+        a: today("y"),
+        y: today("z"),
+        b: today("z"),
+      })
+    ).toEqual(["z: z b y a", "alone: "]);
+  });
+
+  test("lists investigations by their starting dot's id, however the dots arrive", () => {
+    expect(shape({ c: named("C?"), a: named("A?"), b: named("B?") })).toEqual([
+      "a: a",
+      "b: b",
+      "c: c",
+      "alone: ",
+    ]);
+  });
+
   test("holds a dot that continues members of two, and every dot that continues it", () => {
     expect(
       shape({
@@ -53,7 +93,7 @@ describe("an investigation", () => {
         both: after("a", "b"),
         below: after("both"),
       })
-    ).toEqual(["a: a below both", "b: b below both", "alone: "]);
+    ).toEqual(["a: a both below", "b: b both below", "alone: "]);
   });
 
   test("can hold a second investigation, whose dots are in both", () => {
@@ -64,7 +104,7 @@ describe("an investigation", () => {
         leaf: after("inner"),
         side: after("a"),
       })
-    ).toEqual(["a: a inner leaf side", "inner: inner leaf", "alone: "]);
+    ).toEqual(["a: a inner side leaf", "inner: inner leaf", "alone: "]);
   });
 
   test("leaves out a dot with no name at or before it", () => {
@@ -180,10 +220,49 @@ describe("an investigation, as history changes", () => {
 });
 
 /**
+ * Where each dot stands in the listing order, found the slow way: from all a
+ * dot continues, however far up, its day is the latest born and its chain the
+ * longest. A dot on or below a loop looks only at what is above the loop.
+ */
+function placing(dots: Dots): (a: string, b: string) => number {
+  const targets = (id: string) =>
+    ((dots[id]?.continues ?? []) as string[]).filter((t) => t in dots);
+  const above = (id: string) => {
+    const seen = new Set<string>();
+    const queue = targets(id);
+    for (let next = queue.pop(); next; next = queue.pop()) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(...targets(next));
+      }
+    }
+    return seen;
+  };
+  const looped = (id: string) =>
+    [id, ...above(id)].some((x) => above(x).has(x));
+  const born = (id: string) => (dots[id]?.born ?? "") as string;
+  const day = (id: string): string =>
+    [id, ...targets(id).filter((t) => !looped(t))]
+      .map((x) => (x === id ? born(x) : day(x)))
+      .sort(byCodeUnits)
+      .at(-1) ?? "";
+  const length = (id: string): number =>
+    Math.max(
+      0,
+      ...targets(id)
+        .filter((t) => !looped(t))
+        .map((t) => length(t) + 1)
+    );
+  return (a, b) =>
+    byCodeUnits(day(a), day(b)) || length(a) - length(b) || byCodeUnits(a, b);
+}
+
+/**
  * The same answer found the slow way: for each name, keep adding any dot
  * that continues a member until a pass adds none.
  */
 function slowly(dots: Dots): string[] {
+  const order = placing(dots);
   const ids = Object.keys(dots).sort(byCodeUnits);
   const targets = (id: string) => (dots[id]?.continues ?? []) as string[];
   const placed = new Set<string>();
@@ -203,7 +282,9 @@ function slowly(dots: Dots): string[] {
       for (const member of members) {
         placed.add(member);
       }
-      const rest = ids.filter((id) => id !== start && members.has(id));
+      const rest = ids
+        .filter((id) => id !== start && members.has(id))
+        .sort(order);
       return `${start}: ${[start, ...rest].join(" ")}`;
     });
   return [...lines, `alone: ${ids.filter((id) => !placed.has(id)).join(" ")}`];
@@ -224,6 +305,9 @@ function randomDots(seed: number): Dots {
         id,
         {
           ...(next() < 0.25 ? { investigates: "Why?" } : {}),
+          ...(next() < 0.7
+            ? { born: `2026-01-0${1 + Math.floor(next() * 3)}` }
+            : {}),
           ...(targets.size > 0 ? { continues: [...targets] } : {}),
           ...(next() < 0.2 ? { assumes: [pick()] } : {}),
         },

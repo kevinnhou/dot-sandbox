@@ -1423,7 +1423,18 @@ Both follow the spec as written. Each asks whether the spec is what the author w
 | May a dot stop continuing another? | No. A `continues` link is permanent while both dots exist, and `assumes` stays removable ([VERSION_CONTROL.md §8.1](VERSION_CONTROL.md#81-all-commits), G7) | On the permanent surface: one more history rule, which could not be added once real writing existed. The sandbox's history already kept it |
 | What makes a group on the homepage? | `continues`. An investigation only names a group, so a line of thought with no name is still shown as one ([ARCHITECTURE.md §13.2](ARCHITECTURE.md#132-homepage)) | Display only |
 | Must an investigation be a question? | No, its name is any one line | Wording only |
-| Can a `#` or `&` in frontmatter be allowed to cut text short? | No, fix it. The content rules refuse a comment or an anchor at `HEAD` ([ARCHITECTURE.md §15.3](ARCHITECTURE.md#153-integrity-checks), C1). Parse still accepts unused anchors, as decided in Step 1.5 | A content rule, so it can be loosened or tightened at any time |
+| May a `#` in frontmatter cut text short? | No, fix it. The content rules refuse a comment at `HEAD` ([ARCHITECTURE.md §15.3](ARCHITECTURE.md#153-integrity-checks), C1) | A content rule, so it can be loosened or tightened at any time |
+
+### Decided by default on 2026-12-11, the homepage and anchors
+
+The author asked for what was still open to be settled. These were taken from the mock-up the author had seen, and from their earlier choice to keep both drawings.
+
+| Question | Taken by default | To change it |
+| --- | --- | --- |
+| Are anchors refused with comments? | Yes, since `&` drops a word in the same way. Parse still accepts an unused anchor, as decided in Step 1.5 | Ignore the `&` mark in `frontmatterViolations` |
+| Does the homepage mark what needs a re-check? | Yes, on the dot, with a count of such dots | Display only: [ARCHITECTURE.md §13.2](ARCHITECTURE.md#132-homepage) and §8.6 |
+| Stacks, a timeline or both? | Both behind a switch, stacks first, with the same groups, order and marks | Display only: §13.2 |
+| In what order? | Groups with the most recently changed first. Dots in a group by born date, never before one they continue | §13.2, and `placesOf` in `src/lib/content/investigations.ts` |
 
 ### Decided by default while fixing Pass 2, 2026-12-07
 

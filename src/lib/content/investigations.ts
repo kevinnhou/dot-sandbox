@@ -13,7 +13,7 @@ import { norm } from "@/lib/history/text";
 import { byCodeUnits } from "@/lib/history/wellformed";
 
 export interface Investigation {
-  /** The starting dot, then every other member in order of id. */
+  /** The starting dot, then every other member in the order dots are listed. */
   members: string[];
   /** What `investigates` says: a question, or any other line. */
   name: string;
@@ -33,6 +33,8 @@ export function investigationsOf(
   dots: ReadonlyMap<string, JsonObject>
 ): Investigations {
   const continuedBy = continuations(dots);
+  const places = placesOf(dots, continuedBy);
+  const place = (id: string) => places.get(id) ?? 0;
   const found: Investigation[] = [];
   const placed = new Set<string>();
   for (const start of [...dots.keys()].sort(byCodeUnits)) {
@@ -52,7 +54,7 @@ export function investigationsOf(
     }
     members.delete(start);
     found.push({
-      members: [start, ...[...members].sort(byCodeUnits)],
+      members: [start, ...[...members].sort((a, b) => place(a) - place(b))],
       name,
       start,
     });
@@ -61,6 +63,67 @@ export function investigationsOf(
     alone: [...dots.keys()].filter((id) => !placed.has(id)).sort(byCodeUnits),
     investigations: found,
   };
+}
+
+/**
+ * Each dot's place in the one order dots are listed in (ARCHITECTURE.md
+ * §13.2): the earlier born first, except that a dot never comes before one it
+ * continues, so it counts as born no earlier than any of them. On one day the
+ * shorter chain comes first, then the earlier id.
+ */
+function placesOf(
+  dots: ReadonlyMap<string, JsonObject>,
+  continuedBy: ReadonlyMap<string, string[]>
+): Map<string, number> {
+  const days = new Map<string, string>();
+  for (const [id, { born }] of dots) {
+    days.set(id, typeof born === "string" ? born : "");
+  }
+  const lengths = new Map<string, number>();
+  const length = (id: string) => lengths.get(id) ?? 0;
+  const day = (id: string) => days.get(id) ?? "";
+  for (const id of parentsFirst([...dots.keys()], continuedBy)) {
+    for (const next of continuedBy.get(id) ?? []) {
+      if (byCodeUnits(day(id), day(next)) > 0) {
+        days.set(next, day(id));
+      }
+      lengths.set(next, Math.max(length(id) + 1, length(next)));
+    }
+  }
+  const sorted = [...dots.keys()].sort(
+    (a, b) =>
+      byCodeUnits(day(a), day(b)) || length(a) - length(b) || byCodeUnits(a, b)
+  );
+  return new Map(sorted.map((id, place) => [id, place]));
+}
+
+/**
+ * The ids, each after every dot it continues. A dot on a loop, or after one,
+ * is left out: only a working tree can hold a loop.
+ */
+function parentsFirst(
+  ids: readonly string[],
+  continuedBy: ReadonlyMap<string, string[]>
+): string[] {
+  /** How many of the dots each one continues are not yet listed. */
+  const waiting = new Map<string, number>();
+  for (const id of ids) {
+    for (const next of continuedBy.get(id) ?? []) {
+      waiting.set(next, (waiting.get(next) ?? 0) + 1);
+    }
+  }
+  const listed = ids.filter((id) => !waiting.has(id));
+  // The list grows while it is walked.
+  for (const id of listed) {
+    for (const next of continuedBy.get(id) ?? []) {
+      const left = (waiting.get(next) ?? 0) - 1;
+      waiting.set(next, left);
+      if (left === 0) {
+        listed.push(next);
+      }
+    }
+  }
+  return listed;
 }
 
 /** The dots that continue each id, read with the history's own reader. */
