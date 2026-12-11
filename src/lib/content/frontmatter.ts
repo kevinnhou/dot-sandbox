@@ -15,7 +15,9 @@ const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
 // that emoji and some scripts are spelt with are not among them.
 const HIDDEN =
   /[\p{Cc}\u2028\u2029\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]/u;
-const SPACES = /\s/u;
+// What an address never holds: a space, or any character that shows nothing,
+// joiners and direction marks included, which a copied link can pick up.
+const UNSEEN = /[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
 
 const id = z.string().regex(ID); // the id pattern (VERSION_CONTROL.md §5)
 const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
@@ -34,7 +36,7 @@ const text = z
 // tabs and line breaks before it judges it, while the page links to the text.
 const address = z
   .string()
-  .refine((value) => !(SPACES.test(value) || HIDDEN.test(value)), {
+  .refine((value) => !UNSEEN.test(value), {
     abort: true,
     params: { says: "has a space or a character that does not show" },
   })

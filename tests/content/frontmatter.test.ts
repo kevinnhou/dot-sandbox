@@ -172,6 +172,10 @@ describe("C1", () => {
         "dots/a5.mdx": titled("\\u200b\\u200d\\u00ad"),
         "dots/b1.mdx": note(" https://a.com"),
         "dots/b2.mdx": note("https://a.com/\\t"),
+        // What a link picks up when it is copied: a direction mark, a soft
+        // hyphen.
+        "dots/b3.mdx": note("https://a.com/x\\u200e"),
+        "dots/b4.mdx": note("https://a.com/\\u00adx"),
         // An emoji spelt with joiners, and Persian with a non-joiner.
         "dots/c1.mdx": titled("\\U0001F469\\u200d\\U0001F4BB"),
         "dots/c2.mdx": titled("می\\u200cروم"),
@@ -184,6 +188,8 @@ describe("C1", () => {
       "C1 In `dots/a5.mdx`, `title` is blank.",
       `C1 In \`dots/b1.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
       `C1 In \`dots/b2.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
+      `C1 In \`dots/b3.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
+      `C1 In \`dots/b4.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
     ]);
   });
 

@@ -156,7 +156,7 @@ Its URL is `/on-attention`. It continues `on-scarcity` and references `on-direct
 
 No other keys are allowed. There is no `id` key: the name is the id.
 
-Text that a page shows, which is `title`, `investigates` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that changes the line without showing (§14.2). The joiners that emoji and some scripts are spelt with are allowed. A source's URL has no spaces or hidden characters.
+Text that a page shows, which is `title`, `investigates` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that changes the line without showing (§14.2). The joiners that emoji and some scripts are spelt with are allowed. A source's URL has no space and no character that shows nothing, the joiners included, since a copied link can pick one up.
 
 Every kind can be `abandoned`, because dots are retired rather than deleted (§2.7).
 
@@ -1132,7 +1132,7 @@ const text = z
 // Looked at as written first: `z.url` trims before it judges.
 const address = z
   .string()
-  .refine((value) => !(/\s/u.test(value) || HIDDEN.test(value)), { abort: true, params: { says: "has a space or a character that does not show" } })
+  .refine((value) => !/[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value), { abort: true, params: { says: "has a space or a character that does not show" } })
   .pipe(z.url({ protocol: /^https?$/u }));
 const confidence = z.number().int().min(0).max(100).optional();
 const quote = z.string().min(1);
