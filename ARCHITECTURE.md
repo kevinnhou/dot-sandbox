@@ -1044,10 +1044,10 @@ All dots have one order: each comes after every dot it continues, and of those t
 
 A switch chooses how the groups are drawn, and changes nothing else.
 
-- **Stacks**, shown first. A group is its heading, if it has one, over one line shared by its dots, each dot a stack of its versions. At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
+- **Stacks**, shown first. A group is its heading, if it has one, over a tree of its dots, each dot a stack of its versions. A dot hangs from the first, in the order of dots, of the dots it continues in the group, with a line to it, so a fork is a split and the starting dot is the root. Where a dot continues more than one dot, it hangs from one and its caption says the others ("also continues …"). A group inside another hangs, under its name, from the dot its starting dot continues. At phone width a fork of three or more dots, or one with a dot below any of them, stands in a column under its parent, with a line down its left side; other forks stay side by side. A tree wider than the screen scrolls sideways within itself, never the page. From the keyboard each dot is one tab stop, and pointing at or focusing a dot lights what it continues and what continues it and quiets the rest.
 - **Timeline.** Each dot is a row with its life drawn over true dates, which opens into its versions. It is a view of the homepage, not the moments page at `/-/timeline` (§13.4).
 
-A group that is started by a member of another is shown inside it, under the narrowest group holding its starting dot, where the narrowest is the one with the fewest members, and the dots of the inner one are not repeated in the outer. A dot is drawn in full once, under the narrowest group holding it (the first on the page if two are as narrow), and empty wherever else it is listed. So each group still shows exactly its dots, those of one inside it included. The shared line of the stacks does not say which dot continues which. How that is shown, forks included, is open (§19).
+A group that is started by a member of another is shown inside it, under the narrowest group holding its starting dot, where the narrowest is the one with the fewest members, and the dots of the inner one are not repeated in the outer. A dot is drawn in full once, under the narrowest group holding it (the first on the page if two are as narrow), and empty wherever else it is listed. So each group still shows exactly its dots, those of one inside it included.
 
 The homepage is one of the surfaces that show findings (§8.6). The mark is on a dot where it is drawn in full, and the page says how many dots have a finding that is counted.
 
@@ -1394,7 +1394,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Consolidation views | Whether consolidated sources are collapsed or de-emphasised | §5.3 |
 | Visual interface | Layout, arrow direction and styles, stability, pinning, zoom and expansion, cycle display, node design, editing from the graph | §12 |
 | Further pages | Graph, investigation and index pages under `/-/` | §13.1 |
-| Homepage | Featured-revision wording and selection, fallback with no revisions or groups, how a group shows which dot continues which, replaying the timeline to a past date, relation to the graph | §13.2 |
+| Homepage | Featured-revision wording and selection, fallback with no revisions or groups, replaying the timeline to a past date, relation to the graph | §13.2 |
 | Alternative entries | Field of dots, belief snapshot, search-led entry, on-this-day view | §12.6, §13.2 |
 | Sources | Identity, equivalent URLs, editions, sources without URLs, indexing source text | §2.4 |
 | Diff display | Readable diffs of component-heavy content and changed assets | §2.6, §13.4 |
