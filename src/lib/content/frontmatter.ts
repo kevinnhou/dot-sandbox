@@ -8,27 +8,30 @@ import { ID } from "@/lib/history/text";
 
 const WEB = /^https?$/u;
 // A letter, number, punctuation mark or symbol: something to see.
-const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
-// What breaks a line or changes how one reads without showing: control
-// characters, line and paragraph separators, the zero-width space, word
-// joiner and byte-order mark, and the controls that reorder text. The joiners
-// that emoji and some scripts are spelt with are not among them.
-const HIDDEN =
-  /[\p{Cc}\u2028\u2029\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]/u;
-// What an address never holds: a space, or any character that shows nothing,
-// joiners and direction marks included, which a copied link can pick up.
-const UNSEEN = /[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+const MARK = /[\p{L}\p{N}\p{P}\p{S}]/u;
+// What is drawn as nothing, or breaks a line: control characters, line and
+// paragraph separators and what Unicode says to leave undrawn. Text a page
+// shows and an address it links to are judged by this one set.
+const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
+// Of those, what emoji and some scripts are spelt with, which text may hold.
+const SPELLING =
+  /[\p{Join_Control}\p{Variation_Selector}\p{Emoji_Component}]/gu;
 
+const SPACE = /\s/u;
+
+const seen = (value: string) =>
+  [...value].some((c) => MARK.test(c) && !UNSEEN.test(c));
+const hides = (value: string) => UNSEEN.test(value.replace(SPELLING, ""));
 const id = z.string().regex(ID); // the id pattern (VERSION_CONTROL.md §5)
 const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
 // Text a page shows: one line with something in it to see.
 const text = z
   .string()
-  .refine((value) => VISIBLE.test(value), {
+  .refine(seen, {
     abort: true,
     params: { says: "is blank" },
   })
-  .refine((value) => !HIDDEN.test(value), {
+  .refine((value) => !hides(value), {
     params: { says: "has a line break or a character that does not show" },
   });
 // A link on the page, so only to the web: `javascript:` would run code. It is
@@ -36,7 +39,7 @@ const text = z
 // tabs and line breaks before it judges it, while the page links to the text.
 const address = z
   .string()
-  .refine((value) => !UNSEEN.test(value), {
+  .refine((value) => !(SPACE.test(value) || UNSEEN.test(value)), {
     abort: true,
     params: { says: "has a space or a character that does not show" },
   })

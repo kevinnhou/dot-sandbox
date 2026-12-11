@@ -176,6 +176,15 @@ describe("C1", () => {
         // hyphen.
         "dots/b3.mdx": note("https://a.com/x\\u200e"),
         "dots/b4.mdx": note("https://a.com/\\u00adx"),
+        // A soft hyphen, a direction mark and an invisible operator.
+        "dots/a6.mdx": titled("Soft\\u00adhyphen"),
+        "dots/a7.mdx": titled("Mark\\u200e"),
+        "dots/a8.mdx": titled("a\\u2062b"),
+        // Fillers count as letters and still draw nothing.
+        "dots/a9.mdx": titled("\\u3164\\u115f"),
+        // An emoji spelt with a selector and one with tags, which are flags.
+        "dots/c3.mdx": titled("\\u2764\\uFE0F"),
+        "dots/c4.mdx": titled("\\U0001F3F4\\U000E0067\\U000E0062\\U000E007F"),
         // An emoji spelt with joiners, and Persian with a non-joiner.
         "dots/c1.mdx": titled("\\U0001F469\\u200d\\U0001F4BB"),
         "dots/c2.mdx": titled("می\\u200cروم"),
@@ -186,6 +195,10 @@ describe("C1", () => {
       `C1 In \`dots/a3.mdx\`, \`title\` ${hidden}.`,
       `C1 In \`dots/a4.mdx\`, \`title\` ${hidden}.`,
       "C1 In `dots/a5.mdx`, `title` is blank.",
+      `C1 In \`dots/a6.mdx\`, \`title\` ${hidden}.`,
+      `C1 In \`dots/a7.mdx\`, \`title\` ${hidden}.`,
+      `C1 In \`dots/a8.mdx\`, \`title\` ${hidden}.`,
+      "C1 In `dots/a9.mdx`, `title` is blank.",
       `C1 In \`dots/b1.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
       `C1 In \`dots/b2.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,
       `C1 In \`dots/b3.mdx\`, \`source.title\` ${hidden}; \`source.url\` has a space or a character that does not show.`,

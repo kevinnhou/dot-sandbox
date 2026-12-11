@@ -156,7 +156,7 @@ Its URL is `/on-attention`. It continues `on-scarcity` and references `on-direct
 
 No other keys are allowed. There is no `id` key: the name is the id.
 
-Text that a page shows, which is `title`, `investigates` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that changes the line without showing (§14.2). The joiners that emoji and some scripts are spelt with are allowed. A source's URL has no space and no character that shows nothing, the joiners included, since a copied link can pick one up.
+Text that a page shows, which is `title`, `investigates` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that is drawn as nothing, apart from the joiners, variation selectors and tags that emoji and some scripts are spelt with (§14.2). A source's URL has no space and no such character at all, since a copied link can pick one up.
 
 Frontmatter holds data alone: keys, values and the punctuation between them. YAML takes a `#` after a space as the start of a comment and a word that starts `&` as an anchor, and leaves either out without an error, so `title: Issue #3` would read as `Issue`. `parse` refuses both, with tags, aliases and directives (VERSION_CONTROL.md §5). A value that holds one is written in quotes: `title: "Issue #3"`.
 
@@ -1134,20 +1134,25 @@ import { z } from "zod";
 
 import { ID } from "@/lib/history/text";
 
-const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
-const HIDDEN = /[\p{Cc}\u2028\u2029\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]/u;
+const MARK = /[\p{L}\p{N}\p{P}\p{S}]/u; // something to see
+const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u; // drawn as nothing, or breaks a line
+const SPELLING = /[\p{Join_Control}\p{Variation_Selector}\p{Emoji_Component}]/gu; // what text may hold of those
+const SPACE = /\s/u;
+
+const seen = (value: string) => [...value].some((c) => MARK.test(c) && !UNSEEN.test(c));
+const hides = (value: string) => UNSEEN.test(value.replace(SPELLING, ""));
 
 const id = z.string().regex(ID); // the id pattern (VERSION_CONTROL.md §5)
 const date = z.iso.date(); // "YYYY-MM-DD"; a string under YAML 1.2 core
 // Text a page shows: one line with something in it to see.
 const text = z
   .string()
-  .refine((value) => VISIBLE.test(value), { abort: true, params: { says: "is blank" } })
-  .refine((value) => !HIDDEN.test(value), { params: { says: "has a line break or a character that does not show" } });
+  .refine(seen, { abort: true, params: { says: "is blank" } })
+  .refine((value) => !hides(value), { params: { says: "has a line break or a character that does not show" } });
 // Looked at as written first: `z.url` trims before it judges.
 const address = z
   .string()
-  .refine((value) => !/[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value), { abort: true, params: { says: "has a space or a character that does not show" } })
+  .refine((value) => !(SPACE.test(value) || UNSEEN.test(value)), { abort: true, params: { says: "has a space or a character that does not show" } })
   .pipe(z.url({ protocol: /^https?$/u }));
 const confidence = z.number().int().min(0).max(100).optional();
 const quote = z.string().min(1);
@@ -1452,7 +1457,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
 | A Continues entry is never removed while both dots exist. | It records where a dot came from, so lines of thought and investigations only grow. A wrong one that is already pushed takes an override. | §3.3, VERSION_CONTROL.md G7 |
 | A dot starts at most one investigation, and its members are only what continues it. | One field says where an inquiry starts and links already written say the rest. Assumes means a dot uses another, not that it pursues the same question. | §4.2 |
-| A title, an investigation's name and a source's title are each one line with something to see, and a note's source URL starts `http://` or `https://` with no spaces. | A blank title shows nothing, a hidden character shows something other than what was written, and the page links to the source, where another scheme such as `javascript:` would run code. | §2.2, §14.2 |
+| A title, an investigation's name and a source's title are each one line with something to see and nothing hidden, and a note's source URL starts `http://` or `https://` with no space and nothing hidden. | A blank title shows nothing, a hidden character shows something other than what was written, and the page links to the source, where another scheme such as `javascript:` would run code. | §2.2, §14.2 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
 | Rules compare source text as written, so a quote includes any Markdown syntax in the passage. A quote of whitespace alone is not a quote. | The source is what was committed; rendering can change. A quote that normalises to nothing would match any text. | VERSION_CONTROL.md principle 6, §5 |
 | Whitespace is a fixed list of characters. | A Unicode update must not change how history is read. | VERSION_CONTROL.md §5 |
