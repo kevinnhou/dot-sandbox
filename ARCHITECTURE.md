@@ -1034,6 +1034,8 @@ No site address other than a dot page starts with something that could be an id:
 
 The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the investigations (§4.2), each headed by its question with its dots, and the dots in none on their own. Recent moments of all editorial kinds follow.
 
+An investigation is its question over one line shared by its dots, the starting dot first, each dot a stack of its versions. One that is started by a member of another is shown inside it, under the narrowest investigation holding its starting dot, where the narrowest is the one with the fewest members. A dot is drawn in full once, under the narrowest investigation holding it (the first on the page if two are as narrow), and as an empty outline wherever else it is listed. So each investigation still shows exactly its dots, those of one inside it included. At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
+
 A revise moment can be a clarification or expansion as well as a changed position. Its framing must not claim a reversal the data does not establish.
 
 Alternative entry points remain deferred:
@@ -1048,6 +1050,7 @@ Alternative entry points remain deferred:
 A dot page brings together:
 
 - Current content and assets.
+- The investigations it is in (§4.2), and the question it asks if it starts one.
 - Kind and status, with abandoned dots clearly marked.
 - Optional confidence.
 - Born and last-revisited dates.
@@ -1056,6 +1059,8 @@ A dot page brings together:
 - Review indicators (§8.6).
 
 Historical source is shown as diffs. Rendering older MDX as executable pages is not part of the design.
+
+The writing and its history are in the page as the build renders it. Drawings and their movement may need JavaScript: readers without it are too few to design for. From the keyboard each version of a dot can be reached on its page.
 
 ### 13.4 Timeline and moment pages
 
@@ -1364,12 +1369,12 @@ The body states what is decided. These areas remain open. None blocks a first E2
 
 | Area | Decisions still required | See |
 | --- | --- | --- |
-| Investigations | Stopping point, lifecycle and dormancy, authored or generated purpose, comparison across investigations, how a page shows one | §4.2, §4.4, §10.5 |
+| Investigations | Stopping point, lifecycle and dormancy, authored or generated purpose, comparison across investigations | §4.2, §4.4, §10.5 |
 | Hypotheticals | Recording provisional acceptance and presenting it | §4.3 |
 | Consolidation views | Whether consolidated sources are collapsed or de-emphasised | §5.3 |
 | Visual interface | Layout, arrow direction and styles, stability, pinning, zoom and expansion, cycle display, node design, editing from the graph | §12 |
 | Further pages | Graph, investigation and index pages under `/-/` | §13.1 |
-| Homepage | Featured-revision wording and selection, fallback with no revisions or investigations, how investigations are drawn and ordered, relation to the graph | §13.2 |
+| Homepage | Featured-revision wording and selection, fallback with no revisions or investigations, how investigations are ordered, relation to the graph | §13.2 |
 | Alternative entries | Field of dots, belief snapshot, search-led entry, on-this-day view | §12.6, §13.2 |
 | Sources | Identity, equivalent URLs, editions, sources without URLs, indexing source text | §2.4 |
 | Diff display | Readable diffs of component-heavy content and changed assets | §2.6, §13.4 |
