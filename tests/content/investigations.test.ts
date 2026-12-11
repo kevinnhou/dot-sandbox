@@ -145,13 +145,15 @@ function chain(): TestRepo {
 }
 
 describe("an investigation, as history changes", () => {
-  test("gains and loses every dot below one that changes what it continues", async () => {
-    using repo = chain();
+  test("gains every dot below one that comes to continue a member", async () => {
+    using repo = createRepo();
+    repo.write("dots/a.mdx", dot("investigates: A?\n"));
     repo.write("dots/b.mdx", dot());
-    repo.commit("revise: T\n\nOn its own now.\n\nDot: b\n");
+    repo.write("dots/c.mdx", dot("continues: [b]\n"));
+    repo.commit("dot: Three\n\nDot: a\nDot: b\nDot: c\n");
     expect(await shapeAt(repo)).toEqual(["a: a", "alone: b c"]);
     repo.write("dots/b.mdx", dot("continues: [a]\n"));
-    repo.commit("revise: T\n\nIt belongs after all.\n\nDot: b\n");
+    repo.commit("revise: T\n\nIt belongs here.\n\nDot: b\n");
     expect(await shapeAt(repo)).toEqual(["a: a b c", "alone: "]);
   });
 

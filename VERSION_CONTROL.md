@@ -10,6 +10,7 @@ ARCHITECTURE.md refers here for identity, commit validation, history extraction,
 - A commit titled `dot:`, `revise:` or `revisit:` with a `Dot: on-attention` line becomes a moment in the public history. Other commits are maintenance, titled with a code type such as `fix:` or `chore:` or with no `word:` at all. A title starting with any other `word:`, or a `Dot:`, `Checked:` or `Defer:` line in a maintenance commit, is rejected, so nothing meant as writing is silently ignored.
 - Every commit that reaches `main` must leave the collection valid. Checks run on real commits: in the CLI before it commits, after committing (a warning), before every push (a block) and in every build (the final word).
 - Dots are never deleted or renamed. Retire one by marking it `abandoned`.
+- Once a dot continues another, it always does. What it assumes can be dropped.
 - A dot can say it `continues` or `assumes` another. When an assumed dot's writing changes, the build reports a finding: "re-check this". A commit carrying `Checked: <id>` clears it. Findings are computed from Git every time, so there is no separate record to keep in sync.
 - A bad commit that gets published is never rewritten. An override says how to read it instead.
 - History is re-checked in full on every build, so rules can grow but should not tighten.
@@ -211,7 +212,7 @@ Rules are evaluated for every commit on the chain, with overrides applied (§9.1
 
 ### 8.1 All commits
 
-*In plain words:* every commit has one parent, a title that is not rejected and a valid tree. It never deletes or renames a dot, a new dot appears only in a `dot:` commit, and a quote added to an edge must appear in the body of the dot it quotes.
+*In plain words:* every commit has one parent, a title that is not rejected and a valid tree. It never deletes or renames a dot, a new dot appears only in a `dot:` commit, a quote added to an edge must appear in the body of the dot it quotes, and no dot stops continuing another while both are there.
 
 - **G1.** `c` has at most one parent.
 - **G2.** `c` is not rejected (§7.4).
@@ -219,6 +220,9 @@ Rules are evaluated for every commit on the chain, with overrides applied (§9.1
 - **G4.** No dot disappears: `ids(p) ⊆ ids(c)`. Renaming a dot's file or folder removes one id and adds another.
 - **G5.** A dot appears only in its `dot` commit: if `ids(c) ⊄ ids(p)`, then `c` is editorial with type `dot`.
 - **G6.** Quotes match when written: for each dot `x` and each edge `e ∈ edges(x, c)` with quotes, unless `x` has the same edge at `p` (§5), every quote `q` has `norm(q)` as a substring of `norm` of the target's body at `c`.
+- **G7.** A `continues` edge stays while the dot it names does: for each dot `x ∈ ids(p) ∩ ids(c)` and each `y ∈ ids(c)` that `x` continues at `p`, `x` continues `y` at `c`.
+
+G7 makes a line of thought permanent. `continues` says what a dot grew out of, which no later change of mind alters, so lines, and the investigations that name them (ARCHITECTURE.md §4.2), only grow. `assumes` says what a dot relies on now, so it can be dropped. Adding a `continues` edge, and changing or removing its quotes, are allowed. A link written by mistake is amended out before it is pushed. After that, the commit that removes it is exempted by an override without a message (§9.1). A dot that is taken off the site (§9.2) leaves `ids(c)`, so the edges naming it can go.
 
 G4 and G5 make ids permanent and give each dot exactly one birth. A dot is retired by setting `status: abandoned`. §9.2 covers the rare case of taking one off the site.
 
@@ -458,7 +462,7 @@ A finding is identified by `(dependent, type, target, baseline.sha)`. Its age ru
 
 - **F1. Still holds, or the change does not matter.** A `revisit` naming `B` with `Checked: P`, its reason optional. The baseline advances. A quote that no longer matches cannot be checked (K3): `B` is requoted instead (F4).
 - **F2. Revised in response.** A `revise` of `B` with `Checked: P`. The baseline advances.
-- **F3. No longer depends.** Any commit that removes the edge, usually a `revise` of `B`. The edge and its finding are gone.
+- **F3. No longer depends.** Any commit that removes the edge, usually a `revise` of `B`. G7 keeps a `continues` edge, so this is how an `assumes` edge ends. The edge and its finding are gone.
 - **F4. Reliance narrowed or moved.** Any commit that changes the edge's quotes other than in whitespace, usually a `revise` of `B`. A new instance starts, with a new baseline.
 - **F5. Deferred.** A `revisit` or `revise` naming `B` with `Defer: P <date>`. The finding is hidden until the date, while `P` stays as it was deferred.
 - **F6. Left unresolved.** Nothing. The finding remains.
@@ -878,6 +882,7 @@ Not yet verified:
 | Ids matched `[a-z0-9-]+` | Ids start with a letter and use single hyphens (§5) | Never numeric; never contain `.` or equal `-`, which H2 relies on |
 | Images under `dots/` were "other" changes, forbidden in editorial commits | Bundles: a dot can be a folder with assets and versions cover them (§5, §6) | Images travel with their dot; replacing one is a new version |
 | Only editorial commits and `HEAD` had to be well-formed | Every commit (G3) | Every published state is valid; removes the case where a broken parent blocked the commit that fixed it |
+| A `continues` edge could be removed by any commit | It stays while both dots do (G7) | A line of thought is a record of what grew out of what, and lines are what the site groups dots by |
 | Deletions and births in maintenance commits were silent | G4, G5; retire with `abandoned`; removal through an override (§9.2) | Every dot has one birth moment and a permanent URL |
 | Near misses detected only for the current kinds | Every subject word outside the conventional types is a kind or rejected (§7.4) | New kinds can be added without reinterpreting old commits |
 | A `commit-msg` hook predicted the commit; amends got grammar-only checks | CLI pre-check, `post-commit` report, `pre-push` gate (§14) | The prediction was wrong for `git commit -m` with `#` lines (§19) |

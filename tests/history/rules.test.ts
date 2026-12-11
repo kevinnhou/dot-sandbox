@@ -6,7 +6,7 @@ import { check } from "@/lib/history/check";
 import { renderProblems } from "@/lib/history/problems";
 import { isCalendarDate } from "@/lib/history/rules";
 import type { File, Tree } from "../helpers/import";
-import { importHistory } from "../helpers/import";
+import { appendHistory, importHistory } from "../helpers/import";
 import { extractFrom } from "../helpers/oracle";
 import { createRepo } from "../helpers/repo";
 
@@ -307,6 +307,96 @@ describe("G6", () => {
         ]
       )
     ).toEqual([]);
+  });
+});
+
+describe("G7", () => {
+  const written = (extra = "") => text("B", extra);
+  const C = text("C");
+  const start = {
+    ...START,
+    "dots/b.mdx": written("continues: [a]\n"),
+    "dots/c.mdx": C,
+  };
+  const history: Commit[] = [
+    ...FIRST,
+    ["dot: B and C\n\nDot: b\nDot: c\n", start],
+  ];
+  test("accepts adding a link, quoting or unquoting one, and dropping `assumes`", async () => {
+    const states = [
+      "continues: [c, a]\nassumes: [a]\n",
+      'continues:\n  - c\n  - id: a\n    quote: "scarce"\n',
+      "continues: [a, c]\n",
+    ];
+    expect(
+      await problemsIn(
+        ...history,
+        ...states.map((extra): Commit => {
+          const files = { ...start, "dots/b.mdx": written(extra) };
+          return ["revise: B\n\nMore.\n\nDot: b\n", files];
+        })
+      )
+    ).toEqual([]);
+  });
+
+  test("rejects removing one in any commit, or turning it into `assumes`", async () => {
+    expect(
+      await problemsIn(
+        ...history,
+        [
+          "revise: B\n\nOn its own.\n\nDot: b\n",
+          { ...start, "dots/b.mdx": written() },
+        ],
+        ["chore: put it back\n", start],
+        ["chore: tidy\n", { ...start, "dots/b.mdx": written("assumes: [a]\n") }]
+      )
+    ).toEqual([
+      "3 G7 `b` no longer continues `a`, though both are still dots.",
+      "5 G7 `b` no longer continues `a`, though both are still dots.",
+    ]);
+  });
+
+  test("accepts dropping it when the continued dot is taken off the site", async () => {
+    expect(
+      await problemsIn(...history, [
+        "chore: take a off the site\n",
+        without({ ...start, "dots/b.mdx": written() }, "dots/a.mdx"),
+      ])
+    ).toEqual(["3 G4 The dot `a`, at `dots/a.mdx`, is gone."]);
+  });
+
+  test("is exempted by an override without a message, and by no other", async () => {
+    const unlinked = { ...start, "dots/b.mdx": written() };
+    const commits: Commit[] = [
+      ...history,
+      ["revise: B\n\nWrong link.\n\nDot: b\n", unlinked],
+    ];
+    using repo = importHistory(
+      commits.map(([message, files]) => ({ files, message }))
+    );
+    const commit = repo.sha();
+    const rules = async (override: object) => {
+      const overrides = [{ commit, note: "A wrong link.", ...override }];
+      const files = {
+        ...unlinked,
+        "vcs/overrides.json": JSON.stringify(overrides),
+      };
+      appendHistory(repo, [{ files, message: "chore: override\n" }]);
+      return check(await extractFrom(repo)).problems.map((p) => p.rule);
+    };
+    expect(
+      await rules({ message: "revise: B\n\nStill wrong.\n\nDot: b\n" })
+    ).toEqual(["G7"]);
+    expect(await rules({})).toEqual([]);
+  });
+
+  test("says nothing of edges it cannot read, which W6 reports", async () => {
+    expect(
+      await problemsIn(...history, [
+        "chore: break b\n",
+        { ...start, "dots/b.mdx": written("continues: a\n") },
+      ])
+    ).toEqual(["3 W6 In `dots/b.mdx`, `continues` is not a list."]);
   });
 });
 

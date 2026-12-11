@@ -46,7 +46,7 @@ export class CommitRules {
     return sortViolations(found);
   }
 
-  /** G4–G6, for every commit. */
+  /** G4–G7, for every commit. */
   private everyCommit(step: Step, isDot: boolean): Violation[] {
     const found: Violation[] = [];
     const born: string[] = [];
@@ -59,6 +59,9 @@ export class CommitRules {
       }
       if (after) {
         found.push(...this.newQuotes(step, id, after, before));
+      }
+      if (before && after) {
+        found.push(...this.dropped(step, id, before, after));
       }
     }
     if (born.length > 0 && !isDot) {
@@ -84,6 +87,27 @@ export class CommitRules {
       }
     }
     return found;
+  }
+
+  /** G7: a `continues` entry stays while the dot it names does. */
+  private dropped(
+    step: Step,
+    id: string,
+    before: Dot,
+    after: Dot
+  ): Violation[] {
+    // Edges that cannot be read say nothing; W6 reports them.
+    if (!this.texts.get(after.text)?.edges?.ok) {
+      return [];
+    }
+    const continued = (dot: Dot) =>
+      this.edgesOf(dot)
+        .filter(({ type }) => type === "continues")
+        .map(({ target }) => target);
+    const kept = new Set(continued(after));
+    return continued(before)
+      .filter((target) => !kept.has(target) && step.snapshot.has(target))
+      .map((target) => broken.dropped(id, target));
   }
 
   /** E1–E2, the rules of the commit's kind, and K1–K4. */

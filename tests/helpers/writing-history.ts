@@ -1,6 +1,6 @@
 // Seeded random writing histories: dots born, revised, revisited, moved,
 // abandoned and taken up again, edges and quotes added, changed, rewrapped
-// and removed, targets changing and changing back, with `Checked:` and
+// and, for `assumes`, removed, targets changing and changing back, with `Checked:` and
 // `Defer:` where the rules allow them and maintenance commits between. Every
 // commit keeps every rule, so every prefix has findings (VERSION_CONTROL.md
 // §11). A last commit overrides some writing commits, without a message or
@@ -333,7 +333,8 @@ export function writingHistory(seed: number, commits: number): TestRepo {
         revise([first, second], changeBody);
       }
     },
-    // A dependant's edges change: one added, removed or requoted.
+    // A dependant's edges change: one added, requoted or, if it is an
+    // `assumes`, removed (G7).
     () => {
       const id = pick(born());
       if (!id) {
@@ -347,7 +348,7 @@ export function writingHistory(seed: number, commits: number): TestRepo {
           if (added) {
             dot.edges.push(added);
           }
-        } else if (roll < 0.65) {
+        } else if (roll < 0.65 && edge.type === "assumes") {
           dot.edges = dot.edges.filter((e) => e !== edge);
         } else {
           edge.quotes = chance(0.3) ? [] : [quoteOf(edge.target)];

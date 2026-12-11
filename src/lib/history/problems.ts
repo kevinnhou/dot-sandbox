@@ -24,6 +24,7 @@ export const RULES = {
   G4: "§8.1",
   G5: "§8.1",
   G6: "§8.1",
+  G7: "§8.1",
   E1: "§8.2",
   E2: "§8.2",
   D1: "§8.2",
@@ -311,6 +312,16 @@ export const broken = {
       ids: [id, target],
       problem: `${code(id)} quotes ${code(target)}, but its text does not contain “${quote}”.`,
       rule,
+    };
+  },
+
+  /** G7: a `continues` entry that has gone. */
+  dropped(id: string, target: string): Violation {
+    return {
+      fix: "Put it back. `continues` says what a dot grew out of, so it stays; `assumes` says what it relies on now, and can go. A wrong link that is not pushed yet is amended out of the commit that added it.",
+      ids: [id, target],
+      problem: `${code(id)} no longer continues ${code(target)}, though both are still dots.`,
+      rule: "G7",
     };
   },
 
@@ -726,6 +737,7 @@ const OF_THE_TREE: ReadonlySet<Rule> = new Set([
   "G1",
   "G4",
   "G6",
+  "G7",
   "W1",
   "W2",
   "W3",

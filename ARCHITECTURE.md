@@ -293,6 +293,8 @@ Continues does not imply endorsement. It records how an investigation develops e
 
 Multiple continuations of one dot create forks. A dot that Continues several dots forms a convergence. Continues cannot form a cycle (VERSION_CONTROL.md W8).
 
+A Continues entry is permanent: it can be added to a dot at any time and never removed while both dots exist (VERSION_CONTROL.md G7). It says what the dot grew out of, which a later change of mind does not alter. Assumes says what a dot relies on now, so it can be dropped.
+
 When a continued dot’s body changes, the continuation gets a low-priority finding: its context has moved (§8.1).
 
 ### 3.4 Assumes
@@ -394,9 +396,9 @@ Its members are the starting dot and every dot that continues it, at any depth. 
 | A dot continues members of two investigations | It is in both, and so is every dot that continues it |
 | A member has an `investigates` of its own | It starts a second investigation inside the first, and the dots below it are in both |
 | A dot with no name at or before it | It is in none, and needs none |
-| A dot higher up gains or loses a `continues` | Every dot below it joins or leaves with no change of its own |
+| A dot higher up gains a `continues` | Every dot below it joins with no change of its own |
 | The starting dot or a member is abandoned | Membership is unchanged |
-| A dot in the middle is taken off the site (§2.7) | The dots that continued it must drop that entry (VERSION_CONTROL.md §9.2), so they and everything below them leave |
+| A dot in the middle is taken off the site (§2.7) | The dots that continued it must drop that entry (VERSION_CONTROL.md §9.2), so those with no other route to the start leave, with whatever only they joined |
 
 Writing, rewording or removing the name is an ordinary revision of the starting dot. History records it as a field change and it never raises a finding (§2.2). The name is text a page shows, held to the same rule as a title (§2.2, C1). That check applies to the dots at `HEAD` only, so the field can still change without breaking old commits. A dot starts at most one investigation, and a dot can take part in several. Folder membership does not define exclusive ownership.
 
@@ -637,7 +639,7 @@ VERSION_CONTROL.md §11.3 defines each outcome (F1–F8).
 | --- | --- |
 | Still holds against the changed premise | `revisit` with `Checked:` |
 | Revised, with the resulting change | `revise` with `Checked:` |
-| No longer depends on the source | `revise` removing the relationship |
+| No longer depends on the source | `revise` removing the `assumes` entry; a Continues entry stays (§3.3) |
 | Depends on a different passage | `revise` changing the quote |
 | Left unresolved | Nothing; the finding stays and a question dot can continue the dependant if the issue needs discussion |
 | Deferred | `revisit` or `revise` with `Defer: <id> <date>` |
@@ -1435,6 +1437,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | Lists and mappings in frontmatter nest at most 32 deep, including the mappings that flow sequence pairs compose. | YAML libraries read nesting recursively, so without a limit Bun and Node would accept different files. | VERSION_CONTROL.md §5 |
 | Numbers are finite, whole numbers lie within ±(2^53 − 1), and every number keeps the value it is written with: `0.1e-400`, which would become `0`, fails. | JSON would turn the rest into `null`, lose digits or change the value. | VERSION_CONTROL.md §5 |
 | Typed relationships live only in frontmatter. A link in the body is a reference. | One place to read relationships from. | §3, VERSION_CONTROL.md §5 |
+| A Continues entry is never removed while both dots exist. | It records where a dot came from, so lines of thought and investigations only grow. A wrong one that is already pushed takes an override. | §3.3, VERSION_CONTROL.md G7 |
 | A dot starts at most one investigation, and its members are only what continues it. | One field says where an inquiry starts and links already written say the rest. Assumes means a dot uses another, not that it pursues the same question. | §4.2 |
 | A title, an investigation's name and a source's title are each one line with something to see, and a note's source URL starts `http://` or `https://` with no spaces. | A blank title shows nothing, a hidden character shows something other than what was written, and the page links to the source, where another scheme such as `javascript:` would run code. | §2.2, §14.2 |
 | Bodies use registered components with plain-data props and no imports, exports or computation. A component is committed before any dot uses it. | Content supplies data; logic lives in site code. | §2.6 |
