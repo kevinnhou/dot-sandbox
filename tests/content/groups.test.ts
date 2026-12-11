@@ -1,8 +1,9 @@
-// Investigations (ARCHITECTURE.md §4.2): which dots belong to each. Each row
-// of the table there has a test, the last two on real histories, and seeded
-// random graphs compare the walk with a simpler one.
+// Groups and investigations (ARCHITECTURE.md §4.2, §13.2): which dots each
+// holds and in what order. Each row of the table in §4.2 has a test, the last
+// two on real histories, and seeded random graphs compare the walk with one
+// that follows the definitions as written.
 import { describe, expect, test } from "bun:test";
-import { investigationsOf } from "@/lib/content/investigations";
+import { groupsOf } from "@/lib/content/groups";
 import { check } from "@/lib/history/check";
 import type { JsonObject } from "@/lib/history/parse";
 import { byCodeUnits } from "@/lib/history/wellformed";
@@ -13,16 +14,28 @@ import { createRepo } from "../helpers/repo";
 
 type Dots = Record<string, JsonObject>;
 
-const read = (dots: Dots) => investigationsOf(new Map(Object.entries(dots)));
+const read = (dots: Dots) => groupsOf(new Map(Object.entries(dots)));
+
+/** The groups with a name. */
+const investigations = (dots: Dots) =>
+  read(dots).filter((group) => group.name !== undefined);
 
 /** Each investigation as "start: members", then the dots in none. */
 function shape(dots: Dots) {
-  const { alone, investigations } = read(dots);
+  const found = investigations(dots);
+  const held = new Set(found.flatMap((group) => group.members));
+  const alone = Object.keys(dots).filter((id) => !held.has(id));
   return [
-    ...investigations.map((i) => `${i.start}: ${i.members.join(" ")}`),
-    `alone: ${alone.join(" ")}`,
+    ...found.map((i) => `${i.start}: ${i.members.join(" ")}`),
+    `alone: ${alone.sort(byCodeUnits).join(" ")}`,
   ];
 }
+
+/** Every group as its dots, with its name after any it has. */
+const listed = (dots: Dots) =>
+  read(dots).map(
+    (g) => `${g.members.join(" ")}${g.name ? ` (${g.name})` : ""}`
+  );
 
 const named = (name: string, ...targets: string[]): JsonObject => ({
   investigates: name,
@@ -30,53 +43,92 @@ const named = (name: string, ...targets: string[]): JsonObject => ({
 });
 const after = (...targets: string[]): JsonObject => ({ continues: targets });
 
-describe("an investigation", () => {
-  test("is its starting dot and every dot that continues it, at any depth", () => {
-    expect(
-      read({
-        c: after("b"),
-        b: after("z"),
-        z: named("How?"),
-        d: {},
-      })
-    ).toEqual({
-      alone: ["d"],
-      investigations: [{ members: ["z", "b", "c"], name: "How?", start: "z" }],
-    });
+describe("a group", () => {
+  test("starts at a dot that continues nothing, with no name needed", () => {
+    expect(read({ c: after("b"), b: after("a"), a: {}, loose: {} })).toEqual([
+      { members: ["a", "b", "c"], start: "a" },
+      { members: ["loose"], start: "loose" },
+    ]);
   });
 
-  test("lists its dots oldest first, though never before one it continues", () => {
+  test("starts again at a named dot partway down", () => {
+    expect(listed({ a: {}, b: named("B?", "a"), c: after("b") })).toEqual([
+      "a b c",
+      "b c (B?)",
+    ]);
+  });
+
+  test("stays apart from another that shares a dot", () => {
+    expect(listed({ a: {}, b: {}, both: after("a", "b") })).toEqual([
+      "a both",
+      "b both",
+    ]);
+  });
+
+  test("lists each dot after all it continues, then by born date", () => {
     const born = (day: string, ...targets: string[]): JsonObject => ({
       born: day,
       ...after(...targets),
     });
     expect(
-      shape({
-        z: { ...born("2026-01-01"), investigates: "Z?" },
+      listed({
+        z: born("2026-01-01"),
         // `a` is the earlier thought, but it develops `b`.
         a: born("2025-05-05", "b"),
         b: born("2026-03-01", "z"),
         m: born("2026-02-01", "z"),
       })
-    ).toEqual(["z: z m b a", "alone: "]);
+    ).toEqual(["z m b a"]);
   });
 
-  test("lists one day's dots by the length of their chain, then by id", () => {
+  test("lists one day's dots by id, as far as their links allow", () => {
     const today = (...targets: string[]): JsonObject => ({
       born: "2026-01-01",
       ...after(...targets),
     });
     expect(
-      shape({
-        z: { ...today(), investigates: "Z?" },
-        a: today("y"),
-        y: today("z"),
-        b: today("z"),
-      })
-    ).toEqual(["z: z b y a", "alone: "]);
+      listed({ z: today(), a: today("y"), y: today("z"), b: today("z") })
+    ).toEqual(["z b y a"]);
   });
 
-  test("lists investigations by their starting dot's id, however the dots arrive", () => {
+  test("keeps one order of dots from group to group", () => {
+    expect(
+      listed({
+        p: { born: "2026-01-01" },
+        q: { born: "2026-04-01" },
+        // `early` waits for `q`, wherever it is listed.
+        early: { born: "2026-02-01", continues: ["p", "q"] },
+        late: { born: "2026-03-01", continues: ["p"] },
+      })
+    ).toEqual(["p late early", "q early"]);
+  });
+
+  // A working tree can hold what no commit can (VERSION_CONTROL.md W6–W8).
+  test("holds every dot, on a loop or off a missing target", () => {
+    expect(
+      listed({
+        a: after("b"),
+        b: after("a"),
+        gone: after("nowhere"),
+        odd: { continues: "a" },
+      })
+    ).toEqual(["a b", "gone", "odd"]);
+  });
+});
+
+describe("an investigation", () => {
+  test("is its starting dot and every dot that continues it, at any depth", () => {
+    expect(
+      investigations({
+        c: after("b"),
+        b: after("z"),
+        z: named("How?"),
+        d: {},
+      })
+    ).toEqual([{ members: ["z", "b", "c"], name: "How?", start: "z" }]);
+  });
+
+  test("is listed by its starting dot's id, however the dots arrive", () => {
     expect(shape({ c: named("C?"), a: named("A?"), b: named("B?") })).toEqual([
       "a: a",
       "b: b",
@@ -104,7 +156,7 @@ describe("an investigation", () => {
         leaf: after("inner"),
         side: after("a"),
       })
-    ).toEqual(["a: a inner side leaf", "inner: inner leaf", "alone: "]);
+    ).toEqual(["a: a inner leaf side", "inner: inner leaf", "alone: "]);
   });
 
   test("leaves out a dot with no name at or before it", () => {
@@ -219,75 +271,57 @@ describe("an investigation, as history changes", () => {
   });
 });
 
-/**
- * Where each dot stands in the listing order, found the slow way: from all a
- * dot continues, however far up, its day is the latest born and its chain the
- * longest. A dot on or below a loop looks only at what is above the loop.
- */
-function placing(dots: Dots): (a: string, b: string) => number {
+/** The same groups, found by following the definitions as they are written. */
+function slowly(dots: Dots) {
+  const ids = Object.keys(dots).sort(byCodeUnits);
   const targets = (id: string) =>
     ((dots[id]?.continues ?? []) as string[]).filter((t) => t in dots);
-  const above = (id: string) => {
-    const seen = new Set<string>();
-    const queue = targets(id);
-    for (let next = queue.pop(); next; next = queue.pop()) {
-      if (!seen.has(next)) {
-        seen.add(next);
-        queue.push(...targets(next));
-      }
-    }
-    return seen;
-  };
-  const looped = (id: string) =>
-    [id, ...above(id)].some((x) => above(x).has(x));
   const born = (id: string) => (dots[id]?.born ?? "") as string;
-  const day = (id: string): string =>
-    [id, ...targets(id).filter((t) => !looped(t))]
-      .map((x) => (x === id ? born(x) : day(x)))
-      .sort(byCodeUnits)
-      .at(-1) ?? "";
-  const length = (id: string): number =>
-    Math.max(
-      0,
-      ...targets(id)
-        .filter((t) => !looped(t))
-        .map((t) => length(t) + 1)
+  const order: string[] = [];
+  while (order.length < ids.length) {
+    const left = ids.filter((id) => !order.includes(id));
+    const ready = left.filter((id) =>
+      targets(id).every((t) => order.includes(t))
     );
-  return (a, b) =>
-    byCodeUnits(day(a), day(b)) || length(a) - length(b) || byCodeUnits(a, b);
-}
-
-/**
- * The same answer found the slow way: for each name, keep adding any dot
- * that continues a member until a pass adds none.
- */
-function slowly(dots: Dots): string[] {
-  const order = placing(dots);
-  const ids = Object.keys(dots).sort(byCodeUnits);
-  const targets = (id: string) => (dots[id]?.continues ?? []) as string[];
-  const placed = new Set<string>();
-  const lines = ids
-    .filter((id) => dots[id]?.investigates !== undefined)
-    .map((start) => {
-      const members = new Set([start]);
-      let size = 0;
-      while (members.size > size) {
-        ({ size } = members);
-        for (const id of ids) {
-          if (targets(id).some((target) => members.has(target))) {
-            members.add(id);
-          }
+    const [next = ""] = (ready.length > 0 ? ready : left).sort(
+      (a, b) => byCodeUnits(born(a), born(b)) || byCodeUnits(a, b)
+    );
+    order.push(next);
+  }
+  const from = (start: string) => {
+    const members = new Set([start]);
+    let size = 0;
+    while (members.size > size) {
+      ({ size } = members);
+      for (const id of ids) {
+        if (targets(id).some((target) => members.has(target))) {
+          members.add(id);
         }
       }
-      for (const member of members) {
-        placed.add(member);
+    }
+    return members;
+  };
+  const starts = ids.filter(
+    (id) => dots[id]?.investigates !== undefined || targets(id).length === 0
+  );
+  const held = new Set(starts.flatMap((start) => [...from(start)]));
+  for (const id of ids) {
+    if (!held.has(id)) {
+      starts.push(id);
+      for (const member of from(id)) {
+        held.add(member);
       }
-      const rest = ids
-        .filter((id) => id !== start && members.has(id))
-        .sort(order);
-      return `${start}: ${[start, ...rest].join(" ")}`;
-    });
-  return [...lines, `alone: ${ids.filter((id) => !placed.has(id)).join(" ")}`];
+    }
+  }
+  return starts.sort(byCodeUnits).map((start) => {
+    const members = from(start);
+    const name = dots[start]?.investigates;
+    return {
+      members: order.filter((id) => members.has(id)),
+      ...(name === undefined ? {} : { name }),
+      start,
+    };
+  });
 }
 
 /** A graph of up to twelve dots, cycles and missing targets included. */
@@ -316,18 +350,19 @@ function randomDots(seed: number): Dots {
   );
 }
 
-describe("investigations on random graphs", () => {
-  test("agree with a slower walk, cycles and shared members included", () => {
+describe("groups on random graphs", () => {
+  test("are the ones the definitions give, loops and shared dots included", () => {
     let cycles = 0;
     let shared = 0;
     for (let seed = 1; seed <= 2000; seed += 1) {
       const dots = randomDots(seed);
-      expect(shape(dots)).toEqual(slowly(dots));
-      const { investigations } = read(dots);
-      const memberships = investigations.flatMap((i) => i.members);
-      shared += memberships.length > new Set(memberships).size ? 1 : 0;
+      const groups = read(dots);
+      expect(groups).toEqual(slowly(dots) as typeof groups);
+      const memberships = groups.flatMap((g) => g.members);
+      expect(new Set(memberships).size).toBe(Object.keys(dots).length);
+      shared += memberships.length > Object.keys(dots).length ? 1 : 0;
       // The starting dot continues one of its own members.
-      cycles += investigations.some(({ members, start }) =>
+      cycles += groups.some(({ members, start }) =>
         ((dots[start]?.continues ?? []) as string[]).some((t) =>
           members.includes(t)
         )

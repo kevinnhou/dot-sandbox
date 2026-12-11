@@ -413,7 +413,7 @@ Investigations (ARCHITECTURE.md §4.2) are in the first release because the home
 
 **Step 8.3: Homepage and feed**
 
-- [ ] The homepage: the latest revision, then the groups and the dots in none, then recent moments. Draw the groups as stacks and as a timeline, with the order and re-check marks §13.2 gives. Work out the groups in the same place as the members of investigations (`src/lib/content/investigations.ts`), which already lists them in order. Decide the featured-revision wording and what shows before any revision or group exists.
+- [ ] The homepage: the latest revision, then the groups and the dots in none, then recent moments. Read the groups and their dots' order from `src/lib/content/groups.ts`, order the groups by their latest change and draw them as stacks and as a timeline (§13.2), with findings shown as on every surface (§8.6). Decide the featured-revision wording and what shows before any revision or group exists.
 - [ ] `/feed.xml`. Decide the item limit (§13.5).
 
 Throughout, MDX components are added only when a dot needs one, each committed before the dots that use it.

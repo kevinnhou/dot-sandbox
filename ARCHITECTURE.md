@@ -391,7 +391,7 @@ title: Taste can be learned
 investigates: How taste is learned
 ```
 
-Its members are the starting dot and every dot that continues it, at any depth. Only Continues adds a member: a dot that Assumes or references a member may be using it to pursue a different question. Each continuation is a dot of its own, with its own page and history, and never a further version of the dot it continues. Membership is worked out from the dots at `HEAD` and never written down, in a file or a commit message. One function works it out (`src/lib/content/investigations.ts`), which every page and command reads. It also reads a working tree, which can hold what no commit can, so it ends on a cycle or a missing target and leaves the check of the dots to report them.
+Its members are the starting dot and every dot that continues it, at any depth. Only Continues adds a member: a dot that Assumes or references a member may be using it to pursue a different question. Each continuation is a dot of its own, with its own page and history, and never a further version of the dot it continues. Membership is worked out from the dots at `HEAD` and never written down, in a file or a commit message. One function works out every group of dots, investigations among them (`src/lib/content/groups.ts`), which every page and command reads. It also reads a working tree, which can hold what no commit can, so it ends on a cycle or a missing target and leaves the check of the dots to report them.
 
 | Case | Result |
 | --- | --- |
@@ -1038,18 +1038,18 @@ No site address other than a dot page starts with something that could be an id:
 
 The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the groups of dots, and the dots in none on their own, drawn as stacks or as a timeline. Recent moments of all editorial kinds follow.
 
-A group is a dot and every dot that continues it, at any depth. One starts at each investigation’s starting dot (§4.2) and at each dot that continues nothing and is continued. So `continues` alone makes a group, and an investigation only names one: its group is headed by its name, and the others have no heading. A dot in no group is on its own. Two lines that share a dot stay two groups, each listing it: joining everything linked would in time put most dots in one.
+A group is a dot and every dot that continues it, at any depth. One starts at each investigation’s starting dot (§4.2) and at each dot that continues no dot, so every dot is in one. `continues` alone makes a group, and an investigation only names one: its group is headed by its name, and the others have no heading. A group of one with no name is a dot on its own, and those are gathered after the rest. Two lines that share a dot stay two groups, each listing it: joining everything linked would in time put most dots in one.
 
-A switch chooses how the groups are drawn, and changes nothing else: both drawings have the same groups, in the same order, nested alike, with the same re-check marks.
+All dots have one order: each comes after every dot it continues, and of those that could come next, the earliest born, then the first by id. A group lists its dots in that order, so its starting dot is first and two dots stand the same way round wherever both appear. Groups are listed with the most recently changed first: the one holding a dot of the latest moment, by its place in history rather than its date, then by starting dot’s id. Groups inside another, and the dots on their own, are ordered the same way.
+
+A switch chooses how the groups are drawn, and changes nothing else.
 
 - **Stacks**, shown first. A group is its heading, if it has one, over one line shared by its dots, each dot a stack of its versions. At phone width the stacks sit two to a row, and from the keyboard each dot is one tab stop.
 - **Timeline.** Each dot is a row with its life drawn over true dates, which opens into its versions. It is a view of the homepage, not the moments page at `/-/timeline` (§13.4).
 
 A group that is started by a member of another is shown inside it, under the narrowest group holding its starting dot, where the narrowest is the one with the fewest members, and the dots of the inner one are not repeated in the outer. A dot is drawn in full once, under the narrowest group holding it (the first on the page if two are as narrow), and empty wherever else it is listed. So each group still shows exactly its dots, those of one inside it included. The shared line of the stacks does not say which dot continues which. How that is shown, forks included, is open (§19).
 
-The most recently changed group comes first: the one holding a dot of the latest moment, by its place in history rather than its date. A group inside another is ordered the same way among those beside it, and groups changed by one moment go by their starting dot’s id. The dots on their own follow the groups, ordered the same way. Within a group, dots are listed in one order everywhere: the earlier born first, except that a dot never comes before one it continues. Among those of one day, the shorter chain comes first, then the earlier id.
-
-A dot with a finding (§7) is marked where it is drawn in full. The mark says which dot it continues or assumes has changed or been abandoned, the first as §8.6 orders them if there are several, and the page says how many dots need a re-check. A finding with a deferral on record is still marked, and an abandoned dot is neither marked nor counted (§8.6).
+The homepage is one of the surfaces that show findings (§8.6). The mark is on a dot where it is drawn in full, and the page says how many dots have a finding that is counted.
 
 A revise moment can be a clarification or expansion as well as a changed position. Its framing must not claim a reversal the data does not establish.
 
@@ -1322,7 +1322,7 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/components/` | Site UI |
 | `src/mdx/` | Components available within content, registered by the name a dot writes them with |
 | `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
-| `src/lib/content/` | The content schema, the content rules checked at `HEAD` (§14.2, §15.3), the reading of a body they share, the compiler (§14.1) and the members of each investigation (§4.2) |
+| `src/lib/content/` | The content schema, the content rules checked at `HEAD` (§14.2, §15.3), the reading of a body they share, the compiler (§14.1) and the groups of dots, investigations among them (§4.2, §13.2) |
 | `src/lib/site/` | What pages read: the dots the build exported, or the working tree in development (§15.1), and the media type of a bundle's file |
 | `src/lib/authoring/` | What the CLI needs to write: an id proposed from a title, the text of a new dot's file, and the checked commit (VERSION_CONTROL.md §14.1) |
 | `src/lib/working-tree.ts` | The working tree, as the CLI and the development preview both read it: the files Git would stage, laid out by the history's own definition of a dot and a bundle (VERSION_CONTROL.md §5) |

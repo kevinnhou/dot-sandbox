@@ -1432,9 +1432,9 @@ The author asked for what was still open to be settled. These were taken from th
 | Question | Taken by default | To change it |
 | --- | --- | --- |
 | Does an unused anchor stay allowed, as decided in Step 1.5? | No. `&` drops a word in the same way `#` drops a line's end, and one rule covers both | Give `anchor` null in `TOKENS` in `parse.ts`, with a new reading. Easy before go-live, and a loosening, so possible after |
-| Does the homepage mark what needs a re-check? | Yes, on the dot, with a count of such dots | Display only: [ARCHITECTURE.md §13.2](ARCHITECTURE.md#132-homepage) and §8.6 |
+| Does the homepage show findings? | Yes, as one more surface of [ARCHITECTURE.md §8.6](ARCHITECTURE.md#86-attention-surfaces), under its rules, with a count of dots | Display only: §8.6 and §13.2 |
 | Stacks, a timeline or both? | Both behind a switch, stacks first, with the same groups, order and marks | Display only: §13.2 |
-| In what order? | Groups with the most recently changed first. Dots in a group by born date, never before one they continue | §13.2, and `placesOf` in `src/lib/content/investigations.ts` |
+| In what order? | Dots have one order everywhere: after what they continue, then the earliest born. Groups, and dots on their own, with the most recently changed first | §13.2, and `placesOf` in `src/lib/content/groups.ts` |
 
 ### Decided by default while fixing Pass 2, 2026-12-07
 
