@@ -1103,6 +1103,22 @@ The feed holds the latest 50 moments; the timeline keeps the rest. This limit is
 
 Feed generation uses build-time history. Rewriting published commits could make old developments appear new to readers; branch protection prevents this and existing moments do not change as commits are added (VERSION_CONTROL.md T8).
 
+### 13.6 Look
+
+Decided 2026-12-12, from the mock-ups the author reacted to (all kept in `~/Documents/dot-design/`, outside the repository). The site is white and has no dark theme: the page declares `color-scheme: light` and reads no `prefers-color-scheme`, so one look is designed and checked. Monochrome, drafting-sharp, hairlines, serif headings with small monospace labels; no dot or circle motif.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| Ground | `#fff` | Every page |
+| Ink | `#000` | Headings, a dot's title, what is pointed at |
+| Mid | `#5c5c5c` | Running secondary text |
+| Soft | `#7a7a7a` | Connectors of a group's tree, unsettled edges |
+| Line | `#bdbdbd` | Hairlines under stacks, outlines of what is not drawn in full |
+| Faint | `#a3a3a3` | Captions, dates, what is quiet |
+| Rule | `#e4e4e4` | Separators |
+
+Type is two families served from the repository, so no build fetches them: Newsreader (400 and italic 400) for writing, titles and captions, and Geist Mono (400, 500) for labels, dates and controls. Mono labels are 12px with 0.02em tracking, the small caps kind at 10.5px with 0.08em. Titles of dots in a group are 17px serif (15px at phone width), an investigation's name 27px (19px when nested, 20px at phone width) and a dot page's title 38px. Lines are 1px. The page is at most 1120px wide, with a gutter of at least 20px, and a stack in a group's tree is 176px wide (100px at phone width). Motion is reserved for what shows a dot changing, and is off under `prefers-reduced-motion`.
+
 ## 14. Engine and compilation
 
 ### 14.1 Stack
