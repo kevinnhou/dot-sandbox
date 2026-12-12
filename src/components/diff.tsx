@@ -1,10 +1,11 @@
 import type { Diff } from "@/lib/history/moments";
+import { excerpt } from "@/lib/site/excerpt";
 
 /** The words that changed in a body: what went struck through, what came underlined. */
 export function WordDiff({ diff }: { diff: Diff }) {
   return (
     <p className="text-[16px] leading-[1.6] whitespace-pre-wrap">
-      {diff.map(({ op, text }, at) => {
+      {excerpt(diff).map(({ op, text }, at) => {
         const key = `${at}-${op}`;
         if (op === "del") {
           return (

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DotView } from "@/components/dot-page";
+import { headings } from "@/components/writing";
 import { compile } from "@/lib/content/compile";
 import { frontmatter } from "@/lib/content/frontmatter";
 import { dotPageOf } from "@/lib/site/dot-page";
@@ -46,7 +47,7 @@ export default async function DotPage({ params }: PageProps<"/[id]">) {
   }
   return (
     <DotView dot={dot}>
-      <Content components={components} />
+      <Content components={{ ...headings, ...components }} />
     </DotView>
   );
 }

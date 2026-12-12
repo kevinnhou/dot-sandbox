@@ -12,6 +12,9 @@ import { siteRepo } from "../helpers/site";
 const SLOW = 120_000;
 const H1_DOT_A = /<h1[^>]*>Dot A<\/h1>/u;
 const H1_DOT_C = /<h1[^>]*>Dot C<\/h1>/u;
+const ANY_H1 = /<h1[ >]/gu;
+const H2_TOP = /<h2[^>]*>Top<\/h2>/u;
+const PLAIN_B = /<span[^>]*>b<\/span>/u;
 const VERDICT = /^Checked HEAD, 2 commits and 3 dots: no problems\./u;
 
 /** The addresses a site has whatever its dots are. */
@@ -48,7 +51,7 @@ describe("the build", () => {
     "gives every dot a page at /<id> and every file of a bundle an address at /<id>/<path>",
     () => {
       using repo = siteRepo({
-        "dots/a.mdx": thought("Dot A", "See [b](/b), and *this*."),
+        "dots/a.mdx": thought("Dot A", "# Top\n\nSee [b](/b), and *this*."),
         "dots/folder/b/index.mdx": thought("Dot B", "![pic](pic.svg)"),
         "dots/folder/b/pic.svg": "<svg>one</svg>\n",
         // A title and no text, which capturing a thought may leave.
@@ -62,6 +65,9 @@ describe("the build", () => {
       const page = readFileSync(app(repo, "a.html"), "utf8");
       expect(page).toMatch(H1_DOT_A);
       expect(page).toContain('<a href="/b">b</a>');
+      // The page's title is its one h1, so the body's own heading sits below it.
+      expect(page.match(ANY_H1)).toHaveLength(1);
+      expect(page).toMatch(H2_TOP);
       expect(page).toContain("<title>Dot A</title>");
       expect(readFileSync(app(repo, "c.html"), "utf8")).toMatch(H1_DOT_C);
       // A relative address becomes the one the file is served at.
@@ -88,6 +94,32 @@ describe("the build", () => {
       // `dynamicParams = false`: an address that is not one of them is a 404 without running code.
       expect(manifest.dynamicRoutes["/[id]"].fallback).toBe(false);
       expect(manifest.dynamicRoutes["/[id]/[...path]"].fallback).toBe(false);
+    },
+    SLOW
+  );
+
+  test(
+    "shows the id of a dot taken off the site as plain text, with no page or link (§9.2)",
+    () => {
+      using repo = siteRepo({
+        "dots/a.mdx": thought("Dot A", "Stays."),
+        "dots/b.mdx": thought("Dot B", "Goes."),
+      });
+      repo.remove("dots/b.mdx");
+      const removal = repo.commit("chore: take b off the site\n");
+      repo.write(
+        "vcs/overrides.json",
+        JSON.stringify([{ commit: removal, note: "Published by mistake." }])
+      );
+      repo.commit("chore: override the removal\n");
+      const { code } = build(repo);
+      expect(code).toBe(0);
+      // It was born with a, so a's history names it; it is text, and nothing links to it.
+      const page = readFileSync(app(repo, "a.html"), "utf8");
+      expect(page).toContain("Changed together with");
+      expect(page).toMatch(PLAIN_B);
+      expect(page).not.toContain('href="/b"');
+      expect(existsSync(app(repo, "b.html"))).toBe(false);
     },
     SLOW
   );
