@@ -9,6 +9,8 @@
 //   .generated/content/files/<id>/<path>     one file of a bundle, as committed
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
+import { analyse } from "@/lib/content/body";
+import { linkedDots } from "@/lib/content/links";
 import type { Extraction } from "@/lib/history/extract";
 import type { Dot } from "@/lib/history/fold";
 import type { Git } from "@/lib/history/git";
@@ -30,9 +32,19 @@ export interface Entry {
   path: string;
 }
 
+/** A dot as the index holds it: what a page needs to know of every dot. */
+export interface Summary {
+  assets: string[];
+  bundle: boolean;
+  /** As `parse` read it, so a title, an edge or a status needs no other file. */
+  frontmatter: JsonObject;
+  /** The dots its body links to (`linkedDots`). */
+  links: string[];
+}
+
 /** Every dot, with what a page needs to know before it reads one. */
 export interface Index {
-  dots: Record<string, { assets: string[]; bundle: boolean }>;
+  dots: Record<string, Summary>;
 }
 
 export const CONTENT = "content";
@@ -54,6 +66,10 @@ export async function writeContent(
   await rm(next, { force: true, recursive: true });
   await mkdir(join(next, DOTS), { recursive: true });
   const index: Index = { dots: {} };
+  const known = (id: string) => {
+    const dot = snapshot.get(id);
+    return dot && { assets: new Set(dot.assets.keys()) };
+  };
   const objects = git.objects();
   try {
     for (const [id, dot] of [...snapshot].sort(([a], [b]) =>
@@ -64,7 +80,16 @@ export async function writeContent(
         throw new Error(`${dot.path} does not parse, so it cannot be shown.`);
       }
       const assets = [...dot.assets.keys()].sort(byCodeUnits);
-      index.dots[id] = { assets, bundle: dot.bundle };
+      index.dots[id] = {
+        assets,
+        bundle: dot.bundle,
+        frontmatter: parsed.frontmatter,
+        links: linkedDots(
+          analyse(parsed.body, parsed.bodyLine).links.map(({ url }) => url),
+          { bundle: dot.bundle, id },
+          known
+        ),
+      };
       const entry: Entry = {
         assets,
         body: parsed.body,

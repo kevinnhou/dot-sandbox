@@ -133,3 +133,30 @@ function decode(segment: string): string | undefined {
     return undefined;
   }
 }
+
+/**
+ * The dots a body links to, by id, each once, in the order they are first
+ * linked: the dots its page refers to, which is what a backlink is made from
+ * (ARCHITECTURE.md §13.3). A link to a file in a bundle, or to the dot's own
+ * page, refers to no other dot, and an address that is not a dot's names none.
+ */
+export function linkedDots(
+  urls: readonly string[],
+  own: Own,
+  dots: Dots
+): string[] {
+  const found = new Set<string>();
+  for (const url of urls) {
+    const resolved = resolve(url, own, dots);
+    if ("problem" in resolved || !resolved.address.startsWith("/")) {
+      continue;
+    }
+    const path = resolved.address.slice(1).split(SUFFIX)[0] ?? "";
+    const segments = path.split("/").filter((segment) => segment !== "");
+    const id = segments.length === 1 ? decode(segments[0] ?? "") : undefined;
+    if (id !== undefined && id !== own.id && dots(id)) {
+      found.add(id);
+    }
+  }
+  return [...found];
+}

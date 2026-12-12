@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { analyse } from "@/lib/content/body";
 import { bodyViolations, frontmatterViolations } from "@/lib/content/check";
 import type { Dots } from "@/lib/content/links";
+import { linkedDots } from "@/lib/content/links";
 import { readEdges } from "@/lib/history/edges";
 import { openGit } from "@/lib/history/git";
 import type { History } from "@/lib/history/history";
@@ -37,6 +38,8 @@ export interface Source {
   /** What the build derived: moments, findings and each dot's versions. */
   history: () => Promise<History>;
   ids: () => Promise<string[]>;
+  /** Every dot's frontmatter, files and links: what a page needs of the others. */
+  index: () => Promise<Index>;
 }
 
 const registered = new Set(Object.keys(components));
@@ -95,6 +98,7 @@ export function exported(root: string): Source {
       history ??= readHistory(root);
       return history;
     },
+    index: read,
     ids: async () => Object.keys((await read()).dots),
   };
 }
@@ -196,5 +200,29 @@ export function workingTree(root: string, env?: NodeJS.ProcessEnv): Source {
     },
     history: () => readHistory(root),
     ids: async () => [...(await scanned()).keys()],
+    // Each dot read as it is now, without the checks `entry` makes: a page
+    // that shows one dot is where a broken one is refused.
+    index: async () => {
+      const known = await scanned();
+      const found: Index["dots"] = {};
+      for (const [id, dot] of known) {
+        // biome-ignore lint/performance/noAwaitInLoops: one file at a time
+        const parsed = parse(await readFile(join(root, textPath(dot))));
+        if (!parsed.ok) {
+          throw new Error(`${dot.path}: ${parsed.problem}`);
+        }
+        found[id] = {
+          assets: [...dot.assets.keys()].sort(byCodeUnits),
+          bundle: dot.bundle,
+          frontmatter: parsed.frontmatter,
+          links: linkedDots(
+            analyse(parsed.body, parsed.bodyLine).links.map(({ url }) => url),
+            { bundle: dot.bundle, id },
+            lookup(known)
+          ),
+        };
+      }
+      return { dots: found };
+    },
   };
 }

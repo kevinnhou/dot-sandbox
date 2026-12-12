@@ -10,6 +10,8 @@ import { cloneRepo } from "../helpers/repo";
 import { siteRepo } from "../helpers/site";
 
 const SLOW = 120_000;
+const H1_DOT_A = /<h1[^>]*>Dot A<\/h1>/u;
+const H1_DOT_C = /<h1[^>]*>Dot C<\/h1>/u;
 const VERDICT = /^Checked HEAD, 2 commits and 3 dots: no problems\./u;
 
 /** The addresses a site has whatever its dots are. */
@@ -58,12 +60,10 @@ describe("the build", () => {
       // The verdict, with the findings totals, comes before Next.js starts.
       expect(stdout).toMatch(VERDICT);
       const page = readFileSync(app(repo, "a.html"), "utf8");
-      expect(page).toContain("<h1>Dot A</h1>");
+      expect(page).toMatch(H1_DOT_A);
       expect(page).toContain('<a href="/b">b</a>');
       expect(page).toContain("<title>Dot A</title>");
-      expect(readFileSync(app(repo, "c.html"), "utf8")).toContain(
-        "<h1>Dot C</h1>"
-      );
+      expect(readFileSync(app(repo, "c.html"), "utf8")).toMatch(H1_DOT_C);
       // A relative address becomes the one the file is served at.
       expect(readFileSync(app(repo, "b.html"), "utf8")).toContain(
         '<img src="/b/pic.svg" alt="pic"/>'

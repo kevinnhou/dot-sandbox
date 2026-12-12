@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DotView } from "@/components/dot-page";
 import { compile } from "@/lib/content/compile";
 import { frontmatter } from "@/lib/content/frontmatter";
+import { dotPageOf } from "@/lib/site/dot-page";
 import { site } from "@/lib/site/source";
 import { components } from "@/mdx/components";
 
@@ -33,18 +35,18 @@ export async function generateMetadata({
 
 export default async function DotPage({ params }: PageProps<"/[id]">) {
   const entry = await load((await params).id);
-  const { title } = frontmatter.parse(entry.frontmatter);
   const Content = await compile(entry.body, {
     bodyLine: entry.bodyLine,
     dots: await site().dots(),
     own: { bundle: entry.bundle, id: entry.id },
   });
+  const dot = await dotPageOf(site(), entry.id);
+  if (!dot) {
+    notFound();
+  }
   return (
-    <main>
-      <article>
-        <h1>{title}</h1>
-        <Content components={components} />
-      </article>
-    </main>
+    <DotView dot={dot}>
+      <Content components={components} />
+    </DotView>
   );
 }

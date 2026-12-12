@@ -71,3 +71,61 @@ body {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* A dot's writing: what Markdown makes, in the serif, set for reading. */
+.writing > * + * {
+  margin-top: 1.1em;
+}
+
+.writing h2,
+.writing h3,
+.writing h4 {
+  margin-top: 1.8em;
+  font-size: 1.15em;
+  line-height: 1.3;
+}
+
+.writing ul,
+.writing ol {
+  padding-left: 1.4em;
+}
+
+.writing ul {
+  list-style: disc;
+}
+
+.writing ol {
+  list-style: decimal;
+}
+
+.writing blockquote {
+  padding-left: 1em;
+  font-style: italic;
+  color: var(--mid);
+  border-left: 1px solid var(--line);
+}
+
+.writing a {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+}
+
+.writing a:hover {
+  text-decoration-color: var(--ink);
+}
+
+.writing img {
+  max-width: 100%;
+  height: auto;
+}
+
+.writing code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.writing hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+}

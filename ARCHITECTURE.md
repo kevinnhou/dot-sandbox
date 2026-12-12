@@ -1222,7 +1222,7 @@ Preserving historical source does not require recompiling historical components.
 1. **Guard:** require complete, SHA-1 Git history (VERSION_CONTROL.md §12.1).
 2. **History:** fold every commit, check every rule and extract moments, versions and findings (VERSION_CONTROL.md §8, §10–12).
 3. **Content:** validate frontmatter at `HEAD` with the schema, check every body for broken addresses and disallowed MDX (C2, C3) and write what pages read: each dot as `parse` read it and each file of a bundle as committed. Bodies are compiled when their pages are built, from that.
-4. **Index:** resolve links, backlinks, relationships and searchable and historical content.
+4. **Index:** resolve links, backlinks, relationships and searchable and historical content. For pages it is `content/index.json`: each dot's frontmatter, files and the dots its body links to, from which a page reads the relations in both directions.
 5. **Render:** build pages, assets, RSS and the search function and print the findings summary.
 
 Local development checks committed history and previews working-tree dots as described in VERSION_CONTROL.md §15.3. Preview and the CLI read the working tree the same way (VERSION_CONTROL.md §5): the files Git would stage, laid out by the same file and bundle definitions as the history check. Layout errors are reported before any draft page is resolved.
