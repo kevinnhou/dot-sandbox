@@ -127,3 +127,181 @@ body {
   border: 0;
   border-top: 1px solid var(--rule);
 }
+
+/* The groups on the homepage (ARCHITECTURE.md §13.2). The switch is two radio
+   buttons, so it needs no script and is reached from the keyboard; it changes
+   which drawing shows and nothing else. */
+.views:has(#view-timeline:checked) .view-stacks,
+.views:has(#view-stacks:checked) .view-timeline {
+  display: none;
+}
+
+.views:has(#view-stacks:focus-visible) label[for="view-stacks"],
+.views:has(#view-timeline:focus-visible) label[for="view-timeline"] {
+  outline: 1px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* A tree of dots: a root, and under it what continues it, side by side.
+   Each is a hairline down from its parent and across to its brothers. */
+.tree,
+.tree ul {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 24px 0 0;
+  margin: 0;
+  list-style: none;
+}
+
+.tree {
+  width: max-content;
+  min-width: 100%;
+  padding-top: 0;
+}
+
+.tree li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 10px 0;
+}
+
+.tree > li {
+  padding-top: 0;
+}
+
+.tree li::before,
+.tree li::after {
+  position: absolute;
+  top: 0;
+  right: 50%;
+  width: 50%;
+  height: 24px;
+  content: "";
+  border-top: 1px solid var(--line);
+}
+
+.tree li::after {
+  right: auto;
+  left: 50%;
+  border-left: 1px solid var(--line);
+}
+
+.tree > li::before,
+.tree > li::after,
+.tree li:only-child::before,
+.tree li:only-child::after {
+  display: none;
+}
+
+.tree li:only-child {
+  padding-top: 24px;
+}
+
+.tree li:first-child::before,
+.tree li:last-child::after {
+  border: 0 none;
+}
+
+.tree li:last-child::before {
+  border-right: 1px solid var(--line);
+}
+
+.tree li > ul::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 24px;
+  content: "";
+  border-left: 1px solid var(--line);
+}
+
+/* At phone width a fork of three or more, or one with a dot below any of
+   them, stands in a column under its parent with a line down its left side. */
+@media (max-width: 40rem) {
+  .tree li:has(> ul[data-column]) {
+    align-items: flex-start;
+  }
+
+  .tree li > ul[data-column] {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 12px 0 0 18px;
+    margin-left: 22px;
+    border-left: 1px solid var(--line);
+  }
+
+  .tree li > ul[data-column]::before {
+    display: none;
+  }
+
+  .tree li > ul[data-column] > li {
+    align-items: flex-start;
+    padding: 12px 0 0;
+  }
+
+  .tree li > ul[data-column] > li::before {
+    display: none;
+  }
+
+  .tree li > ul[data-column] > li::after {
+    top: 12px;
+    right: auto;
+    left: -18px;
+    width: 18px;
+    height: 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .tree li > ul[data-column] > li:last-child::after {
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* A dot drawn in full: a card, with a line under it for each of its first
+   versions, so that a dot with a history looks like a stack. */
+.tile {
+  display: block;
+  width: 13.5rem;
+  padding: 12px 14px;
+  background: var(--ground);
+  border: 1px solid var(--ink);
+}
+
+.tile[data-versions="2"] {
+  box-shadow:
+    3px 3px 0 var(--ground),
+    4px 4px 0 var(--ink);
+}
+
+.tile[data-versions="3"] {
+  box-shadow:
+    3px 3px 0 var(--ground),
+    4px 4px 0 var(--ink),
+    7px 7px 0 var(--ground),
+    8px 8px 0 var(--ink);
+}
+
+.tile[data-abandoned="true"] {
+  color: var(--mid);
+  border-style: dashed;
+}
+
+.tile:hover,
+.tile:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* A dot that is drawn in full elsewhere: its name, quiet. */
+.ghost {
+  display: block;
+  width: 13.5rem;
+  padding: 12px 14px;
+  color: var(--soft);
+  border: 1px dashed var(--line);
+}
