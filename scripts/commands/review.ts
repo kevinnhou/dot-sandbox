@@ -4,7 +4,7 @@
 // commit that says so (VERSION_CONTROL.md §11.3, F1, F2 and F5).
 
 import { describeFinding } from "@/lib/authoring/change";
-import { sinceDay, statusOf } from "@/lib/authoring/status";
+import { statusOf } from "@/lib/authoring/status";
 import type { Verdict } from "@/lib/check";
 import { renderVerdict } from "@/lib/check";
 import { list } from "@/lib/history/problems";
@@ -82,11 +82,7 @@ ${WRITING_USAGE}`,
     }
     const shown = await Promise.all(
       outstanding(context, verdict, id).map((finding) =>
-        describeFinding(
-          context.git,
-          finding,
-          sinceDay(verdict.extraction, finding)
-        )
+        describeFinding(context.git, finding, finding.since.day)
       )
     );
     console.log(shown.join("\n\n"));
@@ -193,7 +189,7 @@ async function walk(
     }
     seen.add(keyOf(next));
     console.log(
-      `\n${await describeFinding(context.git, next, sinceDay(verdict.extraction, next))}`
+      `\n${await describeFinding(context.git, next, next.since.day)}`
     );
     const { code, stop } = await decide(context, ask, verdict, next);
     if (stop) {

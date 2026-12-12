@@ -3,6 +3,7 @@
 // one commit to the next. For each edge at the tip, start, checks, baseline,
 // rel, since and the deferral are found by looking at every commit their
 // definitions mention, as the spec states them.
+import { dayOf } from "@/lib/history/day";
 import type { Edge } from "@/lib/history/edges";
 import { readEdges } from "@/lib/history/edges";
 import type { Extraction } from "@/lib/history/extract";
@@ -155,7 +156,10 @@ export class Definitions {
 
   /** The commit, and whether it is editorial after overrides. */
   private at(j: number): At {
+    const facts = this.extraction.chain[j]?.facts;
     return {
+      at: facts?.committedAt ?? 0,
+      day: facts ? dayOf(facts.committedAt, facts.committedOffset) : "",
       moment: this.editorial(j) !== undefined,
       sha: this.steps[j]?.sha ?? "",
     };

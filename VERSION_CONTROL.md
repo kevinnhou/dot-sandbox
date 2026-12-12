@@ -433,7 +433,7 @@ For each edge instance `e` present at `c_n`, a finding exists exactly when `rel(
 `since(e)` is the first commit of the current unbroken run in which `rel` differs from its value at the baseline: the smallest `k` such that `rel(e, c_j) ≠ rel(e, baseline(e))` for every `c_j` with `k ≤ j ≤ n`. Like `start(e)`, it looks only at the current run, so a change that is reverted and later made again dates from the second time.
 
 ```ts
-type At = { sha: string; moment: boolean }; // a commit, and whether it made a moment (§10)
+type At = { sha: string; moment: boolean; at: number; day: string }; // a commit, whether it made a moment (§10), and its committer time and day (§5), so that a maintenance commit, which has no moment, is as datable as any
 
 type Finding = {
   dependent: Id; // B

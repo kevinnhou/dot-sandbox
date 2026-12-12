@@ -1,11 +1,18 @@
 // history.json (VERSION_CONTROL.md §10): the public history of a chain that
 // keeps every rule, and beside it each moment's word diffs in a file of its
 // own. Nothing is derived from a chain the build rejects.
-import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import type { Checked } from "./check";
 import type { Extraction } from "./extract";
-import type { Id, Moment, Version } from "./moments";
+import type { Diff, Id, Moment, Version } from "./moments";
 import { diffsOf, momentOf } from "./moments";
 import type { Finding } from "./reviews";
 import { PARSER_VERSION } from "./version";
@@ -123,4 +130,49 @@ async function replace(path: string, text: string): Promise<void> {
   const temporary = `${path}.${process.pid}.tmp`;
   await writeFile(temporary, text);
   await rename(temporary, path);
+}
+
+/**
+ * What the build wrote, read back: the one way anything reads it, so the
+ * names of the files stay in this module and the shape is the one the writer
+ * used. A page never opens either file itself.
+ *
+ * It fails plainly where the build has not run, and where what it wrote was
+ * read with another version of the readers than the running code's, whose
+ * shape could differ.
+ */
+export async function readHistory(root: string): Promise<History> {
+  const text = await readFile(join(root, GENERATED, HISTORY), "utf8").catch(
+    () => {
+      throw new Error(
+        "There is no history: run `bun run build`, which checks it and writes it."
+      );
+    }
+  );
+  const history = JSON.parse(text) as History;
+  if (history.parser !== PARSER_VERSION) {
+    throw new Error(
+      `${HISTORY} was written by reading ${history.parser}, and this code reads ${PARSER_VERSION}: run \`bun run build\` again.`
+    );
+  }
+  return history;
+}
+
+const SHA = /^[0-9a-f]{40}$/u;
+
+/** The word diffs of one moment, by dot; the commit is named by its full SHA. */
+export async function readDiffs(
+  root: string,
+  sha: string
+): Promise<Record<Id, Diff>> {
+  if (!SHA.test(sha)) {
+    throw new Error(`${sha} is not a commit's full SHA.`);
+  }
+  const text = await readFile(
+    join(root, GENERATED, DIFFS, `${sha}.json`),
+    "utf8"
+  ).catch(() => {
+    throw new Error(`There are no diffs for ${sha}: it is not a moment.`);
+  });
+  return JSON.parse(text) as Record<Id, Diff>;
 }

@@ -657,7 +657,7 @@ Word diffs also gave back both texts on 60,000 random pairs of awkward text: CRL
 
 **At the planned size** (12,000 commits, 3,650 dots, 10,782 writing commits): the moments take 31 ms, every word diff 0.26 s, and writing `history.json` (6.0 MB) with its 10,782 diff files (7.4 MB) about 2 s. The build and, after each commit, `bun dev` pay that. Parsing `history.json` takes 13 ms.
 
-**Proposed shape for Phase 8** (not built; also in ROADMAP Phase 8):
+**Proposed shape for Phase 8** (built 2026-12-12, in Phase 8 Step 8.1: items 1 and 2 as proposed, `At` holding `at` and `day` both; item 3 as proposed; item 4 decided as the titles at `HEAD`, by default, ARCHITECTURE.md §13.5):
 
 1. **One reader beside the writer.** `history.ts` gains `readHistory(root)` and `readDiffs(root, sha)`, and a name for `Record<Id, Diff>`. The file names stay private to it, so no page spells a path. It reads once per process, and fails plainly if `parser` is not the running `PARSER_VERSION`.
 2. **A time on every commit a finding names.** `At` gains `at`. Today a finding whose `since` or `baseline` is a maintenance commit has a SHA and no time anywhere in `history.json`, so a page cannot show its age, which §11.3 says runs from `since`. The two lookups the CLI does for the same thing would go.
@@ -1399,6 +1399,12 @@ Both follow the spec as written. Each asks whether the spec is what the author w
 | --- | --- | --- |
 | Is "the quote still occurs somewhere in the body" the test you want? | `quote: "scarce"` on "Attention is scarce. Time is scarce." raises nothing when the first sentence becomes "Attention is plentiful". Likewise a passage kept inside a sentence that now qualifies or denies it. ARCHITECTURE.md §3.4 says edits elsewhere stay quiet | Leave it and quote whole sentences; or have G6 or the CLI warn when a new quote occurs twice or is very short. A warning is cheap and can be added at any time; refusing would tighten a permanent rule |
 | Should the report after a commit name a finding whose deferral that commit set aside? | You defer, then change the premise again. The report goes from "1 finding outstanding, 1 of them deferred" to "1 finding outstanding" and names nothing. ARCHITECTURE.md §7.4 says a later change "raises a new finding"; VERSION_CONTROL.md §11.3 calls one new only when its `since` is in the report's commits | Name it in the report (derived, changeable at any time), or reword §7.4 to "is no longer hidden" |
+
+### Open, from Step 3.2, taken by default on 2026-12-12
+
+| Question | What happens now | The choice |
+| --- | --- | --- |
+| Should a feed item's title use a dot's title as it is now, or as it was at that moment? | The title at `HEAD`, since a moment holds no titles and a reader meets the dot under its present name. A retitled dot's older items read under the new title. ARCHITECTURE.md §13.5 | Display only. Holding the title at the time means a field on a moment, which changes only what `history.json` holds |
 
 ### Decided on 2026-12-08, from Step 4.2
 

@@ -1096,7 +1096,7 @@ RSS carries every moment: new dots, revisions (including relationship changes) a
 | GUID | Commit SHA |
 | Link | `/-/moment/<sha>` |
 | Publication date | Commit time |
-| Title | New, Revised or Revisited with the relevant dot titles |
+| Title | New, Revised or Revisited with the relevant dot titles, as they are at `HEAD`: a moment holds no titles, and a reader meets the dot under the title it has now |
 | Content | Reason, field changes and diff using `<del>` / `<ins>` |
 
 The feed holds the latest 50 moments; the timeline keeps the rest. This limit is not final.
@@ -1139,7 +1139,7 @@ Whatever compiles MDX must meet three requirements:
 
 1. Frontmatter comes from `parse` and is validated with the schema in §14.2. Nothing else parses or reinterprets it.
 2. A dot’s id is its file or bundle name and its URL is `/<id>` whatever folder it is in.
-3. Dates such as “last revisited” come from `history.json` by id. No hook in the MDX layer, such as a last-modified plugin, is used.
+3. Dates such as “last revisited” come from `history.json` by id. No hook in the MDX layer, such as a last-modified plugin, is used. Pages read `history.json` and each moment’s diffs only through `site().history()` and `site().diffs(sha)`, which are `readHistory` and `readDiffs` beside the writer, so the shape is the one type the writer uses and no page spells a file name. A reading by other readers than the running code’s is refused plainly.
 
 Bodies are therefore compiled with `@mdx-js/mdx` directly. `parse` splits off the frontmatter, and the dot page finds the dot by id and compiles its body at build time. fumadocs-mdx was the first choice but fails requirement 1: its loader reads every file’s frontmatter with its own parser before any setting applies, and that parser accepts files `parse` rejects, such as one with a custom YAML tag or a leading byte-order mark (VERSION_CONTROL.md §19). The content rules in §2.6 are checked by reading each body once, apart from compiling it (C2, C3 in §15.3), so that the check finds what the compiler would, quickly, and keeps the result by the text’s SHA (VERSION_CONTROL.md §13). A remark plugin on the compiler’s syntax tree does the one thing the rules only check, and resolves a bundle’s relative asset paths to `/<id>/<path>`.
 

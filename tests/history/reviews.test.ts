@@ -10,6 +10,16 @@ import { extractFrom } from "../helpers/oracle";
 import type { TestRepo } from "../helpers/repo";
 import { createRepo } from "../helpers/repo";
 
+/** A commit as a finding names it, its time and day as Git itself prints them. */
+const at = (repo: TestRepo, rev: string): At => ({
+  at: Number(repo.git(["show", "-s", "--format=%ct", rev]).trim()),
+  day: repo
+    .git(["show", "-s", "--format=%cd", "--date=format:%Y-%m-%d", rev])
+    .trim(),
+  moment: true,
+  sha: repo.sha(rev),
+});
+
 const BODY = "Attention is scarce. Time is short.\n";
 
 const text = (title: string, extra = "", body = BODY) =>
@@ -77,12 +87,12 @@ describe("a finding", () => {
     reviseA(repo, CHANGED);
     expect(check(await extractFrom(repo)).findings).toEqual([
       {
-        baseline: { moment: true, sha: repo.sha("HEAD~1") },
+        baseline: at(repo, "HEAD~1"),
         deferredUntil: null,
         dependent: "b",
         dependentWithdrawn: false,
         from: repo.sha("HEAD~1:dots/a.mdx"),
-        since: { moment: true, sha: repo.sha("HEAD") },
+        since: at(repo, "HEAD"),
         target: "a",
         to: repo.sha("HEAD:dots/a.mdx"),
         type: "assumes",

@@ -3,6 +3,7 @@
 // baseline, kept up to date one commit at a time. The findings at the tip
 // follow from them. Work grows with the changes to each target, never with
 // the length of history (§12.5).
+import { dayOf } from "./day";
 import type { Edge, EdgeType } from "./edges";
 import { edgeKey, normalisedQuotes } from "./edges";
 import type { Step } from "./fold";
@@ -11,8 +12,17 @@ import type { Bodies, Reading } from "./reading";
 import type { Dot } from "./tree-dots";
 import { byCodeUnits } from "./wellformed";
 
-/** A commit, and whether it made a moment (§10). */
+/**
+ * A commit, and whether it made a moment (§10). It holds its own time and day,
+ * so that a page or a command that says when a finding began never looks the
+ * commit up, and a maintenance commit, which has no moment, is as datable as
+ * any.
+ */
 export interface At {
+  /** Committer time, in Unix seconds, to order commits by. */
+  at: number;
+  /** The day the commit is on, `YYYY-MM-DD`: the committer's own (§5). */
+  day: string;
   moment: boolean;
   sha: string;
 }
@@ -90,7 +100,15 @@ export class Reviews {
    */
   step(step: Step, message: Editorial | undefined): void {
     const point: Point = {
-      at: { moment: message !== undefined, sha: step.commit.sha },
+      at: {
+        at: step.commit.facts.committedAt,
+        day: dayOf(
+          step.commit.facts.committedAt,
+          step.commit.facts.committedOffset
+        ),
+        moment: message !== undefined,
+        sha: step.commit.sha,
+      },
       index: this.index,
     };
     this.index += 1;

@@ -3,11 +3,10 @@
 // questions. It is a view of what the build already derives, so it adds no
 // state of its own and has the same answer wherever it is asked.
 import { bySurface, happenedTo } from "@/lib/check";
-import { dayOf } from "@/lib/history/day";
 import type { Extraction } from "@/lib/history/extract";
 import type { Dot } from "@/lib/history/fold";
 import { code } from "@/lib/history/problems";
-import type { Finding } from "@/lib/history/reviews";
+import type { At, Finding } from "@/lib/history/reviews";
 import { byCodeUnits } from "@/lib/history/wellformed";
 
 /** The findings that rely on one dot, which has changed or been abandoned. */
@@ -36,21 +35,12 @@ export interface Status {
  * commit do (VERSION_CONTROL.md §14.2).
  */
 export function statusOf(
-  { chain, texts }: Extraction,
+  { texts }: Extraction,
   snapshot: ReadonlyMap<string, Dot>,
   findings: readonly Finding[],
   today: string,
   all: boolean
 ): Status {
-  const commits = new Map(
-    chain.map(({ facts, sha }) => [
-      sha,
-      {
-        at: facts.committedAt,
-        day: dayOf(facts.committedAt, facts.committedOffset),
-      },
-    ])
-  );
   const counted = findings.filter((f) => !f.dependentWithdrawn);
   const later = (f: Finding) =>
     f.deferredUntil !== null && today < f.deferredUntil;
@@ -84,7 +74,7 @@ export function statusOf(
     },
     groups: [...groups].map(([target, list]) => ({
       findings: list,
-      since: earliest(list.map((f) => commits.get(f.since.sha))),
+      since: earliest(list.map((f) => f.since)),
       target,
       withdrawn: list.some((f) => f.withdrawn),
     })),
@@ -93,24 +83,8 @@ export function statusOf(
 }
 
 /** The day of the earliest of these commits, by committer time. */
-function earliest(
-  list: readonly ({ at: number; day: string } | undefined)[]
-): string {
-  const known = list.filter((c) => c !== undefined);
-  return known.length === 0
-    ? "an earlier commit"
-    : known.reduce((a, b) => (b.at < a.at ? b : a)).day;
-}
-
-/** The day, the committer's own, of the commit a finding's change began in. */
-export function sinceDay(
-  { chain }: Extraction,
-  { since: at }: Finding
-): string {
-  const facts = chain.find(({ sha }) => sha === at.sha)?.facts;
-  return facts === undefined
-    ? "an earlier commit"
-    : dayOf(facts.committedAt, facts.committedOffset);
+function earliest(list: readonly At[]): string {
+  return list.reduce((a, b) => (b.at < a.at ? b : a)).day;
 }
 
 /** The status for a person, in plain words. */

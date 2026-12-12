@@ -2,10 +2,11 @@
 // checking them, or in development the working tree as it is, checked as the
 // build would check it.
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { prepare } from "@/lib/build";
 import { HistoryError } from "@/lib/history/repository";
+import type { Source } from "@/lib/site/source";
 import { exported, workingTree } from "@/lib/site/source";
 import { mimeOf } from "@/lib/site/types";
 import type { TestRepo } from "../helpers/repo";
@@ -36,6 +37,9 @@ const EMPTY_BUNDLE = /W3.*dots\/b/u;
 const STRAY = /W3.*dots\/stray\.svg/u;
 const BAD_EDGE = /W6.*assumes/u;
 const STRAY_DS_STORE = /W3.*dots\/\.DS_Store/u;
+const NOT_BUILT = /run `bun run build`/u;
+const NOT_A_MOMENT = /not a moment/u;
+const NOT_A_SHA = /full SHA/u;
 
 const text = (bytes: Uint8Array | undefined) =>
   bytes && new TextDecoder().decode(bytes);
@@ -124,6 +128,62 @@ describe("what the build exports", () => {
       `blob ${sha} (dots/b/parts/x.svg) is missing or unreadable`
     );
     expect(existsSync(join(repo.dir, ".generated"))).toBe(false);
+  });
+});
+
+describe("what the build derives, as pages read it", () => {
+  test("is the history and each moment's diffs, through the one reader", async () => {
+    using repo = dots();
+    const head = repo.sha("HEAD");
+    expect((await prepare(repo.dir, repo.env)).verdict.problems).toEqual([]);
+    const read = async (site: Source) => ({
+      diffs: await site.diffs(head),
+      history: await site.history(),
+    });
+    const [built, developing] = await Promise.all([
+      read(exported(repo.dir)),
+      read(workingTree(repo.dir, repo.env)),
+    ]);
+    expect(developing).toEqual(built);
+    expect(built.history.head).toBe(head);
+    expect(built.history.moments.map((m) => m.sha)).toEqual([head]);
+    expect(Object.keys(built.history.dots).sort(byCode)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(Object.keys(built.diffs).sort(byCode)).toEqual(["a", "b", "c"]);
+    expect(built.diffs.a?.map((part) => part.op)).toEqual(["ins"]);
+  });
+
+  test("is refused plainly where there is none, where it is another reading's, and for a name that is not a commit", async () => {
+    using repo = dots();
+    await expect(exported(repo.dir).history()).rejects.toThrow(NOT_BUILT);
+    await prepare(repo.dir, repo.env);
+    const site = exported(repo.dir);
+    const sha = repo.sha("HEAD");
+    await expect(site.diffs(`${sha.slice(0, -1)}0`)).rejects.toThrow(
+      NOT_A_MOMENT
+    );
+    await Promise.all(
+      ["../history", "HEAD", sha.slice(0, 7)].map((name) =>
+        expect(site.diffs(name)).rejects.toThrow(NOT_A_SHA)
+      )
+    );
+    const file = join(repo.dir, ".generated", "history.json");
+    const { parser } = JSON.parse(readFileSync(file, "utf8")) as {
+      parser: number;
+    };
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(file, "utf8")),
+        parser: parser + 1,
+      })
+    );
+    await expect(exported(repo.dir).history()).rejects.toThrow(
+      `reading ${parser + 1}, and this code reads ${parser}`
+    );
   });
 });
 

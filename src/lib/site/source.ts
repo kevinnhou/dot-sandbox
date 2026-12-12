@@ -9,7 +9,9 @@ import { bodyViolations, frontmatterViolations } from "@/lib/content/check";
 import type { Dots } from "@/lib/content/links";
 import { readEdges } from "@/lib/history/edges";
 import { openGit } from "@/lib/history/git";
-import { GENERATED } from "@/lib/history/history";
+import type { History } from "@/lib/history/history";
+import { GENERATED, readDiffs, readHistory } from "@/lib/history/history";
+import type { Diff, Id } from "@/lib/history/moments";
 import { parse } from "@/lib/history/parse";
 import type { Violation } from "@/lib/history/problems";
 import { malformed } from "@/lib/history/problems";
@@ -24,12 +26,16 @@ import { CONTENT, DOTS, FILES, INDEX, inside } from "./content";
 export interface Source {
   /** Every file of every bundle, for the routes that serve them. */
   assets: () => Promise<{ id: string; path: string }[]>;
+  /** The word diffs of one moment, by dot. */
+  diffs: (sha: string) => Promise<Record<Id, Diff>>;
   /** What a body's addresses are checked against: the dots there are. */
   dots: () => Promise<Dots>;
   /** A dot by its id; undefined if there is none. */
   entry: (id: string) => Promise<Entry | undefined>;
   /** A file of a bundle; undefined if there is none. */
   file: (id: string, path: string) => Promise<Uint8Array | undefined>;
+  /** What the build derived: moments, findings and each dot's versions. */
+  history: () => Promise<History>;
   ids: () => Promise<string[]>;
 }
 
@@ -46,6 +52,7 @@ export function site(root = process.cwd()): Source {
 export function exported(root: string): Source {
   const dir = join(root, GENERATED, CONTENT);
   let index: Promise<Index> | undefined;
+  let history: Promise<History> | undefined;
   const read = () => {
     index ??= readFile(join(dir, INDEX), "utf8").then(
       (text) => JSON.parse(text) as Index,
@@ -69,6 +76,7 @@ export function exported(root: string): Source {
       Object.entries((await read()).dots).flatMap(([id, { assets }]) =>
         assets.map((path) => ({ id, path }))
       ),
+    diffs: (sha) => readDiffs(root, sha),
     dots,
     entry: async (id) =>
       Object.hasOwn((await read()).dots, id)
@@ -82,6 +90,10 @@ export function exported(root: string): Source {
         return;
       }
       return await readFile(inside(join(dir, FILES, id), path));
+    },
+    history: () => {
+      history ??= readHistory(root);
+      return history;
     },
     ids: async () => Object.keys((await read()).dots),
   };
@@ -139,6 +151,9 @@ export function workingTree(root: string, env?: NodeJS.ProcessEnv): Source {
       [...(await scanned())].flatMap(([id, { assets }]) =>
         [...assets.keys()].sort(byCodeUnits).map((path) => ({ id, path }))
       ),
+    // What the build derived is of the last commit, however the working tree
+    // has changed since: `bun dev` writes it again after each commit.
+    diffs: (sha) => readDiffs(root, sha),
     dots,
     entry: async (id) => {
       const known = await scanned();
@@ -179,6 +194,7 @@ export function workingTree(root: string, env?: NodeJS.ProcessEnv): Source {
       }
       return await readFile(inside(join(root, dot.path), path));
     },
+    history: () => readHistory(root),
     ids: async () => [...(await scanned()).keys()],
   };
 }
