@@ -15,6 +15,8 @@ const H1_DOT_C = /<h1[^>]*>Dot C<\/h1>/u;
 const ANY_H1 = /<h1[ >]/gu;
 const H2_TOP = /<h2[^>]*>Top<\/h2>/u;
 const PLAIN_B = /<span[^>]*>b<\/span>/u;
+const TILE = /<a class="tile"[^>]*? href="\/(?<id>[^"]+)"/gu;
+const ROW = /href="\/(?<id>[^"]+)">Read it/gu;
 const VERDICT = /^Checked HEAD, 2 commits and 3 dots: no problems\./u;
 
 /** The addresses a site has whatever its dots are. */
@@ -95,6 +97,10 @@ describe("the build", () => {
           (route) => !(NOT_DOTS.has(route) || route.startsWith("/-/"))
         )
       ).toEqual(["/a", "/b", "/b/pic.svg", "/c"]);
+      // An address that is nothing is a 404 in the site's own look, which has no dark theme.
+      const missing = readFileSync(app(repo, "_not-found.html"), "utf8");
+      expect(missing).toContain("There is nothing here");
+      expect(missing).not.toContain("prefers-color-scheme");
       // The feed is written once, and a page says where it is.
       expect(readFileSync(app(repo, "feed.xml.body"), "utf8")).toContain(
         "<rss"
@@ -136,6 +142,32 @@ describe("the build", () => {
       expect(page).toMatch(PLAIN_B);
       expect(page).not.toContain('href="/b"');
       expect(existsSync(app(repo, "b.html"))).toBe(false);
+    },
+    SLOW
+  );
+
+  test(
+    "draws each group of the homepage with exactly its dots, in the same order, in both drawings (§13.2)",
+    () => {
+      using repo = siteRepo({
+        "dots/a.mdx": thought("Dot A", "Root.", "investigates: Where\n"),
+        "dots/b.mdx": thought("Dot B", "One.", "continues: [a]\n"),
+        "dots/c.mdx": thought("Dot C", "Two.", "continues: [a]\n"),
+        "dots/d.mdx": thought("Dot D", "Under b.", "continues: [b]\n"),
+        "dots/e.mdx": thought("Dot E", "Alone."),
+      });
+      expect(build(repo).code).toBe(0);
+      const page = readFileSync(app(repo, "index.html"), "utf8");
+      const [, rest = ""] = page.split('class="view-stacks');
+      const [stacks = "", after = ""] = rest.split('class="view-timeline');
+      const [timeline = ""] = after.split("On their own");
+      const ids = (html: string, pattern: RegExp) =>
+        [...html.matchAll(pattern)].map((m) => m.groups?.id);
+      const drawn = ids(stacks, TILE);
+      expect(drawn).toEqual(["a", "b", "d", "c"]);
+      expect(ids(timeline, ROW)).toEqual(drawn);
+      // The dot in no group of its own is gathered after them, once.
+      expect(ids(page, TILE).filter((id) => id === "e")).toEqual(["e"]);
     },
     SLOW
   );

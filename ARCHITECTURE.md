@@ -1112,10 +1112,12 @@ Decided 2026-12-12, from the mock-ups the author reacted to (all kept in `~/Docu
 | Ground | `#fff` | Every page |
 | Ink | `#000` | Headings, a dot's title, what is pointed at |
 | Mid | `#5c5c5c` | Running secondary text |
-| Soft | `#7a7a7a` | Connectors of a group's tree, unsettled edges |
+| Soft | `#6b6b6b` | Connectors of a group's tree, unsettled edges |
 | Line | `#bdbdbd` | Hairlines under stacks, outlines of what is not drawn in full |
-| Faint | `#a3a3a3` | Captions, dates, what is quiet |
+| Faint | `#767676` | Captions, dates, what is quiet |
 | Rule | `#e4e4e4` | Separators |
+
+Ink, Mid, Soft and Faint are the colours of text, and each is at least 4.5:1 on Ground (WCAG AA); Faint is the lowest at 4.54:1, so nothing lighter is ever text. Line and Rule are for hairlines and outlines, which carry no words. A test reads the tokens from `src/app/globals.css`, checks the ratios, and checks this table says the same.
 
 Type is two families served from the repository (`src/fonts/`, latin only, beside their licences), so no build fetches them: Newsreader (400 and italic 400) for writing, titles and captions, and Geist Mono (400, 500) for labels, dates and controls. Mono labels are 12px with 0.02em tracking, the small caps kind at 10.5px with 0.08em. Titles of dots in a group are 17px serif (15px at phone width), an investigation's name 27px (19px when nested, 20px at phone width) and a dot page's title 38px. Lines are 1px. The page is at most 1120px wide, with a gutter of at least 20px, and a stack in a group's tree is 176px wide (100px at phone width). Motion is reserved for what shows a dot changing, and is off under `prefers-reduced-motion`.
 
