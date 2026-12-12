@@ -16,6 +16,8 @@ export interface Facts {
   changes: Change[];
   /** Committer time, in seconds since the Unix epoch. */
   committedAt: number;
+  /** The committer's offset from UTC as recorded, in minutes east. */
+  committedOffset: number;
   /** Normalised (§7.1); its lossy decoding if not valid UTF-8. */
   message: string;
   messageIsUtf8: boolean;
@@ -49,6 +51,7 @@ export async function computeFacts(
   const facts: Facts = {
     changes: [],
     committedAt: commit.committedAt,
+    committedOffset: commit.committedOffset,
     message: commit.message,
     messageIsUtf8: commit.messageIsUtf8,
     otherChanged: false,

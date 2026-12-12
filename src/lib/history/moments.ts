@@ -1,8 +1,10 @@
 // Moments (VERSION_CONTROL.md §10): what each writing commit changed, dot by
 // dot: its fields, its assets and, kept apart, its words. Made only for a
 // chain that keeps every rule, where every dot a moment names parses.
+
 import { diffWordsWithSpace } from "diff";
 import type { Written } from "./check";
+import { dayOf } from "./day";
 import type { Kind } from "./message";
 import type { Json, JsonObject } from "./parse";
 import type { Reading } from "./reading";
@@ -35,6 +37,8 @@ export interface Moment {
   /** Keyed by id; empty for a revisit. */
   changes: Record<Id, Change>;
   checked: Id[];
+  /** The day the commit is on, `YYYY-MM-DD`: the committer's own day (§5). */
+  day: string;
   deferred: { id: Id; until: string }[];
   /** T(c), in trailer order. */
   ids: Id[];
@@ -62,6 +66,7 @@ export function momentOf(written: Written, texts: Texts): Moment {
       ])
     ),
     checked: [...message.checked],
+    day: dayOf(commit.facts.committedAt, commit.facts.committedOffset),
     deferred: message.deferred.map(({ id, until }) => ({ id, until })),
     ids: dots.map(({ id }) => id),
     reason: message.reason === "" ? null : message.reason,

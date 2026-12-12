@@ -134,6 +134,7 @@ describe("the walk", () => {
     repo.git(["update-ref", "refs/heads/main", sha]);
     expect(await factsOf(repo, sha)).toMatchObject({
       committedAt: 1_767_225_660,
+      committedOffset: 660,
       message: "revisit: A\n\nDot: a",
       parents: [parent],
       sameTree: true,

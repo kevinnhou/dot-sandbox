@@ -5,6 +5,8 @@ import { normaliseMessage } from "./text";
 export interface Commit {
   /** Committer time, in seconds since the Unix epoch. */
   committedAt: number;
+  /** The committer's offset from UTC as the commit records it, in minutes east. */
+  committedOffset: number;
   /** The message normalised (§7.1); its lossy decoding if not valid UTF-8. */
   message: string;
   /** Whether the message is valid UTF-8 (§7.1). */
@@ -15,7 +17,8 @@ export interface Commit {
 }
 
 const SHA1 = /^[0-9a-f]{40}$/u;
-const COMMITTER_TIME = / (?<time>\d+) [+-]\d{4}$/u;
+const COMMITTER_TIME =
+  / (?<time>\d+) (?<sign>[+-])(?<hours>\d{2})(?<minutes>\d{2})$/u;
 
 const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const lossy = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -30,6 +33,7 @@ export function decodeCommit(sha: string, data: Uint8Array): Commit {
 
   let tree: string | undefined;
   let committedAt: number | undefined;
+  let committedOffset = 0;
   const parents: string[] = [];
   for (const line of header) {
     const space = line.indexOf(" ");
@@ -40,7 +44,11 @@ export function decodeCommit(sha: string, data: Uint8Array): Commit {
     } else if (key === "parent") {
       parents.push(value);
     } else if (key === "committer") {
-      committedAt = Number(COMMITTER_TIME.exec(value)?.groups?.time);
+      const found = COMMITTER_TIME.exec(value)?.groups;
+      committedAt = Number(found?.time);
+      committedOffset =
+        (found?.sign === "-" ? -1 : 1) *
+        (Number(found?.hours) * 60 + Number(found?.minutes));
     }
   }
   if (
@@ -61,6 +69,7 @@ export function decodeCommit(sha: string, data: Uint8Array): Commit {
   }
   return {
     committedAt: committedAt as number,
+    committedOffset,
     message: normaliseMessage(text),
     messageIsUtf8,
     parents,

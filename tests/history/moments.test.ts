@@ -35,7 +35,51 @@ async function historyIn(
 const timeOf = (repo: TestRepo, sha: string) =>
   Number(repo.git(["show", "-s", "--format=%ct", sha]).trim());
 
+/** A commit's day as Git prints it in the committer's own time zone. */
+const dayOfCommit = (repo: TestRepo, sha: string) =>
+  repo
+    .git(["show", "-s", "--format=%cd", "--date=format:%Y-%m-%d", sha])
+    .trim();
+
 describe("a moment", () => {
+  test("is on the day its committer wrote it, in the committer's own time zone", async () => {
+    using repo = createRepo();
+    repo.write("dots/a.mdx", text("A"));
+    repo.commit("dot: A\n\nDot: a\n");
+    const days: string[] = [];
+    // 22:30 UTC on the 8th is 09:30 on the 9th at +11:00 and 14:30 on the 8th
+    // at -08:00: the day a person would call it.
+    for (const [index, zone] of ["+1100", "-0800"].entries()) {
+      repo.write("dots/a.mdx", text("A", "", `Changed ${index}.\n`));
+      repo.git(["add", "--all"]);
+      const at = Date.UTC(2026, 11, 8, 22, 30) / 1000;
+      const object = [
+        `tree ${repo.git(["write-tree"]).trim()}`,
+        `parent ${repo.sha("HEAD")}`,
+        `author A <a@example.com> ${at} ${zone}`,
+        `committer A <a@example.com> ${at} ${zone}`,
+        "",
+        `revise: Changed ${index}`,
+        "",
+        "Because.",
+        "",
+        "Dot: a",
+        "",
+      ].join("\n");
+      const sha = repo
+        .git(["hash-object", "-t", "commit", "-w", "--stdin"], object)
+        .trim();
+      repo.git(["update-ref", "refs/heads/main", sha]);
+      days.push(dayOfCommit(repo, sha));
+    }
+    const { history } = await historyIn(repo);
+    expect(history?.moments.slice(1).map((m) => m.day)).toEqual([
+      "2026-12-09",
+      "2026-12-08",
+    ]);
+    expect(days).toEqual(["2026-12-09", "2026-12-08"]);
+  });
+
   test("records a dot's birth: every field with only `to`, each asset added, the body inserted", async () => {
     using repo = createRepo();
     repo.write("dots/x/b/index.mdx", text("B", "confidence: 60\n"));
@@ -45,6 +89,7 @@ describe("a moment", () => {
     expect(history?.moments).toEqual([
       {
         at: timeOf(repo, born),
+        day: dayOfCommit(repo, born),
         changes: {
           b: {
             assets: [{ op: "add", path: "p.png" }],
@@ -135,6 +180,7 @@ describe("a moment", () => {
     expect(history?.moments.slice(2)).toEqual([
       {
         at: timeOf(repo, checked),
+        day: dayOfCommit(repo, checked),
         changes: {},
         checked: ["a"],
         deferred: [],
@@ -146,6 +192,7 @@ describe("a moment", () => {
       },
       {
         at: timeOf(repo, later),
+        day: dayOfCommit(repo, later),
         changes: {},
         checked: [],
         deferred: [{ id: "a", until: "2028-02-29" }],

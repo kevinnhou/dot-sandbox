@@ -73,6 +73,8 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 **Chain.** For a commit `h`, the chain is `c_0, …, c_n` where `c_n = h`, `c_{i-1}` is the first parent of `c_i` and `c_0` has no parents. The build operates on the chain of `HEAD`. `pre-push` checks the chain of each commit it pushes in the same way (§14.3), so wherever this document says `HEAD`, it means the tip of the chain being checked. Under P2 every commit on it has at most one parent.
 
+**Day.** The calendar day a commit is on is its committer time shifted by the offset from UTC its committer line records, written `YYYY-MM-DD`. It is the committer's own day: a revision made at 09:00 on the 9th at +11:00 is on the 9th, not the 8th. It is read from the commit alone, never from a clock or a local setting, so every machine gives the same day (T11). A time outside the years 0000 to 9999 gives the nearest day in that range. Dates an author types, `born` and a deferral's, are their own day too, and `bun dot` takes today from the local date (§14.1), so every day a page or a command shows means the same thing.
+
 **Parent tree.** `tree(p)` for the first parent `p` of `c` or the empty tree when `c` is a root commit.
 
 **Mode.** A tree entry's mode is read as Git reads it: its digits as an octal number, of which only the file type counts and, for a regular file, the owner's execute bit. A regular file is `100644`, or `100755` if it is executable, a symbolic link `120000`, a directory `40000` and anything else a submodule `160000`. So an entry written `040000` is a directory and one written `100664` an ordinary file, as `git ls-tree` shows them. A mode with a digit that is not octal makes its tree unreadable, and extraction fails.
@@ -360,6 +362,7 @@ type Diff = Array<{ op: "same" | "del" | "ins"; text: string }>; // kept apart f
 type Moment = {
   sha: string;
   at: number; // committer time, Unix seconds
+  day: string; // the day the commit is on (§5), YYYY-MM-DD: the committer's own
   type: "dot" | "revise" | "revisit";
   ids: Id[]; // T(c), in trailer order
   reason: string | null; // null when empty
@@ -388,7 +391,7 @@ Construction for `x` in `T(c)`, with `old = S(p)(x)` and `new = S(c)(x)`:
 
 Word diffs are kept out of the fold, every check and `history.json`. A diff depends only on two text blobs, so the step that writes `history.json` computes each moment's diffs from them and writes them beside it, in a file of the moment's own, `.generated/diffs/<sha>.json`, mapping each id in its `changes` to its `Diff`. So `history.json` stays small, a page reads only the diffs it shows and the reports after a commit never compute one. For a chain that breaks a rule the step removes both, so `.generated/` holds the history of the chain it last wrote, or nothing, never one the build rejects.
 
-Order is chain order: moments oldest first, and findings as §11.3 says. `at` is for display only; committer times need not increase along the chain.
+Order is chain order: moments oldest first, and findings as §11.3 says. `at` is for display only, as `day` is for showing a date; committer times need not increase along the chain.
 
 A dot's "last revisited" moment is the last in chain order whose `ids` include it, and pages show its `at`. It need not be the moment with the latest `at`. Pages look it up by id in `history.json`. Nothing maps file paths to ids through history, because the id is the name.
 
@@ -500,6 +503,7 @@ type Facts = {
   parents: string[];
   tree: string; // so that a child's facts can be computed when this commit's come from the cache
   committedAt: number; // committer time, in seconds since the Unix epoch
+  committedOffset: number; // the committer line's offset from UTC, in minutes east
   message: string; // normalised (§7.1); its lossy decoding if not valid UTF-8
   messageIsUtf8: boolean;
   sameTree: boolean; // tree(c) = parent tree

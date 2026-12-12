@@ -398,6 +398,7 @@ describe("the caches of a project", () => {
     const facts: Facts = {
       changes: [],
       committedAt: 1,
+      committedOffset: 0,
       message: "",
       messageIsUtf8: true,
       otherChanged: false,

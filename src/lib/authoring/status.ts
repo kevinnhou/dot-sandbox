@@ -3,6 +3,7 @@
 // questions. It is a view of what the build already derives, so it adds no
 // state of its own and has the same answer wherever it is asked.
 import { bySurface, happenedTo } from "@/lib/check";
+import { dayOf } from "@/lib/history/day";
 import type { Extraction } from "@/lib/history/extract";
 import type { Dot } from "@/lib/history/fold";
 import { code } from "@/lib/history/problems";
@@ -13,8 +14,8 @@ import { byCodeUnits } from "@/lib/history/wellformed";
 export interface Group {
   /** In the order every surface lists findings (ARCHITECTURE.md §8.6). */
   findings: readonly Finding[];
-  /** The committer time, in seconds, of the earliest commit it differed in. */
-  since: number;
+  /** The day, the committer's own (VERSION_CONTROL.md §5), of the earliest commit it differed in. */
+  since: string;
   /** The dot relied on, P. */
   target: string;
   /** Whether it was abandoned, rather than changed. */
@@ -41,8 +42,14 @@ export function statusOf(
   today: string,
   all: boolean
 ): Status {
-  const times = new Map(
-    chain.map(({ facts, sha }) => [sha, facts.committedAt])
+  const commits = new Map(
+    chain.map(({ facts, sha }) => [
+      sha,
+      {
+        at: facts.committedAt,
+        day: dayOf(facts.committedAt, facts.committedOffset),
+      },
+    ])
   );
   const counted = findings.filter((f) => !f.dependentWithdrawn);
   const later = (f: Finding) =>
@@ -77,7 +84,7 @@ export function statusOf(
     },
     groups: [...groups].map(([target, list]) => ({
       findings: list,
-      since: Math.min(...list.map((f) => times.get(f.since.sha) ?? 0)),
+      since: earliest(list.map((f) => commits.get(f.since.sha))),
       target,
       withdrawn: list.some((f) => f.withdrawn),
     })),
@@ -85,16 +92,25 @@ export function statusOf(
   };
 }
 
-const day = (seconds: number) =>
-  new Date(seconds * 1000).toISOString().slice(0, 10);
+/** The day of the earliest of these commits, by committer time. */
+function earliest(
+  list: readonly ({ at: number; day: string } | undefined)[]
+): string {
+  const known = list.filter((c) => c !== undefined);
+  return known.length === 0
+    ? "an earlier commit"
+    : known.reduce((a, b) => (b.at < a.at ? b : a)).day;
+}
 
-/** The day, UTC, of the commit a finding's change began in. */
+/** The day, the committer's own, of the commit a finding's change began in. */
 export function sinceDay(
   { chain }: Extraction,
   { since: at }: Finding
 ): string {
-  const time = chain.find(({ sha }) => sha === at.sha)?.facts.committedAt;
-  return time === undefined ? "an earlier commit" : day(time);
+  const facts = chain.find(({ sha }) => sha === at.sha)?.facts;
+  return facts === undefined
+    ? "an earlier commit"
+    : dayOf(facts.committedAt, facts.committedOffset);
 }
 
 /** The status for a person, in plain words. */
@@ -110,7 +126,7 @@ export function renderStatus(
   for (const { findings, since, target, withdrawn } of groups) {
     blocks.push(
       [
-        `${code(target)} ${happenedTo(withdrawn, { day: day(since) })}. These rely on it:`,
+        `${code(target)} ${happenedTo(withdrawn, { day: since })}. These rely on it:`,
         ...findings.map(
           (f) => `  ${code(f.dependent)} ${f.type} it${note(f, today)}`
         ),

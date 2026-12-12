@@ -8,6 +8,13 @@
 const READINGS = [
   {
     reason:
+      "A commit's facts hold the committer's offset from UTC, and a moment the day it is on.",
+    diff: "9.0.0",
+    fingerprint: "2c595bb2c8d31cd5ea888008aabdabff2c21266e",
+    yaml: "2.9.1",
+  },
+  {
+    reason:
       "Frontmatter holds data alone: comments and anchors are refused, as tags and aliases are, and no reading notes where one was.",
     diff: "9.0.0",
     fingerprint: "7294552d0d7cc0bf2211ec6f58401275b68431f5",
