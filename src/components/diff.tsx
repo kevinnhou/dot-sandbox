@@ -2,10 +2,22 @@ import type { Diff } from "@/lib/history/moments";
 import { excerpt } from "@/lib/site/excerpt";
 
 /** The words that changed in a body: what went struck through, what came underlined. */
-export function WordDiff({ diff }: { diff: Diff }) {
+export function WordDiff({
+  diff,
+  inline,
+}: {
+  diff: Diff;
+  /** Set in the text around it, as a sheet's excerpt is, not as a paragraph of its own. */
+  inline?: boolean;
+}) {
+  const Tag = inline ? "span" : "p";
   return (
-    <p className="text-[16px] leading-[1.6] whitespace-pre-wrap">
-      {excerpt(diff).map(({ op, text }, at) => {
+    <Tag
+      className={
+        inline ? undefined : "text-[16px] leading-[1.6] whitespace-pre-wrap"
+      }
+    >
+      {(inline ? diff : excerpt(diff)).map(({ op, text }, at) => {
         const key = `${at}-${op}`;
         if (op === "del") {
           return (
@@ -26,6 +38,6 @@ export function WordDiff({ diff }: { diff: Diff }) {
         }
         return <span key={key}>{text}</span>;
       })}
-    </p>
+    </Tag>
   );
 }

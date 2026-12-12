@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { HatchDefs } from "@/components/pile";
 import "./globals.css";
+import "../components/drawings.css";
 
 // Both families are served from this repository, so no build fetches a font
 // (ARCHITECTURE.md §13.6). Their licences sit beside the files.
@@ -46,7 +48,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html className={`${serif.variable} ${mono.variable}`} lang="en">
-      <body>{children}</body>
+      <body>
+        <HatchDefs />
+        {children}
+      </body>
     </html>
   );
 }

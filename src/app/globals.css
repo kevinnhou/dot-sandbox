@@ -12,6 +12,20 @@
   --faint: #767676;
   --rule: #e4e4e4;
 
+  /* Motion (ARCHITECTURE.md §13.6): one set of values for the whole site, and
+     moving/pace.ts holds the same pace for the scripts (a test keeps them one).
+     Everything starts at once and lands softly, since a slow start reads as lag.
+     Only transform and opacity move things; the rest is colour. A thing that
+     comes out is quicker than the same thing going back. */
+  --ease-out: cubic-bezier(0.22, 0.72, 0.2, 1);
+  --ease-io: cubic-bezier(0.4, 0, 0.2, 1);
+  --t-fast: 200ms;
+  --t-fade: 320ms;
+  --t-move: 480ms;
+  --t-leave: 640ms;
+  --t-page: 320ms;
+  --t-nudge: 2400ms;
+
   --page: 1120px;
   --gutter: max(20px, 4vw);
   color-scheme: light;
@@ -60,14 +74,32 @@ body {
   letter-spacing: 0.08em;
 }
 
-/* Motion is reserved for what shows a dot changing, and is off when the reader
-   asks for none. */
+/* Everything that changes colour, line or opacity eases by default; what moves
+   or opens says so in its own rule. Nothing here is a layout property. */
+*,
+::before,
+::after {
+  transition-timing-function: var(--ease-out);
+  transition-duration: var(--t-fast);
+  transition-property:
+    color, background-color, border-color, text-decoration-color, fill, stroke,
+    stroke-width, opacity, box-shadow;
+}
+
+::selection {
+  color: var(--ground);
+  background: var(--ink);
+}
+
+/* Off when the reader asks for none. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    transition-delay: 0ms !important;
     transition-duration: 0.001ms !important;
     animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
   }
 }
@@ -126,182 +158,4 @@ body {
 .writing hr {
   border: 0;
   border-top: 1px solid var(--rule);
-}
-
-/* The groups on the homepage (ARCHITECTURE.md §13.2). The switch is two radio
-   buttons, so it needs no script and is reached from the keyboard; it changes
-   which drawing shows and nothing else. */
-.views:has(#view-timeline:checked) .view-stacks,
-.views:has(#view-stacks:checked) .view-timeline {
-  display: none;
-}
-
-.views:has(#view-stacks:focus-visible) label[for="view-stacks"],
-.views:has(#view-timeline:focus-visible) label[for="view-timeline"] {
-  outline: 1px solid var(--ink);
-  outline-offset: 3px;
-}
-
-/* A tree of dots: a root, and under it what continues it, side by side.
-   Each is a hairline down from its parent and across to its brothers. */
-.tree,
-.tree ul {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  padding: 24px 0 0;
-  margin: 0;
-  list-style: none;
-}
-
-.tree {
-  width: max-content;
-  min-width: 100%;
-  padding-top: 0;
-}
-
-.tree li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 24px 10px 0;
-}
-
-.tree > li {
-  padding-top: 0;
-}
-
-.tree li::before,
-.tree li::after {
-  position: absolute;
-  top: 0;
-  right: 50%;
-  width: 50%;
-  height: 24px;
-  content: "";
-  border-top: 1px solid var(--line);
-}
-
-.tree li::after {
-  right: auto;
-  left: 50%;
-  border-left: 1px solid var(--line);
-}
-
-.tree > li::before,
-.tree > li::after,
-.tree li:only-child::before,
-.tree li:only-child::after {
-  display: none;
-}
-
-.tree li:only-child {
-  padding-top: 24px;
-}
-
-.tree li:first-child::before,
-.tree li:last-child::after {
-  border: 0 none;
-}
-
-.tree li:last-child::before {
-  border-right: 1px solid var(--line);
-}
-
-.tree li > ul::before {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  height: 24px;
-  content: "";
-  border-left: 1px solid var(--line);
-}
-
-/* At phone width a fork of three or more, or one with a dot below any of
-   them, stands in a column under its parent with a line down its left side. */
-@media (max-width: 40rem) {
-  .tree li:has(> ul[data-column]) {
-    align-items: flex-start;
-  }
-
-  .tree li > ul[data-column] {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    padding: 12px 0 0 18px;
-    margin-left: 22px;
-    border-left: 1px solid var(--line);
-  }
-
-  .tree li > ul[data-column]::before {
-    display: none;
-  }
-
-  .tree li > ul[data-column] > li {
-    align-items: flex-start;
-    padding: 12px 0 0;
-  }
-
-  .tree li > ul[data-column] > li::before {
-    display: none;
-  }
-
-  .tree li > ul[data-column] > li::after {
-    top: 12px;
-    right: auto;
-    left: -18px;
-    width: 18px;
-    height: 0;
-    border-top: 1px solid var(--line);
-    border-left: 0;
-  }
-
-  .tree li > ul[data-column] > li:last-child::after {
-    border-top: 1px solid var(--line);
-  }
-}
-
-/* A dot drawn in full: a card, with a line under it for each of its first
-   versions, so that a dot with a history looks like a stack. */
-.tile {
-  display: block;
-  width: 13.5rem;
-  padding: 12px 14px;
-  background: var(--ground);
-  border: 1px solid var(--ink);
-}
-
-.tile[data-versions="2"] {
-  box-shadow:
-    3px 3px 0 var(--ground),
-    4px 4px 0 var(--ink);
-}
-
-.tile[data-versions="3"] {
-  box-shadow:
-    3px 3px 0 var(--ground),
-    4px 4px 0 var(--ink),
-    7px 7px 0 var(--ground),
-    8px 8px 0 var(--ink);
-}
-
-.tile[data-abandoned="true"] {
-  color: var(--mid);
-  border-style: dashed;
-}
-
-.tile:hover,
-.tile:focus-visible {
-  outline: 1px solid var(--ink);
-  outline-offset: 3px;
-}
-
-/* A dot that is drawn in full elsewhere: its name, quiet. */
-.ghost {
-  display: block;
-  width: 13.5rem;
-  padding: 12px 14px;
-  color: var(--soft);
-  border: 1px dashed var(--line);
 }

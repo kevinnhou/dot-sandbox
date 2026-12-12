@@ -1,105 +1,88 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { shortDay } from "@/lib/site/days";
 import type { Branch, Home, Node, Tile } from "@/lib/site/home";
+import { pictureOf } from "@/lib/site/png";
 import { Changes, MOMENTS } from "./change";
+import { cx } from "./cx";
 import { WordDiff } from "./diff";
+import { FieldLights } from "./moving/field";
+import { Lines } from "./moving/lines";
+import { Pile } from "./pile";
 import { RefLink } from "./ref";
+import { SiteHeader } from "./site-header";
 
-const PAGE = "mx-auto w-full max-w-[1120px] px-[var(--gutter)] py-14";
+/** The side of a block on the front page. */
+const SIDE = 106;
 
-const KINDS = { note: "Note", question: "Question", thought: "Thought" };
+/** One block for each version of a dot, drawn with its cover. */
+const layersOf = (tile: Tile) =>
+  tile.versions.map((v) => ({
+    abandoned: v.abandoned,
+    cover: pictureOf(tile.id, v.text, SIDE, v.abandoned),
+    sha: v.sha,
+    tip: `${shortDay(v.day)} · ${v.headline}`,
+  }));
 
-/** A dot drawn in full. */
-function TileCard({ tile }: { tile: Tile }) {
+/** What is said under a dot's name: what has changed under it, where else it is, or what else it continues. */
+function captionOf(node: Node, root: boolean): string {
+  const { finding } = node.tile;
+  if (node.elsewhere) {
+    return `drawn ${node.elsewhere}`;
+  }
+  if (finding) {
+    return `${finding.type} ${finding.target.title ?? finding.target.id}, which ${finding.withdrawn ? "has been abandoned" : "has changed"}`;
+  }
+  if (node.also.length > 0) {
+    return `${root ? "" : "also "}continues ${node.also.map((to) => to.title ?? to.id).join(" and ")}`;
+  }
+  return node.tile.abandoned ? "abandoned" : "";
+}
+
+/** A dot: its pile of versions, and under it its name and what is said of it. One tab stop. */
+function Stack({ node, root }: { node: Node; root: boolean }) {
+  const { tile } = node;
   return (
     <Link
-      className="tile"
-      data-abandoned={tile.abandoned}
-      data-versions={Math.min(tile.versions, 3)}
+      className="stack"
+      data-abandoned={tile.abandoned || undefined}
+      data-elsewhere={node.elsewhere ? "" : undefined}
+      data-id={tile.id}
+      data-moved={tile.finding ? "" : undefined}
+      data-premise={tile.premise ? "" : undefined}
       href={`/${tile.id}`}
     >
-      <span className="label-caps text-mid block">
-        {KINDS[tile.kind]} · {tile.abandoned ? "Abandoned" : tile.status}
+      <span className="art">
+        <Pile
+          layers={layersOf(tile)}
+          outline={node.elsewhere !== undefined}
+          side={SIDE}
+        />
       </span>
-      <span className="mt-1 block leading-[1.25]">{tile.title}</span>
-      <span className="label text-faint mt-2 block">
-        {tile.versions} {tile.versions === 1 ? "version" : "versions"} ·{" "}
-        {tile.last}
+      <span className="name about">
+        <span className="title">{tile.title}</span>
+        <small>{captionOf(node, root)}</small>
       </span>
-      {tile.finding ? (
-        <span className="label text-ink mt-1 block whitespace-nowrap underline underline-offset-4">
-          Re-check
-        </span>
-      ) : null}
     </Link>
   );
 }
 
-function BranchView({
-  branch,
-  centred,
-}: {
-  branch: Branch;
-  centred?: boolean;
-}) {
-  return (
-    <div className="mb-4">
-      {branch.name ? (
-        <h3
-          className={`label-caps mb-3 font-normal ${centred ? "mx-auto max-w-[18rem] text-center" : ""}`}
-        >
-          {branch.name}
-        </h3>
-      ) : null}
-      {branch.name && centred ? (
-        <span
-          aria-hidden="true"
-          className="bg-line mx-auto mb-0 block h-6 w-px"
-        />
-      ) : null}
-      <div className="overflow-x-auto pb-2">
-        <ul className="tree">
-          <NodeView node={branch.root} />
-        </ul>
-      </div>
-    </div>
-  );
-}
-
 /** What hangs from a dot's parent: the dot, or the group that starts at it. */
-function NodeView({ node }: { node: Node }) {
+function TreeNode({ node, root = false }: { node: Node; root?: boolean }) {
   if (node.inside) {
     return (
       <li>
-        <BranchView branch={node.inside} centred />
+        <Group branch={node.inside} nested />
       </li>
     );
   }
   return (
     <li>
-      {node.tile ? (
-        <TileCard tile={node.tile} />
-      ) : (
-        <Link className="ghost" href={`/${node.id}`}>
-          <span className="label-caps block">Also here</span>
-          {node.ref.title}
-        </Link>
-      )}
-      {node.also.length > 0 && (
-        <p className="label text-mid mt-2 max-w-[13.5rem]">
-          also continues{" "}
-          {node.also.map((to, at) => (
-            <span key={to.id}>
-              {at > 0 && ", "}
-              <RefLink to={to} />
-            </span>
-          ))}
-        </p>
-      )}
+      <Stack node={node} root={root} />
       {node.children.length > 0 && (
         <ul data-column={node.column || undefined}>
           {node.children.map((child) => (
-            <NodeView key={child.id} node={child} />
+            <TreeNode key={child.id} node={child} />
           ))}
         </ul>
       )}
@@ -107,115 +90,116 @@ function NodeView({ node }: { node: Node }) {
   );
 }
 
-interface RowOf {
-  depth: number;
-  name?: string;
-  node?: Node;
-}
-
-/** A branch as rows, depth first: a group inside it follows, under its name. */
-function rows(branch: Branch, depth = 0): RowOf[] {
-  const out: RowOf[] = [];
-  const walk = (node: Node, level: number) => {
-    if (node.inside) {
-      out.push({ depth: level + 1, name: node.inside.name });
-      out.push(...rows(node.inside, level + 1));
-      return;
-    }
-    out.push({ depth: level, node });
-    for (const child of node.children) {
-      walk(child, level);
-    }
-  };
-  walk(branch.root, depth);
-  return out;
-}
-
-function Row({ node }: { node: Node }) {
-  const { tile } = node;
-  if (!tile) {
-    return (
-      <p className="text-soft py-2 text-[16px]">
-        {node.ref.title}{" "}
-        <span className="label-caps">· shown in another line</span>
-      </p>
-    );
-  }
+/** A group: its name, if it has one, over a tree of what continues what. */
+function Group({ branch, nested }: { branch: Branch; nested?: boolean }) {
+  const Heading = nested ? "h3" : "h2";
   return (
-    <details className="border-rule border-t py-2">
-      <summary className="grid cursor-pointer grid-cols-[minmax(0,12rem)_1fr] items-center gap-4 max-sm:grid-cols-1">
-        <span className="text-[16px] leading-[1.25]">
-          {tile.title}
-          {tile.finding ? (
-            <span className="label ml-2 whitespace-nowrap underline underline-offset-4">
-              Re-check
-            </span>
-          ) : null}
-        </span>
-        <span aria-hidden="true" className="relative block h-5">
-          <span
-            className="bg-ink absolute top-1/2 block h-px"
-            style={{
-              left: `${tile.life.from}%`,
-              width: `${Math.max(tile.life.to - tile.life.from, 0.3)}%`,
-            }}
-          />
-          {tile.life.ticks.map((at, i) => (
-            <span
-              className="bg-ink absolute top-1 block h-3 w-px"
-              key={`${tile.moments[i]?.sha}`}
-              style={{ left: `${at}%` }}
-            />
-          ))}
-        </span>
-      </summary>
-      <ol className="m-0 mt-3 list-none pl-0">
-        {tile.moments.map(({ day, reason, sha }) => (
-          <li className="py-1 text-[16px]" key={sha}>
-            <Link
-              className="label text-mid hover:text-ink"
-              href={`/-/moment/${sha}`}
-            >
-              {day}
-            </Link>{" "}
-            <span className="italic">{reason}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-2 text-[16px]">
-        <Link
-          className="decoration-line underline underline-offset-4"
-          href={`/${tile.id}`}
-        >
-          Read it
-        </Link>
-      </p>
-    </details>
+    <section
+      className={cx("inv", nested && "sub")}
+      id={branch.name ? `q-${branch.root.id}` : undefined}
+    >
+      {branch.name ? <Heading className="ask">{branch.name}</Heading> : null}
+      <div className="treewrap">
+        <ul className="tree">
+          <TreeNode node={branch.root} root />
+        </ul>
+      </div>
+    </section>
   );
 }
 
-function Timeline({ home }: { home: Home }) {
+function Alone({ tiles }: { tiles: Tile[] }) {
+  if (tiles.length === 0) {
+    return null;
+  }
   return (
-    <div>
-      {home.groups.map((group) => (
-        <section className="mb-10" key={group.root.id}>
-          {group.name ? (
-            <h3 className="label-caps mb-3 font-normal">{group.name}</h3>
-          ) : null}
-          {rows(group).map(({ depth, name, node }) => (
-            <div
-              key={node?.id ?? `name:${name}`}
-              style={{ paddingLeft: `${depth * 24}px` }}
-            >
-              {node ? (
-                <Row node={node} />
-              ) : (
-                <h4 className="label-caps mt-6 mb-2 font-normal">{name}</h4>
-              )}
-            </div>
+    <section className="inv">
+      <h2 className="ask none">On their own</h2>
+      <div className="cluster">
+        {tiles.map((tile) => (
+          <Stack
+            key={tile.id}
+            node={{
+              also: [],
+              children: [],
+              column: false,
+              id: tile.id,
+              ref: { id: tile.id, title: tile.title },
+              tile,
+            }}
+            root
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ViewChoice({
+  checked,
+  id,
+  label,
+}: {
+  checked?: boolean;
+  id: string;
+  label: ReactNode;
+}) {
+  return (
+    <span>
+      <input
+        className="peer sr-only"
+        defaultChecked={checked}
+        id={`view-${id}`}
+        name="view"
+        type="radio"
+      />
+      <label htmlFor={`view-${id}`}>{label}</label>
+    </span>
+  );
+}
+
+/**
+ * The groups of dots (ARCHITECTURE.md §13.2). The switch is two radio buttons,
+ * so it needs no script and is reached from the keyboard; it changes which
+ * drawing shows and nothing else.
+ */
+function Groups({ home }: { home: Home }) {
+  if (home.groups.length === 0 && home.single.length === 0) {
+    return null;
+  }
+  return (
+    <div className="views">
+      <fieldset className="switch label">
+        <legend className="sr-only">How the groups are drawn</legend>
+        <ViewChoice checked id="stacks" label="stacks" />
+        <ViewChoice id="timeline" label="timeline" />
+      </fieldset>
+      <p className="summary">
+        {home.dots} {home.dots === 1 ? "idea" : "ideas"}
+        {home.investigations > 0 &&
+          ` · ${home.investigations} ${home.investigations === 1 ? "investigation" : "investigations"}`}
+        {home.attention > 0 && (
+          <>
+            {" · "}
+            <input className="peer sr-only" id="spot" type="checkbox" />
+            <label className="spot" htmlFor="spot">
+              {home.attention} to re-check
+            </label>
+          </>
+        )}
+      </p>
+      <div className="view-stacks">
+        <div className="field">
+          <FieldLights kin={home.kin} />
+          {home.groups.map((group) => (
+            <Group branch={group} key={group.root.id} />
           ))}
-        </section>
-      ))}
+          <Alone tiles={home.single} />
+        </div>
+      </div>
+      <div className="view-timeline">
+        <Lines lines={home.lines} />
+      </div>
     </div>
   );
 }
@@ -226,15 +210,15 @@ function Featured({ home }: { home: Home }) {
     return null;
   }
   return (
-    <section aria-labelledby="latest" className="mt-12">
-      <h2 className="label-caps mb-3 font-normal" id="latest">
+    <section aria-labelledby="latest" className="below">
+      <h2 className="label-caps" id="latest">
         The latest revision
       </h2>
-      <p className="label-caps text-mid">
+      <p className="label-caps text-mid mt-3">
         {featured.day} · {MOMENTS[featured.type]}
       </p>
       {featured.reason ? (
-        <p className="mt-2 max-w-[38rem] text-[26px] leading-[1.25] italic">
+        <p className="mt-2 max-w-[38rem] text-[22px] leading-[1.3] italic">
           {featured.reason}
         </p>
       ) : null}
@@ -264,12 +248,15 @@ function Featured({ home }: { home: Home }) {
 }
 
 function Recent({ home }: { home: Home }) {
+  if (home.recent.length === 0) {
+    return null;
+  }
   return (
-    <section aria-labelledby="recent" className="mt-16">
-      <h2 className="label-caps mb-3 font-normal" id="recent">
+    <section aria-labelledby="recent" className="below">
+      <h2 className="label-caps" id="recent">
         Recent moments
       </h2>
-      <ol className="border-rule m-0 list-none border-b p-0">
+      <ol className="border-rule m-0 mt-3 list-none border-b p-0">
         {home.recent.map((moment) => (
           <li
             className="border-rule grid gap-1 border-t py-4 sm:grid-cols-[11rem_1fr] sm:gap-x-6"
@@ -301,109 +288,30 @@ function Recent({ home }: { home: Home }) {
         <Link className="text-mid hover:text-ink" href="/-/timeline">
           Every moment
         </Link>
+        <span className="text-mid"> · </span>
+        <a className="text-mid hover:text-ink" href="/feed.xml">
+          Feed
+        </a>
       </p>
     </section>
   );
 }
 
-function Groups({ home }: { home: Home }) {
-  const none = home.groups.length === 0 && home.single.length === 0;
-  if (none) {
-    return null;
-  }
-  return (
-    <section aria-labelledby="groups" className="views mt-16">
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <h2 className="label-caps font-normal" id="groups">
-          Lines of thought
-        </h2>
-        <fieldset className="label m-0 flex gap-5 border-0 p-0">
-          <legend className="sr-only">How the groups are drawn</legend>
-          <ViewChoice checked id="stacks" label="Stacks" />
-          <ViewChoice id="timeline" label="Timeline" />
-        </fieldset>
-      </div>
-      {home.attention > 0 && (
-        <p className="label text-mid mt-3">
-          {home.attention} {home.attention === 1 ? "dot has" : "dots have"} a
-          change to re-check in what {home.attention === 1 ? "it" : "they"} rely
-          on.
-        </p>
-      )}
-      <div className="view-stacks mt-8">
-        {home.groups.map((group) => (
-          <BranchView branch={group} key={group.root.id} />
-        ))}
-      </div>
-      <div className="view-timeline mt-8">
-        <Timeline home={home} />
-      </div>
-      {home.single.length > 0 && (
-        <div className="mt-10">
-          <h3 className="label-caps mb-4 font-normal">On their own</h3>
-          <div className="flex flex-wrap gap-x-6 gap-y-5">
-            {home.single.map((tile) => (
-              <TileCard key={tile.id} tile={tile} />
-            ))}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function ViewChoice({
-  checked,
-  id,
-  label,
-}: {
-  checked?: boolean;
-  id: string;
-  label: ReactNode;
-}) {
-  return (
-    <span>
-      <input
-        className="peer sr-only"
-        defaultChecked={checked}
-        id={`view-${id}`}
-        name="view"
-        type="radio"
-      />
-      <label
-        className="text-mid peer-checked:text-ink cursor-pointer underline-offset-4 peer-checked:underline"
-        htmlFor={`view-${id}`}
-      >
-        {label}
-      </label>
-    </span>
-  );
-}
-
-/** The homepage: the latest revision, the groups of dots, the recent moments. */
+/** The homepage: the groups of dots, then the latest revision and the recent moments. */
 export function HomeView({ home }: { home: Home }) {
   const empty =
     home.groups.length === 0 && home.single.length === 0 && !home.featured;
   return (
-    <main className={PAGE}>
-      <header>
-        <h1 className="text-[38px] leading-[1.1] max-sm:text-[30px]">[dot]</h1>
-        <p className="label text-mid mt-4">
-          <Link className="hover:text-ink" href="/-/timeline">
-            Timeline
-          </Link>{" "}
-          ·{" "}
-          <a className="hover:text-ink" href="/feed.xml">
-            Feed
-          </a>
-        </p>
-      </header>
+    <main className="page">
+      <SiteHeader tagline="Things I think, and how they change." />
       {empty ? (
-        <p className="text-mid mt-12">Nothing has been written yet.</p>
+        <p className="text-mid mt-12 text-center">
+          Nothing has been written yet.
+        </p>
       ) : null}
-      <Featured home={home} />
       <Groups home={home} />
-      {home.recent.length > 0 && <Recent home={home} />}
+      <Featured home={home} />
+      <Recent home={home} />
     </main>
   );
 }

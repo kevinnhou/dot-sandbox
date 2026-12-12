@@ -6,6 +6,7 @@ import { compile } from "@/lib/content/compile";
 import { frontmatter } from "@/lib/content/frontmatter";
 import { dotPageOf } from "@/lib/site/dot-page";
 import { site } from "@/lib/site/source";
+import { stageOf } from "@/lib/site/stage";
 import { components } from "@/mdx/components";
 
 // Every page is prerendered from what the build exported, so an address that
@@ -46,7 +47,11 @@ export default async function DotPage({ params }: PageProps<"/[id]">) {
     notFound();
   }
   return (
-    <DotView dot={dot}>
+    <DotView
+      dot={dot}
+      id={entry.id}
+      stage={await stageOf(site(), entry.id, dot)}
+    >
       <Content components={{ ...headings, ...components }} />
     </DotView>
   );

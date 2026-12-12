@@ -14,7 +14,7 @@ const dot = (title: string, extra: string, body = "Words.") =>
 
 /** A branch as nested lists of ids, with an id in brackets where it is not drawn in full. */
 function shape(node: Node): unknown {
-  const name = node.tile ? node.id : `[${node.id}]`;
+  const name = node.elsewhere ? `[${node.id}]` : node.id;
   if (node.inside) {
     return { [node.inside.name ?? ""]: shape(node.inside.root) };
   }
@@ -26,7 +26,7 @@ function shape(node: Node): unknown {
 const drawn = (branch: Branch): string[] => {
   const ids: string[] = [];
   const walk = (node: Node) => {
-    if (node.tile) {
+    if (!node.elsewhere) {
       ids.push(node.id);
     }
     if (node.inside) {
@@ -97,12 +97,12 @@ describe("the homepage", () => {
     const u = home.groups[1]?.root.children[0];
     expect(u?.id).toBe("u");
     expect(u?.also.map((ref) => ref.id)).toEqual(["s"]);
-    expect(u?.tile?.title).toBe("U");
+    expect(u?.tile.title).toBe("U");
     // s, t and u continue r, which was revised after them.
     expect(home.attention).toBeGreaterThan(0);
-    expect(u?.tile?.finding).toBe(true);
-    expect(home.groups[0]?.root.tile?.versions).toBe(2);
-    expect(home.groups[0]?.root.tile?.finding).toBe(false);
+    expect(u?.tile.finding).toBeDefined();
+    expect(home.groups[0]?.root.tile.versions).toHaveLength(2);
+    expect(home.groups[0]?.root.tile.finding).toBeUndefined();
   });
 
   test("shows the latest revision, and the recent moments newest first", async () => {

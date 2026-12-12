@@ -1,8 +1,8 @@
 // The look (ARCHITECTURE.md §13.6): the colours the table names are the ones
 // the stylesheet sets, every colour that text is set in reads on white at 4.5:1
-// or better, and no page of ours sends script to the browser.
+// or better.
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT } from "../helpers/repo";
 
@@ -13,8 +13,6 @@ const TOKEN = /--(?<name>[a-z]+): (?<value>#[0-9a-f]{3,6});/gu;
 const ROW = /^\| (?<name>[A-Z][a-z]+) \| `(?<value>#[0-9a-f]{3,6})` \|/gmu;
 
 const SHORT = /^#(?<r>.)(?<g>.)(?<b>.)$/u;
-const SOURCE = /\.tsx?$/u;
-const CLIENT = /^["']use client["']/mu;
 
 /** `#fff` as `#ffffff`, so that one colour is spelt one way. */
 const full = (hex = "") =>
@@ -69,20 +67,5 @@ describe("the colours", () => {
       const ratio = contrast(css[name] ?? "", css.ground ?? "");
       expect([name, ratio >= 4.5]).toEqual([name, true]);
     }
-  });
-});
-
-describe("script", () => {
-  test("is never ours: no component runs in the browser", () => {
-    const files = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-        entry.isDirectory()
-          ? files(join(dir, entry.name))
-          : [join(dir, entry.name)]
-      );
-    const clients = files(join(PROJECT, "src")).filter(
-      (file) => SOURCE.test(file) && CLIENT.test(readFileSync(file, "utf8"))
-    );
-    expect(clients).toEqual([]);
   });
 });

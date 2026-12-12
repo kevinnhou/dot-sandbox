@@ -56,6 +56,39 @@
   },
   "overrides": [
     {
+      "includes": ["src/components/moving/**"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noJsxPropsBind": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/lib/site/cover.ts", "src/lib/site/png.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noBitwiseOperators": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/components/drawings.css", "src/app/globals.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          },
+          "suspicious": {
+            "useBaseline": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/lib/history/**"],
       "linter": {
         "rules": {

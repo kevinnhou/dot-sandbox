@@ -3,6 +3,7 @@ import type { Entry, MomentPage, Month } from "@/lib/site/moment-pages";
 import { Attention, Changes, MOMENTS } from "./change";
 import { WordDiff } from "./diff";
 import { RefLink } from "./ref";
+import { SiteHeader } from "./site-header";
 
 const MONTHS = [
   "January",
@@ -22,8 +23,6 @@ const MONTHS = [
 /** `2026-03` as "March 2026", from the text alone: no date is worked out. */
 const monthName = (month: string) =>
   `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
-
-const PAGE = "mx-auto w-full max-w-[1120px] px-[var(--gutter)] py-14";
 
 function Dots({ dots }: { dots: Entry["dots"] }) {
   return dots.map((to, at) => (
@@ -63,13 +62,16 @@ function Row({ moment }: { moment: Entry }) {
 /** Every moment, newest first, a month at a time. */
 export function TimelineView({ months }: { months: Month[] }) {
   return (
-    <main className={PAGE}>
-      <h1 className="text-[38px] leading-[1.1] max-sm:text-[30px]">Timeline</h1>
+    <main className="page">
+      <SiteHeader aside={<Link href="/">← all ideas</Link>} />
+      <h1 className="mt-10 text-[38px] leading-[1.1] max-sm:text-[30px]">
+        Timeline
+      </h1>
       {months.length === 0 && (
         <p className="text-mid mt-8">Nothing has changed yet.</p>
       )}
       {months.map(({ month, moments }) => (
-        <section aria-labelledby={`m-${month}`} className="mt-14" key={month}>
+        <section aria-labelledby={`m-${month}`} className="below" key={month}>
           <h2 className="label-caps mb-3 font-normal" id={`m-${month}`}>
             {monthName(month)}
           </h2>
@@ -87,8 +89,9 @@ export function TimelineView({ months }: { months: Month[] }) {
 /** One moment: its reason, and what it did to each dot it touched. */
 export function MomentView({ moment }: { moment: MomentPage }) {
   return (
-    <main className={PAGE}>
-      <p className="label-caps text-mid">
+    <main className="page">
+      <SiteHeader aside={<Link href="/">← all ideas</Link>} />
+      <p className="label-caps text-mid mt-10">
         <Link className="hover:text-ink" href="/-/timeline">
           Timeline
         </Link>{" "}
@@ -99,7 +102,7 @@ export function MomentView({ moment }: { moment: MomentPage }) {
       </h1>
       <Attention moment={moment} />
       {moment.dots.length > 0 && (
-        <section aria-labelledby="dots" className="mt-14">
+        <section aria-labelledby="dots" className="below">
           <h2 className="label-caps mb-3 font-normal" id="dots">
             Dots
           </h2>

@@ -1,9 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { DotPage, Ref, Version } from "@/lib/site/dot-page";
+import { OPENING } from "@/lib/site/pile";
+import { pictureOf } from "@/lib/site/png";
+import type { Stage as StageData } from "@/lib/site/stage";
+import { wordsAfter } from "@/lib/site/versions";
 import { Attention, Changes, MOMENTS } from "./change";
 import { WordDiff } from "./diff";
+import { Stage } from "./moving/stage";
 import { RefLink } from "./ref";
+import { SiteHeader } from "./site-header";
 
 const KINDS = { note: "Note", question: "Question", thought: "Thought" };
 function List({ items }: { items: ReactNode[] }) {
@@ -33,94 +39,6 @@ function Related({ label, items }: { label: string; items: ReactNode[] }) {
 
 const refs = (list: Ref[]) => list.map((to) => <RefLink key={to.id} to={to} />);
 
-function Facts({ dot }: { dot: DotPage }) {
-  const facts = [
-    `Born ${dot.born}`,
-    ...(dot.revisited ? [`Last revisited ${dot.revisited}`] : []),
-    ...(dot.confidence === undefined ? [] : [`Confidence ${dot.confidence}%`]),
-  ];
-  return (
-    <p className="label text-faint mt-5">
-      {facts.map((fact, at) => (
-        <span key={fact}>
-          {at > 0 && " · "}
-          {fact}
-        </span>
-      ))}
-    </p>
-  );
-}
-
-function Header({ dot }: { dot: DotPage }) {
-  const abandoned = dot.status === "abandoned";
-  return (
-    <header className="pb-8">
-      <p className="label-caps text-mid">
-        {KINDS[dot.kind]} ·{" "}
-        {abandoned ? (
-          <strong className="border-ink text-ink border px-1.5 py-0.5 font-medium">
-            Abandoned
-          </strong>
-        ) : (
-          dot.status
-        )}
-      </p>
-      <h1 className="mt-3 text-[38px] leading-[1.1] max-sm:text-[30px]">
-        {dot.title}
-      </h1>
-      <Facts dot={dot} />
-      {dot.source ? (
-        <p className="text-mid mt-3 text-[16px]">
-          From{" "}
-          {dot.source.url ? (
-            <a
-              className="decoration-line hover:decoration-ink underline underline-offset-4"
-              href={dot.source.url}
-            >
-              {dot.source.title}
-            </a>
-          ) : (
-            dot.source.title
-          )}
-        </p>
-      ) : null}
-      {dot.starts ? (
-        <p className="text-mid mt-4 text-[16px]">
-          Starts the investigation “{dot.starts}”
-        </p>
-      ) : null}
-      {dot.investigations.map(({ name, start }) => (
-        <p className="text-mid mt-1 text-[16px]" key={`${start.id}:${name}`}>
-          In the investigation “{name}”, which starts at <RefLink to={start} />
-        </p>
-      ))}
-    </header>
-  );
-}
-
-/** A quiet note for each thing this dot relies on that has changed since (§8.6). */
-function Indicators({ dot }: { dot: DotPage }) {
-  if (dot.indicators.length === 0) {
-    return null;
-  }
-  return (
-    <aside
-      aria-label="What this relies on has changed"
-      className="border-line mb-8 border-l pl-4"
-    >
-      {dot.indicators.map(({ day, target, type, withdrawn }) => (
-        <p className="label text-mid py-0.5" key={`${type}:${target.id}`}>
-          {type === "continues" ? "Continues" : "Assumes"}{" "}
-          <RefLink to={target} />,{" "}
-          {withdrawn
-            ? "which has been abandoned"
-            : `which has changed since ${day}`}
-        </p>
-      ))}
-    </aside>
-  );
-}
-
 function Relations({ dot }: { dot: DotPage }) {
   const given = (list: DotPage["continues"]) =>
     list.map((relation) => (
@@ -146,7 +64,7 @@ function Relations({ dot }: { dot: DotPage }) {
     return null;
   }
   return (
-    <section aria-labelledby="relations" className="mt-14">
+    <section aria-labelledby="relations" className="below">
       <h2 className="label-caps mb-3 font-normal" id="relations">
         Relationships
       </h2>
@@ -206,7 +124,7 @@ function Moment({ version }: { version: Version }) {
 
 function History({ dot }: { dot: DotPage }) {
   return (
-    <section aria-labelledby="history" className="mt-14">
+    <section aria-labelledby="history" className="below">
       <h2 className="label-caps mb-3 font-normal" id="history">
         History
       </h2>
@@ -219,21 +137,155 @@ function History({ dot }: { dot: DotPage }) {
   );
 }
 
-/** A dot's page: the writing, then what surrounds it and how it came to be. */
+/** What is said above the title: its kind and status, its investigations, what it continues and what continues it. */
+function Above({ dot, id }: { dot: DotPage; id: string }) {
+  const abandoned = dot.status === "abandoned";
+  const stale = dot.indicators.filter(({ type }) => type === "continues");
+  const kin = [
+    dot.continues.length > 0 && (
+      <span key="from">
+        continues{" "}
+        {dot.continues.map((to, at) => (
+          <span key={to.id}>
+            {at > 0 && ", "}
+            <RefLink to={to} />
+          </span>
+        ))}
+      </span>
+    ),
+    dot.continuedBy.length > 0 && (
+      <span key="by">
+        continued by{" "}
+        {dot.continuedBy.map((to, at) => (
+          <span key={to.id}>
+            {at > 0 && ", "}
+            <RefLink to={to} />
+          </span>
+        ))}
+      </span>
+    ),
+    ...stale.map(({ target, withdrawn }) => (
+      <b key={`stale-${target.id}`}>
+        {target.title ?? target.id} has{" "}
+        {withdrawn ? "been abandoned" : "changed"} since this idea continued it
+      </b>
+    )),
+  ].filter(Boolean);
+  return (
+    <>
+      <p className="label-caps kind">
+        {KINDS[dot.kind]} ·{" "}
+        {abandoned ? <strong>Abandoned</strong> : dot.status}
+      </p>
+      {(dot.starts || dot.investigations.length > 0) && (
+        <p className="partof">
+          {dot.starts ? (
+            <Link href={`/#q-${id}`}>
+              <span>asks</span> {dot.starts}
+            </Link>
+          ) : null}
+          {dot.investigations.map(({ name, start }) => (
+            <Link href={`/#q-${start.id}`} key={`${start.id}:${name}`}>
+              <span>part of</span> {name}
+            </Link>
+          ))}
+        </p>
+      )}
+      {kin.length > 0 && (
+        <p className="kin">
+          {kin.map((part, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list, drawn once
+            <span key={at}>
+              {at > 0 && " · "}
+              {part}
+            </span>
+          ))}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Under({ dot }: { dot: DotPage }) {
+  if (!dot.source) {
+    return null;
+  }
+  return (
+    <p className="source">
+      From{" "}
+      {dot.source.url ? (
+        <a href={dot.source.url}>{dot.source.title}</a>
+      ) : (
+        dot.source.title
+      )}
+    </p>
+  );
+}
+
+/** What else a moment did, drawn under its reason on the stage. */
+function Extras({ version }: { version: Version }) {
+  return (
+    <div className="extras">
+      <Changes version={version} />
+      <Attention moment={version} />
+      {version.with.length > 0 && (
+        <p>
+          Changed together with{" "}
+          {version.with.map((to, at) => (
+            <span key={to.id}>
+              {at > 0 && ", "}
+              <RefLink to={to} />
+            </span>
+          ))}
+        </p>
+      )}
+      <p className="label">
+        <Link href={`/-/moment/${version.sha}`}>The whole moment</Link>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A dot's page: its versions as a pile with the writing beside it, the dots
+ * around it, and under them the whole record in plain lists.
+ */
 export function DotView({
   children,
   dot,
+  id,
+  stage,
 }: {
   children: ReactNode;
   dot: DotPage;
+  id: string;
+  stage: StageData;
 }) {
+  const byMoment = new Map(dot.history.map((v) => [v.sha, v]));
   return (
-    <main className="mx-auto w-full max-w-[1120px] px-[var(--gutter)] py-14">
-      <article>
-        <Header dot={dot} />
-        <Indicators dot={dot} />
-        <div className="writing max-w-[38rem]">{children}</div>
-      </article>
+    <main className="page wide">
+      <SiteHeader aside={<Link href="/">← all ideas</Link>} />
+      <Stage
+        above={<Above dot={dot} id={id} />}
+        born={dot.born}
+        covers={stage.versions.map((v) =>
+          pictureOf(id, wordsAfter(v.parts), OPENING, v.abandoned)
+        )}
+        extras={stage.versions.map((v) => {
+          const version = byMoment.get(v.sha);
+          return version ? <Extras key={v.sha} version={version} /> : null;
+        })}
+        id={id}
+        links={stage.links.map(({ text, ...link }) => ({
+          ...link,
+          cover: pictureOf(link.id, text, 34, link.abandoned),
+        }))}
+        title={dot.title}
+        under={<Under dot={dot} />}
+        versions={stage.versions}
+      >
+        {children}
+      </Stage>
       <Relations dot={dot} />
       <History dot={dot} />
     </main>
