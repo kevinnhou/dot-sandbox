@@ -1,22 +1,46 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const geistSans = Geist({
-  subsets: ["latin"],
-  variable: "--font-geist-sans",
+// Both families are served from this repository, so no build fetches a font
+// (ARCHITECTURE.md §13.6). Their licences sit beside the files.
+const serif = localFont({
+  display: "swap",
+  src: [
+    {
+      path: "../fonts/newsreader-latin-400-normal.woff2",
+      style: "normal",
+      weight: "400",
+    },
+    {
+      path: "../fonts/newsreader-latin-400-italic.woff2",
+      style: "italic",
+      weight: "400",
+    },
+  ],
+  variable: "--font-newsreader",
 });
 
-const geistMono = Geist_Mono({
-  subsets: ["latin"],
+const mono = localFont({
+  display: "swap",
+  src: [
+    {
+      path: "../fonts/geist-mono-latin-400-normal.woff2",
+      style: "normal",
+      weight: "400",
+    },
+    {
+      path: "../fonts/geist-mono-latin-500-normal.woff2",
+      style: "normal",
+      weight: "500",
+    },
+  ],
   variable: "--font-geist-mono",
 });
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html className={`${geistSans.variable} ${geistMono.variable}`} lang="en">
-      <body className="bg-background text-foreground min-h-svh font-sans antialiased">
-        {children}
-      </body>
+    <html className={`${serif.variable} ${mono.variable}`} lang="en">
+      <body>{children}</body>
     </html>
   );
 }

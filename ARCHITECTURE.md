@@ -1117,7 +1117,7 @@ Decided 2026-12-12, from the mock-ups the author reacted to (all kept in `~/Docu
 | Faint | `#a3a3a3` | Captions, dates, what is quiet |
 | Rule | `#e4e4e4` | Separators |
 
-Type is two families served from the repository, so no build fetches them: Newsreader (400 and italic 400) for writing, titles and captions, and Geist Mono (400, 500) for labels, dates and controls. Mono labels are 12px with 0.02em tracking, the small caps kind at 10.5px with 0.08em. Titles of dots in a group are 17px serif (15px at phone width), an investigation's name 27px (19px when nested, 20px at phone width) and a dot page's title 38px. Lines are 1px. The page is at most 1120px wide, with a gutter of at least 20px, and a stack in a group's tree is 176px wide (100px at phone width). Motion is reserved for what shows a dot changing, and is off under `prefers-reduced-motion`.
+Type is two families served from the repository (`src/fonts/`, latin only, beside their licences), so no build fetches them: Newsreader (400 and italic 400) for writing, titles and captions, and Geist Mono (400, 500) for labels, dates and controls. Mono labels are 12px with 0.02em tracking, the small caps kind at 10.5px with 0.08em. Titles of dots in a group are 17px serif (15px at phone width), an investigation's name 27px (19px when nested, 20px at phone width) and a dot page's title 38px. Lines are 1px. The page is at most 1120px wide, with a gutter of at least 20px, and a stack in a group's tree is 176px wide (100px at phone width). Motion is reserved for what shows a dot changing, and is off under `prefers-reduced-motion`.
 
 ## 14. Engine and compilation
 
