@@ -109,6 +109,14 @@ export interface Reader {
   index: () => Promise<Index>;
 }
 
+/** A value of a field as a line says it. */
+export function show(value: Json | undefined): string {
+  if (value === undefined) {
+    return "none";
+  }
+  return typeof value === "string" ? `“${value}”` : JSON.stringify(value);
+}
+
 const text = (value: Json | undefined) =>
   typeof value === "string" ? value : "";
 

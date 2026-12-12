@@ -416,7 +416,7 @@ Investigations (ARCHITECTURE.md §4.2) are in the first release because the home
 **Step 8.3: Homepage and feed**
 
 - [ ] The homepage: the latest revision, then the groups and the dots in none, then recent moments. Read the groups and their dots' order from `src/lib/content/groups.ts`, order the groups by their latest change and draw them as stacks and as a timeline (§13.2), with findings shown as on every surface (§8.6). Decide the featured-revision wording and what shows before any revision or group exists.
-- [ ] `/feed.xml`. Decide the item limit (§13.5).
+- [x] `/feed.xml` (2026-12-12): the latest 50 moments (`FEED_LIMIT`, not final), each with the moment's SHA as its id, its page as the link, the commit time as its date, a title with the dots' titles at `HEAD` (a dot off the site is its id), and the reason, field changes and words that changed as escaped HTML. Written once at build (`force-static`); its links are whole, from `DOT_SITE_URL`, else Vercel's production address, else `http://localhost:3000`, so **set `DOT_SITE_URL` in Vercel before go-live**. Every page names it in `<head>` (`alternates`), and page titles read `<title> · [dot]`. Read back as XML on the sandbox: 50 items. Not yet tried in a feed reader (see "Done when").
 
 Throughout, MDX components are added only when a dot needs one, each committed before the dots that use it.
 

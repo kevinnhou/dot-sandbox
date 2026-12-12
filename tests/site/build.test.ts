@@ -23,6 +23,7 @@ const NOT_DOTS = new Set([
   "/_global-error",
   "/_not-found",
   "/favicon.ico",
+  "/feed.xml",
 ]);
 
 const thought = (title: string, body: string, extra = "") =>
@@ -68,7 +69,8 @@ describe("the build", () => {
       // The page's title is its one h1, so the body's own heading sits below it.
       expect(page.match(ANY_H1)).toHaveLength(1);
       expect(page).toMatch(H2_TOP);
-      expect(page).toContain("<title>Dot A</title>");
+      expect(page).toContain("<title>Dot A · [dot]</title>");
+      expect(page).toContain('type="application/rss+xml"');
       expect(readFileSync(app(repo, "c.html"), "utf8")).toMatch(H1_DOT_C);
       // A relative address becomes the one the file is served at.
       expect(readFileSync(app(repo, "b.html"), "utf8")).toContain(
@@ -93,6 +95,10 @@ describe("the build", () => {
           (route) => !(NOT_DOTS.has(route) || route.startsWith("/-/"))
         )
       ).toEqual(["/a", "/b", "/b/pic.svg", "/c"]);
+      // The feed is written once, and a page says where it is.
+      expect(readFileSync(app(repo, "feed.xml.body"), "utf8")).toContain(
+        "<rss"
+      );
       // The timeline, and a page for the one moment, which are under `/-/`.
       const moment = repo.sha("HEAD");
       expect(readFileSync(app(repo, "-/timeline.html"), "utf8")).toContain(

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -36,6 +37,11 @@ const mono = localFont({
   ],
   variable: "--font-geist-mono",
 });
+
+export const metadata: Metadata = {
+  alternates: { types: { "application/rss+xml": "/feed.xml" } },
+  title: { default: "[dot]", template: "%s · [dot]" },
+};
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

@@ -1,19 +1,11 @@
-import type { Json } from "@/lib/history/parse";
 import type { Change, Occasion } from "@/lib/site/dot-page";
+import { show } from "@/lib/site/dot-page";
 import { RefLink } from "./ref";
 
 const ASSETS = { add: "added", del: "removed", mod: "changed" };
 
 /** What a kind of moment is called. */
 export const MOMENTS = { dot: "New", revise: "Revised", revisit: "Revisited" };
-
-/** A value of a field as a line shows it. */
-function show(value: Json | undefined): string {
-  if (value === undefined) {
-    return "none";
-  }
-  return typeof value === "string" ? `“${value}”` : JSON.stringify(value);
-}
 
 export function Changes({ version }: { version: Change }) {
   const lines = [
