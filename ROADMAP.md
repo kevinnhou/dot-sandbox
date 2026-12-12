@@ -423,12 +423,12 @@ Throughout, MDX components are added only when a dot needs one, each committed b
 
 Done when:
 
-- [ ] Every route in §13.1 except search exists.
-- [ ] The feed works in a feed reader.
-- [ ] A build test shows each group on the homepage with exactly its dots, named or not, in the order of §13.2, the same in both drawings.
-- [ ] Every page type is checked at 375 and 1280 pixels wide, with no sideways scrolling.
-- [ ] Keyboard navigation works, text contrast is readable and headings are in order.
-- [ ] No page sends JavaScript to the browser unless it needs to.
+- [x] Every route in §13.1 except search exists (2026-12-12).
+- [ ] The feed works in a feed reader. It reads back as XML with 50 items on the sandbox, and has the channel and item parts RSS 2.0 asks for, but no reader has opened it: subscribe to the deployed `/feed.xml` once and note here what the reader shows. `DOT_SITE_URL` must be set in Vercel first.
+- [x] A build test shows each group on the homepage with exactly its dots, named or not, in the order of §13.2, the same in both drawings (`tests/site/build.test.ts`; the model's own order is in `tests/site/home.test.ts`).
+- [x] Every page type is checked at 375 and 1280 pixels wide, with no sideways scrolling (2026-12-12: the homepage, a dot, the timeline and a moment; the 404 is one short column). A tree wider than the screen scrolls inside itself.
+- [x] Keyboard navigation works, text contrast is readable and headings are in order (2026-12-12). Every control is native (a link, a `<summary>` or a radio button) so each is one tab stop in reading order, and the switch shows a ring on its label. Faint and Soft were too light for text (2.5:1 and 4.3:1) and are now `#767676` and `#6b6b6b` (4.5:1 and better; a test holds this). The default 404 followed the reader's dark setting; the site now has its own. Headings run `h1`, `h2`, then `h3` and below on every page. Checked by reading the markup, not with a screen reader.
+- [x] No page sends JavaScript to the browser unless it needs to (2026-12-12), with one thing to know: nothing of ours runs in the browser (no `"use client"`, and a test says so; the switch is CSS), but Next.js sends its own runtime, about 180 kB compressed, on every page, and the App Router has no way to switch that off. Going without it would mean leaving Next.js.
 
 ## Phase 9: Rehearsal
 
