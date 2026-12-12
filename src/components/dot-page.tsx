@@ -1,21 +1,11 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
-import type { Json } from "@/lib/history/parse";
 import type { DotPage, Ref, Version } from "@/lib/site/dot-page";
+import { Attention, Changes, MOMENTS } from "./change";
 import { WordDiff } from "./diff";
 import { RefLink } from "./ref";
 
 const KINDS = { note: "Note", question: "Question", thought: "Thought" };
-const ASSETS = { add: "added", del: "removed", mod: "changed" };
-const MOMENTS = { dot: "New", revise: "Revised", revisit: "Revisited" };
-
-/** A value of a field as a line shows it. */
-function show(value: Json | undefined): string {
-  if (value === undefined) {
-    return "none";
-  }
-  return typeof value === "string" ? `“${value}”` : JSON.stringify(value);
-}
-
 function List({ items }: { items: ReactNode[] }) {
   return (
     <ul className="m-0 list-none p-0">
@@ -169,26 +159,6 @@ function Relations({ dot }: { dot: DotPage }) {
   );
 }
 
-function Changes({ version }: { version: Version }) {
-  const lines = [
-    ...version.fields.map(
-      ({ from, name, to }) => `${name}: ${show(from)} → ${show(to)}`
-    ),
-    ...version.assets.map(({ op, path }) => `${ASSETS[op]} ${path}`),
-    ...(version.moved ? [`moved to ${version.moved.to}`] : []),
-  ];
-  if (lines.length === 0 || version.birth) {
-    return null;
-  }
-  return (
-    <ul className="label text-mid m-0 mt-2 list-none p-0">
-      {lines.map((line) => (
-        <li key={line}>{line}</li>
-      ))}
-    </ul>
-  );
-}
-
 function Moment({ version }: { version: Version }) {
   const anchor = `v-${version.sha.slice(0, 7)}`;
   return (
@@ -197,7 +167,10 @@ function Moment({ version }: { version: Version }) {
         <a className="hover:text-ink" href={`#${anchor}`}>
           {version.day}
         </a>{" "}
-        · {MOMENTS[version.type]}
+        · {MOMENTS[version.type]} ·{" "}
+        <Link className="hover:text-ink" href={`/-/moment/${version.sha}`}>
+          The whole moment
+        </Link>
       </p>
       {version.reason ? (
         <p className="mt-2 max-w-[38rem] whitespace-pre-line italic">
@@ -205,22 +178,7 @@ function Moment({ version }: { version: Version }) {
         </p>
       ) : null}
       <Changes version={version} />
-      {version.checked.length > 0 && (
-        <p className="text-mid mt-2 text-[16px]">
-          Looked again at{" "}
-          {version.checked.map((to, at) => (
-            <span key={to.id}>
-              {at > 0 && ", "}
-              <RefLink to={to} />
-            </span>
-          ))}
-        </p>
-      )}
-      {version.deferred.map(({ ref, until }) => (
-        <p className="text-mid mt-2 text-[16px]" key={ref.id}>
-          Put off looking again at <RefLink to={ref} /> until {until}
-        </p>
-      ))}
+      <Attention moment={version} />
       {version.with.length > 0 && (
         <p className="text-mid mt-2 text-[16px]">
           Changed together with{" "}

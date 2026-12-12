@@ -7,7 +7,7 @@ import type { EdgeType } from "@/lib/history/edges";
 import { readEdges } from "@/lib/history/edges";
 import type { History } from "@/lib/history/history";
 import type { Kind } from "@/lib/history/message";
-import type { Diff, Id } from "@/lib/history/moments";
+import type { Diff, Id, Moment } from "@/lib/history/moments";
 import type { Json, JsonObject } from "@/lib/history/parse";
 import { byCodeUnits } from "@/lib/history/wellformed";
 import type { Index } from "./content";
@@ -43,24 +43,32 @@ export interface FieldChange {
   to?: Json;
 }
 
-/** One moment in this dot's history, as it touched this dot. */
-export interface Version {
+/** What one moment did to one dot. */
+export interface Change {
   assets: { op: "add" | "del" | "mod"; path: string }[];
   /** The dot began in this moment. */
   birth: boolean;
-  /** The dots a revisit looked at again, with its reason. */
-  checked: Ref[];
-  day: string;
-  /** Dots whose review was put off, and until when. */
-  deferred: { ref: Ref; until: string }[];
   /** The words that changed; absent where none did, and for a birth. */
   diff?: Diff;
   fields: FieldChange[];
   /** The path it moved from and to, if it moved. */
   moved?: { from: string; to: string };
+}
+
+/** The part of a moment that is the same whichever dot it is seen from. */
+export interface Occasion {
+  /** The dots a revisit looked at again. */
+  checked: Ref[];
+  day: string;
+  /** Dots whose review was put off, and until when. */
+  deferred: { ref: Ref; until: string }[];
   reason: string | null;
   sha: string;
   type: Kind;
+}
+
+/** One moment in this dot's history, as it touched this dot. */
+export interface Version extends Change, Occasion {
   /** Other dots this moment changed together with it. */
   with: Ref[];
 }
@@ -104,6 +112,62 @@ export interface Reader {
 const text = (value: Json | undefined) =>
   typeof value === "string" ? value : "";
 
+/** A dot as a page names it: titled where the site has it, otherwise by id. */
+export function refsOf(index: Index) {
+  return (id: Id): Ref => ({
+    id,
+    title: Object.hasOwn(index.dots, id)
+      ? text(index.dots[id]?.frontmatter.title)
+      : null,
+  });
+}
+
+/** The moment itself, apart from any one dot it touched. */
+export function occasionOf(moment: Moment, ref: (id: Id) => Ref): Occasion {
+  return {
+    checked: moment.checked.map(ref),
+    day: moment.day,
+    deferred: moment.deferred.map(({ id, until }) => ({
+      ref: ref(id),
+      until,
+    })),
+    reason: moment.reason,
+    sha: moment.sha,
+    type: moment.type,
+  };
+}
+
+/**
+ * What a moment did to a dot. An absent status is the kind's own (§2.2), so a
+ * page says that, not "none".
+ */
+export function changeOf(
+  moment: Moment,
+  id: Id,
+  diff: Diff | undefined,
+  initial: string
+): Change {
+  const change = moment.changes[id];
+  return {
+    assets: change?.assets ?? [],
+    birth: change?.from === null,
+    diff:
+      change?.from !== null && diff?.some(({ op }) => op !== "same")
+        ? diff
+        : undefined,
+    fields: Object.entries(change?.fields ?? {}).map(([name, value]) =>
+      name === "status"
+        ? { from: value.from ?? initial, name, to: value.to ?? initial }
+        : { name, ...value }
+    ),
+    moved: change?.path,
+  };
+}
+
+/** The status a kind of dot has until it is given another (§2.2). */
+export const initialStatus = (kind: Json | undefined) =>
+  kind === "question" ? "open" : "held";
+
 /** The page of the dot with this id; undefined if there is none. */
 export async function dotPageOf(
   reader: Reader,
@@ -118,12 +182,7 @@ export async function dotPageOf(
     return;
   }
   const front = own.frontmatter;
-  const ref = (other: Id): Ref => ({
-    id: other,
-    title: Object.hasOwn(index.dots, other)
-      ? text(index.dots[other]?.frontmatter.title)
-      : null,
-  });
+  const ref = refsOf(index);
   const born = (other: Id) => text(index.dots[other]?.frontmatter.born);
   const refs = (ids: Iterable<Id>) =>
     [...ids]
@@ -148,44 +207,16 @@ export async function dotPageOf(
       })
       .map(([other]) => other);
 
-  const initial = front.kind === "question" ? "open" : "held";
+  const initial = initialStatus(front.kind);
   const mine = history.moments.filter((moment) => moment.ids.includes(id));
   const diffs = await Promise.all(
     mine.map((moment) => reader.diffs(moment.sha))
   );
-  const versions: Version[] = mine.map((moment, at) => {
-    const change = moment.changes[id];
-    const diff = diffs[at]?.[id];
-    return {
-      assets: change?.assets ?? [],
-      birth: change?.from === null,
-      checked: moment.checked.map(ref),
-      day: moment.day,
-      deferred: moment.deferred.map(({ id: deferred, until }) => ({
-        ref: ref(deferred),
-        until,
-      })),
-      diff:
-        change?.from !== null && diff?.some(({ op }) => op !== "same")
-          ? diff
-          : undefined,
-      // An absent status is the kind's own (§2.2), so a page says that, not "none".
-      fields: Object.entries(change?.fields ?? {}).map(([name, value]) =>
-        name === "status"
-          ? {
-              from: value.from ?? initial,
-              name,
-              to: value.to ?? initial,
-            }
-          : { name, ...value }
-      ),
-      moved: change?.path,
-      reason: moment.reason,
-      sha: moment.sha,
-      type: moment.type,
-      with: moment.ids.filter((other) => other !== id).map(ref),
-    };
-  });
+  const versions: Version[] = mine.map((moment, at) => ({
+    ...occasionOf(moment, ref),
+    ...changeOf(moment, id, diffs[at]?.[id], initial),
+    with: moment.ids.filter((other) => other !== id).map(ref),
+  }));
 
   const named = groupsOf(
     new Map(Object.entries(index.dots).map(([key, d]) => [key, d.frontmatter]))

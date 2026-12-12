@@ -89,8 +89,18 @@ describe("the build", () => {
         routes: Record<string, unknown>;
       };
       expect(
-        Object.keys(manifest.routes).filter((route) => !NOT_DOTS.has(route))
+        Object.keys(manifest.routes).filter(
+          (route) => !(NOT_DOTS.has(route) || route.startsWith("/-/"))
+        )
       ).toEqual(["/a", "/b", "/b/pic.svg", "/c"]);
+      // The timeline, and a page for the one moment, which are under `/-/`.
+      const moment = repo.sha("HEAD");
+      expect(readFileSync(app(repo, "-/timeline.html"), "utf8")).toContain(
+        `href="/-/moment/${moment}"`
+      );
+      expect(
+        readFileSync(app(repo, `-/moment/${moment}.html`), "utf8")
+      ).toContain('href="/a"');
       // `dynamicParams = false`: an address that is not one of them is a 404 without running code.
       expect(manifest.dynamicRoutes["/[id]"].fallback).toBe(false);
       expect(manifest.dynamicRoutes["/[id]/[...path]"].fallback).toBe(false);

@@ -1085,7 +1085,7 @@ A dot’s history is the subset of moments including it. Multi-dot changes can s
 
 Changes such as confidence removal keep their actual meaning rather than disappearing.
 
-Ids of dots taken off the site (§2.7) are shown as plain text, without links.
+Ids of dots taken off the site (§2.7) are shown as plain text, without links. A moment's page shows nothing else of such a dot, neither its fields nor its words: the site no longer says what it said. The timeline lists moments by the time each was committed, newest first, a month at a time, because the chain's order is not always the clock's.
 
 ### 13.5 RSS
 
