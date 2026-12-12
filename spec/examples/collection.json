@@ -1,0 +1,451 @@
+[
+  {
+    "key": "W01",
+    "day": "2026-02-20",
+    "subject": "dot: Give boredom a question",
+    "dots": ["boredom"],
+    "edit": {
+      "boredom": {
+        "title": "What is boredom for?",
+        "kind": "question",
+        "body": "What happens in the minute before I reach for something?"
+      }
+    }
+  },
+  {
+    "key": "W02",
+    "day": "2026-04-03",
+    "subject": "dot: Phone in the other room",
+    "dots": ["phone-away"],
+    "edit": {
+      "phone-away": {
+        "title": "Phone in the other room",
+        "body": "Willpower is for emergencies. Distance is for every day."
+      }
+    },
+    "expect": { "parents.phone-away": [], "layers.phone-away": 1, "groups": {} }
+  },
+  {
+    "key": "M01",
+    "day": "2026-04-05",
+    "subject": "dot: Begin with the cost of one useful answer",
+    "dots": ["inference-cost"],
+    "edit": {
+      "inference-cost": {
+        "title": "What gets cheaper with inference?",
+        "kind": "question",
+        "investigates": "The cost of intelligence",
+        "body": "If an answer takes three attempts, which price should I compare?"
+      }
+    }
+  },
+  {
+    "key": "M02",
+    "day": "2026-04-06",
+    "subject": "dot: Follow the question in two directions",
+    "dots": ["adoption", "supply"],
+    "edit": {
+      "adoption": {
+        "title": "The next use of a cheap answer",
+        "continues": ["inference-cost"],
+        "investigations": ["inference-cost"],
+        "body": "The first change may be the number of drafts I am willing to throw away."
+      },
+      "supply": {
+        "title": "How fast can a bottleneck move?",
+        "continues": ["inference-cost"],
+        "investigations": ["inference-cost"],
+        "body": "New capacity takes time. I have no estimate yet."
+      }
+    },
+    "expect": {
+      "members.inference-cost": ["adoption", "inference-cost", "supply"],
+      "parents.supply": ["inference-cost"],
+      "parents.adoption": ["inference-cost"]
+    }
+  },
+  {
+    "key": "M03",
+    "day": "2026-04-10",
+    "subject": "dot: Two ways to think about a delay",
+    "dots": ["margins", "pricing"],
+    "edit": {
+      "pricing": {
+        "title": "Who gets to set the price?",
+        "continues": ["supply"],
+        "assumes": ["supply"],
+        "investigates": "Memory economics",
+        "body": "My case for pricing power relies on the lag between ordering capacity and using it."
+      },
+      "margins": {
+        "title": "How long might a margin last?",
+        "assumes": [{ "id": "supply", "quote": "New capacity takes time." }],
+        "investigations": ["pricing"],
+        "body": "I am assuming a delay. Its length is a separate question."
+      }
+    },
+    "expect": {
+      "members.pricing": ["margins", "pricing"],
+      "members.inference-cost": ["adoption", "inference-cost", "supply"],
+      "open": []
+    }
+  },
+  {
+    "key": "M04",
+    "day": "2026-04-11",
+    "subject": "dot: Put the two arguments side by side",
+    "dots": ["capture"],
+    "edit": {
+      "capture": {
+        "title": "Which saving survives?",
+        "continues": ["adoption", "pricing"],
+        "investigations": ["inference-cost", "pricing"],
+        "assumes": ["pricing"],
+        "body": "When more attempts become affordable, the gain could go to the user or the supplier."
+      }
+    },
+    "expect": {
+      "parents.capture": ["adoption", "pricing"],
+      "members.pricing": ["capture", "margins", "pricing"],
+      "members.inference-cost": [
+        "adoption",
+        "capture",
+        "inference-cost",
+        "supply"
+      ]
+    }
+  },
+  {
+    "key": "M05",
+    "day": "2026-04-12",
+    "subject": "dot: A question outside both inquiries",
+    "dots": ["measurement"],
+    "edit": {
+      "measurement": {
+        "title": "What does a useful answer weigh?",
+        "kind": "question",
+        "continues": ["capture"],
+        "body": "Perhaps I should count the minutes I spend checking an answer."
+      }
+    },
+    "expect": { "joined.measurement": [], "parents.measurement": ["capture"] }
+  },
+  {
+    "key": "M06",
+    "day": "2026-04-20",
+    "subject": "revise: Name the part of the delay I meant",
+    "why": "An empty building is different from a line that can ship.",
+    "dots": ["supply"],
+    "edit": {
+      "supply": {
+        "body": "New capacity takes time. I mean the time until the first shipment."
+      }
+    },
+    "expect": {
+      "open": ["pricing/supply"],
+      "since.pricing/supply": "M06",
+      "baseline.margins/supply": "M03"
+    }
+  },
+  {
+    "key": "M07",
+    "day": "2026-04-21",
+    "subject": "revisit: Wait for the delivery note",
+    "dots": ["pricing"],
+    "defer": [["pricing", "supply", "2026-05-01"]],
+    "expect": {
+      "deferred": { "pricing/supply": "2026-05-01" },
+      "open": ["pricing/supply"],
+      "layers.pricing": 1
+    }
+  },
+  {
+    "key": "M08",
+    "day": "2026-04-22",
+    "subject": "revise: Remove the blanket claim",
+    "why": "Some lines are conversions. I need to separate them from new buildings.",
+    "dots": ["supply"],
+    "edit": {
+      "supply": {
+        "body": "Converted lines and new buildings have different lead times."
+      }
+    },
+    "expect": {
+      "open": ["margins/supply", "pricing/supply"],
+      "since.pricing/supply": "M06",
+      "since.margins/supply": "M08",
+      "deferred": {}
+    }
+  },
+  {
+    "key": "M09",
+    "day": "2026-04-23",
+    "subject": "revisit: Only the pricing argument survives as written",
+    "why": "I reread both. The margin argument quotes a sentence that is gone.",
+    "dots": ["margins", "pricing"],
+    "checked": [["pricing", "supply"]],
+    "expect": {
+      "open": ["margins/supply"],
+      "baseline.pricing/supply": "M09",
+      "baseline.margins/supply": "M03",
+      "layers.pricing": 1
+    }
+  },
+  {
+    "key": "M10",
+    "day": "2026-04-24",
+    "subject": "revise: Bring back the sentence with a qualification",
+    "why": "Both kinds take time. The difference is the duration.",
+    "dots": ["supply"],
+    "edit": {
+      "supply": {
+        "body": "New capacity takes time. The delay depends on whether a building already exists."
+      }
+    },
+    "expect": {
+      "open": ["pricing/supply"],
+      "since.pricing/supply": "M10",
+      "baseline.margins/supply": "M03"
+    }
+  },
+  {
+    "key": "M11",
+    "day": "2026-04-24",
+    "subject": "revise: Make room for a counterexample",
+    "why": "A conversion could arrive before the contract rolls over. I want to keep that possibility visible.",
+    "dots": ["conversion", "pricing"],
+    "checked": [["pricing", "supply"]],
+    "edit": {
+      "pricing": {
+        "body": "My case depends on the ordering lag outlasting the contract. A [conversion](/conversion) could shorten it."
+      },
+      "conversion": {
+        "title": "A shorter route to capacity",
+        "continues": ["pricing"],
+        "body": "What if the shell, staff and utilities are already there?"
+      }
+    },
+    "expect": {
+      "open": ["capture/pricing"],
+      "since.capture/pricing": "M11",
+      "layers.pricing": 2,
+      "layers.conversion": 1,
+      "parents.conversion": ["pricing"],
+      "joined.conversion": []
+    }
+  },
+  {
+    "key": "M12",
+    "day": "2026-04-26",
+    "subject": "revise: Turn the conclusion into a question",
+    "why": "I know less than the previous title implied.",
+    "dots": ["capture"],
+    "edit": {
+      "capture": {
+        "title": "Which saving, if any, survives?",
+        "kind": "question"
+      }
+    },
+    "expect": { "open": ["capture/pricing"], "baseline.capture/pricing": "M04" }
+  },
+  {
+    "key": "M13",
+    "day": "2026-04-27",
+    "subject": "revisit: The question still works",
+    "dots": ["capture"],
+    "checked": [["capture", "pricing"]],
+    "expect": {
+      "open": [],
+      "baseline.capture/pricing": "M13",
+      "layers.capture": 2
+    }
+  },
+  {
+    "key": "P01",
+    "day": "2026-06-10",
+    "subject": "dot: Start a small collection of pictures",
+    "dots": ["light"],
+    "edit": {
+      "light": {
+        "title": "How long should I wait?",
+        "kind": "question",
+        "investigates": "Last light",
+        "body": "How do I tell when the sky has finished changing?"
+      }
+    }
+  },
+  {
+    "key": "P02",
+    "day": "2026-06-11",
+    "subject": "dot: A frame and a page from the notebook",
+    "dots": ["field-note", "jetty"],
+    "edit": {
+      "jetty": {
+        "title": "The last ferry",
+        "continues": ["light"],
+        "investigations": ["light"],
+        "body": "The reflection disappeared before the boat did."
+      },
+      "field-note": {
+        "title": "A page from the shore",
+        "kind": "note",
+        "source": { "title": "Field notebook, page 8" },
+        "investigations": ["light"],
+        "body": "I wrote down the time of the ferry but forgot the colour of the water."
+      }
+    },
+    "expect": {
+      "parents.field-note": [],
+      "members.light": ["field-note", "jetty", "light"]
+    }
+  },
+  {
+    "key": "P03",
+    "day": "2026-06-13",
+    "subject": "revise: Try the stronger sentence",
+    "why": "I thought I could say more from the same frame.",
+    "dots": ["jetty"],
+    "edit": { "jetty": { "body": "The ferry erased its own reflection." } },
+    "expect": { "layers.jetty": 2 }
+  },
+  {
+    "key": "P04",
+    "day": "2026-06-14",
+    "subject": "revisit: Leave it overnight",
+    "dots": ["jetty"],
+    "expect": { "same.jetty": "P03", "layers.jetty": 2 }
+  },
+  {
+    "key": "P05",
+    "day": "2026-06-15",
+    "subject": "revise: Restore what I actually saw",
+    "why": "The frame cannot tell me what caused the reflection to disappear.",
+    "dots": ["jetty"],
+    "edit": {
+      "jetty": { "body": "The reflection disappeared before the boat did." }
+    },
+    "expect": { "same.jetty": "P02", "layers.jetty": 3 }
+  },
+  {
+    "key": "P06",
+    "day": "2026-06-16",
+    "subject": "chore: file the jetty under photography",
+    "moves": { "jetty": "photography" },
+    "expect": {
+      "same.jetty": "P02",
+      "layers.jetty": 3,
+      "path.jetty": "dots/photography/jetty.mdx"
+    }
+  },
+  {
+    "key": "P07",
+    "day": "2026-06-17",
+    "subject": "dot: Record a note that stands on its own",
+    "dots": ["timetable"],
+    "edit": {
+      "timetable": {
+        "title": "A timetable in the rain",
+        "born": "2025-11-19",
+        "body": "A timetable under wet glass looks like a sheet of music."
+      }
+    },
+    "expect": { "joined.timetable": [], "parents.timetable": [] }
+  },
+  {
+    "key": "W03",
+    "day": "2026-11-20",
+    "subject": "revise: Distance gives boredom a minute",
+    "why": "I noticed the connection today, months after writing both pieces.",
+    "dots": ["phone-away"],
+    "edit": {
+      "phone-away": {
+        "continues": ["boredom"],
+        "body": "Willpower is for emergencies. Distance is for every day. What does [boredom](/boredom) do with that minute?"
+      }
+    },
+    "expect": {
+      "parents.phone-away": ["boredom"],
+      "layers.phone-away": 2,
+      "joined.phone-away": []
+    }
+  },
+  {
+    "key": "W04",
+    "day": "2026-11-22",
+    "subject": "dot: Waiting for the second thought",
+    "dots": ["waiting"],
+    "edit": {
+      "waiting": {
+        "title": "Waiting for the second thought",
+        "continues": ["phone-away", "jetty"],
+        "body": "Waiting for the sky and waiting for a sentence have something in common."
+      }
+    },
+    "expect": {
+      "parents.waiting": ["jetty", "phone-away"],
+      "joined.waiting": []
+    }
+  },
+  {
+    "key": "W05",
+    "day": "2026-12-01",
+    "subject": "revise: Name the inquiry about attention",
+    "why": "I keep returning to the same interval. These two earlier pieces belong together.",
+    "dots": ["attention", "boredom", "phone-away"],
+    "edit": {
+      "attention": {
+        "title": "The minute before I look",
+        "investigates": "Attention",
+        "body": "I want to keep track of the moments in which I decide where to look."
+      },
+      "boredom": { "investigations": ["attention"] },
+      "phone-away": { "investigations": ["attention"] }
+    },
+    "expect": {
+      "members.attention": ["attention", "boredom", "phone-away"],
+      "joined.waiting": [],
+      "layers.phone-away": 2,
+      "layers.boredom": 1
+    }
+  },
+  {
+    "key": "W06",
+    "day": "2026-12-02",
+    "subject": "revise: Read waiting in both collections",
+    "why": "It belongs beside the photographs and beside the writing on attention.",
+    "dots": ["waiting"],
+    "edit": { "waiting": { "investigations": ["attention", "light"] } },
+    "expect": { "joined.waiting": ["attention", "light"], "layers.waiting": 1 }
+  },
+  {
+    "key": "W07",
+    "day": "2026-12-04",
+    "subject": "revise: I counted a resemblance as an origin",
+    "why": "The ferry only came to mind afterwards. I want the comparison to stay, with its proper meaning.",
+    "dots": ["waiting"],
+    "edit": {
+      "waiting": {
+        "continues": ["phone-away"],
+        "body": "Waiting for the sky and waiting for a sentence have something in common. Compare [the last ferry](/jetty)."
+      }
+    },
+    "expect": {
+      "parents.waiting": ["phone-away"],
+      "joined.waiting": ["attention", "light"],
+      "layers.waiting": 2
+    }
+  },
+  {
+    "key": "W08",
+    "day": "2026-12-05",
+    "subject": "revise: Give the investigation a more precise name",
+    "why": "I am interested in the moment of choice.",
+    "dots": ["attention"],
+    "edit": { "attention": { "investigates": "Choosing what to notice" } },
+    "expect": {
+      "members.attention": ["attention", "boredom", "phone-away", "waiting"],
+      "layers.attention": 1,
+      "open": []
+    }
+  }
+]

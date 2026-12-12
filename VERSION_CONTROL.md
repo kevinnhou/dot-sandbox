@@ -83,6 +83,8 @@ The build checks P3 and G1 enforces the part of P2 it depends on. P1, P2's merge
 
 **Reserved name.** `index` names a bundle's text. Vercel also serves anything stored as `<path>/index` at `<path>`: `/index` is the homepage and a bundle file `sub/index` is also served at `sub` (§19). So `index` is never an id (the id pattern) and never an asset's name (W3).
 
+**Cover.** A bundle's asset named `cover.webp`. History knows the name for one reason: a cover is not part of what a dependant relies on (§11.2). In every other way it is an asset: part of the dot's version (§16), a content change (R2) and listed in a moment's `Change.assets`. Whether it is a valid picture is a content rule of the site (ARCHITECTURE.md §13.8, §15.3), not a rule of history, so a commit that adds a bad one is accepted and the build at `HEAD` then fails.
+
 **Bundle.** A directory strictly below `dots/` that contains an entry named `index.mdx`. Its id is the directory's name and its object is the directory's tree. Its text is its `index.mdx`; every other file in it is an asset.
 
 **Dot file.** A file under `dots/` named `<name>.mdx` that is not inside a bundle. Its id is `<name>`. Its object and its text are the file's blob. It has no assets.
@@ -415,14 +417,16 @@ An edge instance `e = (B, type, P, quotes)`, where `quotes` is the set its quote
 
 ### 11.2 Relevant state
 
-*In plain words:* what counts as a change to the target is a change to its body and assets, or only to the quoted passages if the edge quotes it, and whether it has been abandoned.
+*In plain words:* what counts as a change to the target is a change to its body and assets (its cover aside), or only to the quoted passages if the edge quotes it, and whether it has been abandoned.
 
 What a dependant cares about in its target `P` at commit `c`, written `rel(e, c)`:
 
-- For an edge without quotes: `P`'s `norm(body)`, its assets and whether it is withdrawn.
+- For an edge without quotes: `P`'s `norm(body)`, its assets other than its cover (§5) and whether it is withdrawn.
 - For an edge with quotes: the set of its normalised quotes that occur in `P`'s normalised body and whether `P` is withdrawn.
 
 Frontmatter other than `status` is excluded. Retitling `P`, changing its confidence or editing its own edges never raises a finding for its dependants.
+
+`P`'s cover is excluded too. It is a picture the site draws on `P`'s block (ARCHITECTURE.md §13.8) and says nothing about the argument a dependant relies on, so adding, changing or removing one never raises a finding. Without the exclusion, every new cover would raise one on each dot that assumes `P`. `rel` is derived (§18), so the exclusion needs a new reading and nothing of what is accepted changes.
 
 ### 11.3 Findings
 
@@ -915,6 +919,7 @@ Not yet verified:
 | A cached commit was not read again | One pass confirms every commit on the chain is present, and facts record the commit's tree (§12.2) | A warm cache would have let a clone that lacks commits pass where a cold one failed |
 | T3 said every commit can be checked out and built | Every commit is well-formed (§17) | The content rules apply only at `HEAD` |
 | A cache file named its readers, and a file that failed to load was discarded | It also holds a digest of its entries, never drops one it held and is written only after a successful run (§13) | One changed character inside a value still reads as JSON, so only a digest finds it; a run on another chain must not cost the first its work |
+| Every asset of a target was part of what a dependant relies on | Its cover, the asset named `cover.webp`, is not (§5, §11.2) | A cover is decoration. A new picture would raise a finding on each dot that assumes the target, asking each to re-check an argument that had not changed |
 
 ### Earlier revision (from the first ARCHITECTURE.md design)
 

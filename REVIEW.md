@@ -1452,12 +1452,67 @@ The author asked for Pass 2's fixes before Step 3.1. Three of them had a choice 
 | Should `pre-push` refuse when the working tree's rule code differs from the commit's, or only say so? ([RV-06](#rv-06-the-local-doors-judge-a-commit-by-the-working-trees-rule-code)) | Say so and let the push through, since refusing stops every push while unrelated site code is half edited, and the build is still the gate | Make `prePush` set `code = WRONG` when `renderRuleCode` is not empty |
 | Should the CLI read back the commit Git made, or make the candidate itself with `update-ref`? ([RV-07](#rv-07-the-cli-checks-the-commit-it-predicts-and-does-not-read-the-one-git-makes)) | Read it back and give the verdict on the commit that exists. Git's own `pre-commit` and `post-commit` still run | `update-ref` of the candidate: exact by construction, but those hooks no longer run for CLI commits, and §14.1 changes |
 
+### Decided by default on 2026-12-12, the drawings
+
+The pages were first built from the spec, not from the mock-up the author had reacted to, and were redrawn from the mock-up the same day (ROADMAP.md, Step 8.3). Where the mock-up and the spec could not both hold, the choice below was taken at once, with the author's leave, so the author can judge each. Every row is display only: none touches the permanent surface.
+
+| Where they disagreed | Taken by default | To change it |
+| --- | --- | --- |
+| Every version has a short name in the mock-up. A moment keeps the reason and not the commit's subject (VERSION_CONTROL.md §10). | A version is named by the first paragraph of its reason; the rest is its note. "First written" and "Looked at again" where there is none. The subject is not on the site. | Add the subject to a moment: a new reading and a field in `history.json`, cheapest before go-live. |
+| The mock-up's writing is plain words. Real dots are Markdown with links, images and components. | The newest writing is the build's own rendering. A chosen version, the newest included, is read as the source it was written in, with what it changed marked. | Drawing old Markdown as built is excluded (§2.6). Drawing the newest as source too would lose its links and images. |
+| The mock-up says "3 months ago" and ends its timeline today. The site is static and pages never depend on the date (§20.1). | The timeline ends on the latest moment's day and no drawing says "ago". The pile names the stretch between two versions. | Needs a build that runs daily, or script that reads the clock; §20.1 would change. |
+| The mock-up works out how each link stood on any past day. The build keeps findings only as they are at `HEAD`. | A replay draws a finding from the day it began and only while it is outstanding. One that was put right earlier is not drawn. | Derive findings through time in the engine: a large change to something that decides verdicts. |
+| The mock-up has a dark theme and text in `#a3a3a3` (2.5:1). §13.6 is white only, and every text colour reads at 4.5:1. | The spec's tokens; no dark theme. One thing is left below 4.5:1: the fade §13.2 asks for on the dots that are not pointed at, and on the dots that do not need a re-check when that is chosen. It lasts only while the pointer is there or the switch is on. | Change a token in `globals.css` and the table together; a test holds them. |
+| The mock-up's dot page is 1280px wide. §13.6 says the page is at most 1120px. | A dot's own page is at most 1280px, because its stage holds three columns. The rest stay at 1120px. §13.6 says so. | One number in `drawings.css`; below about 1040px the stage already folds to two columns. |
+| The mock-up groups by the first link of any kind and names only a dot that asks a question. §13.2 groups by `continues`, and a group of dots with no name is still a group. | The spec's groups: a tree for every group, named or not, and "On their own" for a dot in none. | None needed: it is what the spec says. |
+| The mock-up leaves out what §13.3 asks a dot page to show: kind and status with abandonment marked, the born and last-revisited days, a note's source, passages quoted on a link, what mentions the dot, and for each moment its field, asset and path changes, who it changed with and what it looked at or put off. | Added: the kind and status line, "born" in the facts, the source under them, what else a moment did under its reason on the stage, and the plain lists of relationships and history under the stage. | Remove the lists under the stage once the stage is trusted to carry all of it. |
+| The mock-up has no latest revision or recent moments, which §13.2 has, and §13.2 put the latest revision above the groups. | The groups first, then the latest revision, then the recent moments. §13.2 says so. | Put the revision back above them: a swap in `HomeView`. |
+| The mock-up says "ideas", "questions" and "let go". The spec says dots, investigations and abandoned. | "Ideas" and "investigations" in the lines a reader sees, "abandoned" for the status, and `continues`, `assumes` and "re-check" as the spec has them. The mock-up's one line under the mark, "Things I think, and how they change.", is its own placeholder and is kept as one. | Wording only, in `home.tsx`, `dot-page.tsx` and `stage.tsx`. |
+| The mock-up keeps the chosen view in the browser, and a link that has moved rocks for ever. | The view is not kept, since a static page would flash the wrong one first and §13.2 says the switch changes nothing else. A link that has moved rocks twice, since motion is for what shows a change. | Both are one line. |
+
+### Decided on 2026-12-12, covers from pictures
+
+The author's choices, made while trying a photograph as a cover (ROADMAP.md Step 8.4, ARCHITECTURE.md §13.8).
+
+| Question | Author's decision | Cost |
+| --- | --- | --- |
+| How does a picture become a cover? | It is given as a web address or a path on the author's machine and turned into the dithered cover when the author writes, before the push: the result is saved in the repository, the reference is changed to point at it and the result is checked. Nothing outside the repository hosts anything, so the site stays as independent as it can. | A command, a schema key and a content rule. The build never fetches. |
+| Is a cover for the dot or for each version? | Each version has its own. | The picture is a file in the version's own tree, so the build reads one for each version, cached by its blob. |
+| How is a cover changed? | With `revise` and a reason, like any change. | A cover change is a moment and a version. |
+| Should the picture also be shown flat? | No. | Only the tilted block carries it, which turns upright lines such as buildings into slanted stripes. Pictures of texture, light and shapes without upright lines do best. |
+| Is a one-bit dither of a photograph good enough? | Yes, after seeing the photograph on a block. | The cover is the site's look, not a faithful photograph. |
+| Which looks, and colour? | The command shows every look with its file size before anything is saved. Colour is wanted where it helps, though it often will not. | A menu in the command, and an `accent` in the key. |
+| Which file format? | WebP, enforced. | A lossy WebP must be decoded only in the build (see below), with lossless as the fallback. |
+| Should halftone be tried on a second photograph before the spec is written? | No: note what matters and update the spec. | Halftone and hatching have been seen on one dark picture only (Step 8.4). |
+
+### Decided by default on 2026-12-12, covers from pictures
+
+Where the author's choices needed a means, the means below was taken so that the spec could be written, with the author's leave, so the author can judge each. None touches the permanent surface: the schema applies at `HEAD`, and the one change to history is to `rel`, which is derived (VERSION_CONTROL.md §18).
+
+| Where it was open | Taken by default | To change it |
+| --- | --- | --- |
+| The effect "comes from the paper shaders library". | The library is not used. The dither is the site's own code, the one the words' picture already uses. A WebGL shader needs a canvas for each cover, and a homepage has about 40 dots and 111 versions, more than the contexts browsers allow, besides a client library and covers no longer drawn on the server. The library's ordered dither is the same algorithm. | Use the library for a look it has and the site lacks: a client component for each cover, with that limit. |
+| "If no image is given a default thing should appear." | The picture of the dot's words, which every dot has now. | A placeholder picture the site ships. |
+| How a version's picture is found. | The bundle's `cover.webp`, a fixed name, with a `cover` key holding the look; a dot has both or neither. A path in the key would need a check that it names a file, would let a URL be typed there, and would make history read frontmatter to leave the file out of findings. | A `file` field in the key: the rule and `rel` then read frontmatter, so history depends on more than `parse`, edges and `status`. |
+| What a cover does to findings. | A cover change raises none (VERSION_CONTROL.md §11.2). | Leave it in: every `revise --cover` raises a finding on every dependant. |
+| What is stored. | One 160 pixel square WebP in colour, lossy at quality 80; the original is never kept. The rule allows 256 pixels and 16 kB, judged from the header. | Grey (1.9 kB against 2.6), a larger size, or lossless (10.6 kB grey, 26.6 kB colour). |
+| A lossy file can decode a little differently between decoders, and a cover must be the same in every build. | Decode only in the build with `sharp` pinned in `bun.lock`, with a test on a fixed file; the browser is given drawn pixels. Measured here: the encoder repeated itself on one machine and a lossy file moves under 1% of a cover's pixels from the original. Decoders have not been compared across machines. | Lossless WebP. |
+| Which looks the command offers. | Five: `dither-8`, `dither-4`, `halftone`, `hatching`, `threshold`. Random grain, error diffusion and a colour for each pixel were tried and left out (§13.8). | Add a look: one function and a name in the schema's list. |
+| How colour comes in. | An `accent`, a second ink, chosen with the look: a colour on the site that is not a token (§13.8). | Drop it, or give it a token. |
+| How halftone behaves. | Round dots, about 14 across, on the grid of the block's edges, drawn as `dither-8` below 84 pixels, which is the 34 pixel cover. | A different cell or shape: a parameter. A fixed cell would make the small covers noise. |
+| The original picture and where it came from. | Never kept. `from` records a web address for credit, never a path, and nothing fetches it. | Keep the original beside the cover: a larger repository for ever. |
+| The options the command takes, and its limits. | `--focus`, `--invert` and `--contrast`, which change what is stored; `--look` and `--accent` alone to draw again. 25 MB, `http` or `https` only. | Other options or limits, in `scripts/commands/`. |
+| How the menu shows in a terminal. | A table of weights and a contact sheet opened in the system's viewer. Without a terminal there is no menu, so `--look` is required. | An interactive picker. |
+| How words leave a picture cover on a dot's page. | From the whole face, since a picture has no tile for a phrase. Not yet tried. | Leave from a corner, or fade in. |
+
 ## Re-review triggers
 
 What to look at again, and when:
 
+- **After Step 8.4:** whether a lossy WebP decoded to the same pixels on this laptop, in CI and on Vercel (one test holds one file; the three have not been compared); how halftone and hatching look on pictures with more mid-tones; and whether a dot page misses the words' own picture changing where a phrase changed.
+
 - **When a dot of a few thousand words is largely rewritten, or a build is noticeably slower:** word diffs (Step 3.2). Either keep each by its two blobs, as other values derived from blobs are kept, or give `diffWordsWithSpace` a fixed `maxEditLength` and record a larger change as one removal and one insertion.
-- **After Phase 8:** the pages, the shape `history.json` is read in, backlinks, the feed, and anything the design adds to the content rules (Steps 3.2, 4.2, 4.3).
+- **After Phase 8:** the pages, the shape `history.json` is read in, backlinks, the feed, and anything the design adds to the content rules (Steps 3.2, 4.2, 4.3). Add: whether a version's name, the reason's first paragraph, reads well in real writing, and how big the homepage has grown.
 - **When investigations are built:** the one function for membership (two implementations) and the schema against ARCHITECTURE.md §2.2 and §14.2, both checked as they were written on 2026-12-11 and open to a later review, and two defaults to look at with real writing: two dots may ask the same question, which gives two headings that read alike, and a dot can join an investigation with no change of its own, so no moment of that dot says when.
 - **Before Phase 10:** Pass 1's list, against any change to the permanent surface since it was signed off, and the repository setup checklist for the real repository (ROADMAP.md).
 - **After any change to a tier 1 file** (the message grammar, a history rule, `parse`, the edge syntax): Step 1.5's list.

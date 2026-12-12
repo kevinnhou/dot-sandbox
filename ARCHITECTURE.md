@@ -153,8 +153,11 @@ Its URL is `/on-attention`. It continues `on-scarcity` and references `on-direct
 | `investigates` | All dots | No | The name of an investigation this dot starts (§4.2) |
 | `continues` | All dots | No | Dots this one develops (§3.3) |
 | `assumes` | All dots | No | Dots this one relies on, optionally with quoted passages (§3.4) |
+| `cover` | All dots | Only with a `cover.webp` | How the dot's cover picture is drawn: a `look`, an optional `accent` and an optional `from` (§13.8) |
 
 No other keys are allowed. There is no `id` key: the name is the id.
+
+A dot's `cover` says how its cover picture is drawn (§13.8) and holds no picture. It is a mapping of `look`, one of `dither-8`, `dither-4`, `halftone`, `hatching` and `threshold`; an optional `accent`, a second ink written as `#` and six lowercase hexadecimal digits; and an optional `from`, the web address the picture came from, for credit. The picture is the bundle's file `cover.webp` (§2.6). A dot has `cover` exactly when it has that file, so a dot with a cover can be written one way only.
 
 Text that a page shows, which is `title`, `investigates` and a source's title, is one line with something in it to see: at least one letter, number, punctuation mark or symbol, and no control character, line break or other character that is drawn as nothing, apart from the joiners, variation selectors and tags that emoji and some scripts are spelt with (§14.2). A source's URL has no space and no such character at all, since a copied link can pick one up.
 
@@ -168,7 +171,7 @@ Content status, confidence, review state and classifier scores are separate conc
 
 “Revised” is derived from history rather than stored as a status.
 
-Changes to a dot’s confidence, title or other metadata never create findings for dots that depend on it. Only its body, its assets and its withdrawal (`status: abandoned`) do (VERSION_CONTROL.md §11.2).
+Changes to a dot’s confidence, title or other metadata never create findings for dots that depend on it. Only its body, its assets other than its cover (§2.6) and its withdrawal (`status: abandoned`) do (VERSION_CONTROL.md §11.2). Its `cover` key, like the rest of its frontmatter, never does.
 
 ### 2.3 Folders
 
@@ -241,6 +244,8 @@ Content rules:
 - Relationships are not encoded in MDX. Typed relationships are frontmatter; links in the body are References.
 
 Assets live in the dot’s bundle and are referenced by a relative path, from Markdown or from the `src` or `href` of a component: `![A sketch](sketch.svg)` in `two-paths` names `sketch.svg` beside its `index.mdx`. The build serves them at `/<id>/<path>` and turns each relative address into that one, because a browser would resolve `sketch.svg` on the page `/two-paths` to `/sketch.svg`. A relative address that names no file in the bundle fails the build (C2). Plain Markdown is how images are written; a component is for what Markdown cannot say. No asset is named `index` (VERSION_CONTROL.md §5). They are part of the dot’s version (VERSION_CONTROL.md §16) and an editorial commit for the dot can add, change or remove them. A component is site code: it is committed before the first dot that uses it.
+
+One asset has a meaning of its own: `cover.webp`, the bundle's cover picture (§13.8). Like any asset it is served at `/<id>/cover.webp`, but pages draw a cover from it and do not show it. It belongs to the dot's version as any asset does, so adding, changing or removing it is an editorial commit, a `revise:` with a reason, and a dot written as a single file becomes a bundle, `<id>/index.mdx` with `cover.webp` beside it, when it first gets one. It is the one asset a dependant does not rely on: changing it never raises a finding (VERSION_CONTROL.md §11.2).
 
 The component set grows when actual content needs it. Existing component meanings are part of the content format; removal or incompatible changes require migrating current dots.
 
@@ -1036,7 +1041,7 @@ No site address other than a dot page starts with something that could be an id:
 
 ### 13.2 Homepage
 
-The homepage features the most recent revise moment in detail, with old and new wording and reason. Below it are the groups of dots, and the dots in none on their own, drawn as stacks or as a timeline. Recent moments of all editorial kinds follow.
+The homepage opens on the groups of dots, and the dots in none on their own, drawn as stacks or as a timeline, under a line saying how many dots there are, how many investigations and how many have a finding. Under them the most recent revise moment is featured in detail, with old and new wording and reason, and recent moments of all editorial kinds follow. The drawings come first because a first visit should meet the writing's shape before any of its words (decided 2026-12-12, from the mock-up the author had seen); what each drawing is made of is in §13.7.
 
 A group is a dot and every dot that continues it, at any depth. One starts at each investigation’s starting dot (§4.2) and at each dot that continues no dot, so every dot is in one. `continues` alone makes a group, and an investigation only names one: its group is headed by its name, and the others have no heading. A group of one with no name is a dot on its own, and those are gathered after the rest. Two lines that share a dot stay two groups, each listing it: joining everything linked would in time put most dots in one.
 
@@ -1044,12 +1049,12 @@ All dots have one order: each comes after every dot it continues, and of those t
 
 A switch chooses how the groups are drawn, and changes nothing else.
 
-- **Stacks**, shown first. A group is its heading, if it has one, over a tree of its dots, each dot a stack of its versions. A dot hangs from the first, in the order of dots, of the dots it continues in the group, with a line to it, so a fork is a split and the starting dot is the root. Where a dot continues more than one dot, it hangs from one and its caption says the others ("also continues …"). A group inside another hangs, under its name, from the dot its starting dot continues. At phone width a fork of three or more dots, or one with a dot below any of them, stands in a column under its parent, with a line down its left side; other forks stay side by side. A tree wider than the screen scrolls sideways within itself, never the page. From the keyboard each dot is one tab stop, and pointing at or focusing a dot lights what it continues and what continues it and quiets the rest.
-- **Timeline.** Each dot is a row with its life drawn over true dates, which opens into its versions. It is a view of the homepage, not the moments page at `/-/timeline` (§13.4).
+- **Stacks**, shown first. A group is its heading, if it has one, over a tree of its dots, each dot a pile of blocks, one for each of its versions (§13.7). A dot hangs from the first, in the order of dots, of the dots it continues in the group, with a line to it, so a fork is a split and the starting dot is the root. Where a dot continues more than one dot, it hangs from one and its caption says the others ("also continues …"). A group inside another hangs, under its name, from the dot its starting dot continues. At phone width a fork of three or more dots, or one with a dot below any of them, stands in a column under its parent, with a line down its left side; other forks stay side by side. A tree wider than the screen scrolls sideways within itself, never the page. From the keyboard each dot is one tab stop, and pointing at or focusing a dot lights what it continues and what continues it and quiets the rest. Pointing at one block of a pile names that version under the dot, and pressing it opens the dot at that version. "To re-check" in the line above is a switch: chosen, it quiets every dot but those with a finding and those whose change caused one.
+- **Timeline.** Each dot is a row with its life drawn over true dates, a tick for each version, and a line down to each dot that continues it. A row opens into its versions as flat sheets, each joined to its day. A date on the axis can be dragged or played to see the dots as they stood then; the line ends on the day of the latest moment, never today (§20.1). It is a view of the homepage, not the moments page at `/-/timeline` (§13.4).
 
 A group that is started by a member of another is shown inside it, under the narrowest group holding its starting dot, where the narrowest is the one with the fewest members, and the dots of the inner one are not repeated in the outer. A dot is drawn in full once, under the narrowest group holding it (the first on the page if two are as narrow), and empty wherever else it is listed. So each group still shows exactly its dots, those of one inside it included.
 
-The homepage is one of the surfaces that show findings (§8.6). The mark is on a dot where it is drawn in full, and the page says how many dots have a finding that is counted.
+The homepage is one of the surfaces that show findings (§8.6). Under a dot drawn in full, its caption says which dot it relies on has changed, and the page says how many dots have a finding that is counted. A replay of the timeline draws a finding from the day it began and only while it is outstanding: findings are derived at `HEAD`, so one that was put right earlier is not there to draw.
 
 A revise moment can be a clarification or expansion as well as a changed position. Its framing must not claim a reversal the data does not establish.
 
@@ -1075,7 +1080,7 @@ A dot page brings together:
 
 Historical source is shown as diffs. Rendering older MDX as executable pages is not part of the design.
 
-The writing and its history are in the page as the build renders it. Drawings and their movement may need JavaScript: readers without it are too few to design for. From the keyboard each version of a dot can be reached on its page.
+The page is a stage of fixed places (§13.7): the dot's versions as a pile of blocks on the left, the writing in the middle and the dots around it on the right, so nothing moves when what is in them changes. The writing, the relationships and the history as plain lists are in the page as the build renders them, whatever script does. Drawings and their movement may need JavaScript: readers without it are too few to design for. From the keyboard each version of a dot can be reached on its page, with the arrow keys or by tabbing to its block, and a version can be linked to as `/<id>#at-<first seven of its commit>`.
 
 ### 13.4 Timeline and moment pages
 
@@ -1119,7 +1124,73 @@ Decided 2026-12-12, from the mock-ups the author reacted to (all kept in `~/Docu
 
 Ink, Mid, Soft and Faint are the colours of text, and each is at least 4.5:1 on Ground (WCAG AA); Faint is the lowest at 4.54:1, so nothing lighter is ever text. Line and Rule are for hairlines and outlines, which carry no words. A test reads the tokens from `src/app/globals.css`, checks the ratios, and checks this table says the same.
 
-Type is two families served from the repository (`src/fonts/`, latin only, beside their licences), so no build fetches them: Newsreader (400 and italic 400) for writing, titles and captions, and Geist Mono (400, 500) for labels, dates and controls. Mono labels are 12px with 0.02em tracking, the small caps kind at 10.5px with 0.08em. Titles of dots in a group are 17px serif (15px at phone width), an investigation's name 27px (19px when nested, 20px at phone width) and a dot page's title 38px. Lines are 1px. The page is at most 1120px wide, with a gutter of at least 20px, and a stack in a group's tree is 176px wide (100px at phone width). Motion is reserved for what shows a dot changing, and is off under `prefers-reduced-motion`.
+Type is two families served from the repository (`src/fonts/`, latin only, beside their licences), so no build fetches them: Newsreader (400 and italic 400) for writing, titles and captions, and Geist Mono (400, 500) for labels, dates and controls. Mono labels are 12px with 0.02em tracking, the small caps kind at 10.5px with 0.08em. Titles of dots in a group are 17px serif (15px at phone width), an investigation's name 27px (19px when nested, 20px at phone width) and a dot page's title 38px. Lines are 1px. The page is at most 1120px wide, with a gutter of at least 20px, except a dot's own page, which is at most 1280px because its stage holds three columns, and a stack in a group's tree is 176px wide (100px at phone width). Motion is mostly for what shows a dot changing, with a few soft touches besides (see Motion below), and is off under `prefers-reduced-motion`.
+
+### 13.7 The drawings
+
+Decided 2026-12-12, from the mock-ups the author reacted to (`~/Documents/dot-design/`, outside the repository). Every drawing is monochrome, in the tokens of §13.6, and says something that words could not say as quickly: how long a dot's history is, what it changed and when.
+
+- **A version is a block, a dot a pile.** One block for each moment that names the dot, the newest on top, its right side hatched. A dot let go has dashed outlines. The top of a block is a one-bit picture of the version's words: each phrase is a tile as large as the phrase is long, holding one solid, in an ordered dither whose pixels stay square on the tilted face. A phrase added, cut or rewritten changes the picture where it stands. The picture is a pure function of the dot's id and the version's words (`src/lib/site/cover.ts`), so the server draws it into the page as a PNG and the browser draws the same one again where it needs the pixels. A dot may instead give a picture for any of its versions, and that version's block then carries the picture, dithered by the same rules (§13.8).
+- **A version's name is the first paragraph of its reason**, and the paragraphs after it are its note. A moment keeps the reason and not its commit's subject line (VERSION_CONTROL.md §10), so the subject is not on the site. A first version with no reason is "First written", and a revisit with none "Looked at again". The words of each version are rebuilt from the diffs of the moments that name the dot: those that changed no words leave the words before them, and the last version's words are the dot's words at `HEAD`.
+- **A dot's own page.** The pile rests closed. Resting on a block opens it by the time between its versions, with the stretches named; with an older version in hand it stays open, and reaching back into it gathers it up again, so it is easy to leaf through (the wheel and the arrow keys step through it, `Escape` goes back to the newest). The version in hand is read in the middle: its words with what it changed marked, struck for what was cut and underlined for what was added, and the new words come off the block into place. Newer versions than the one in hand are outlines. The writing is the build's own rendering until a version is chosen; a chosen version, the newest included, is read as the source it was written in, because only the current writing is ever drawn as it was built (§13.3). A dot that assumes or is assumed by another shows it on the right as a block with how the link stands; resting on one reads that dot's words in the middle, with what changed in it since this dot last looked marked. Where a dot continues, is continued by, or is mentioned by another, the plain lists under the stage say so, with any passages quoted.
+- **Motion** shows a dot changing: a block sliding out, a pile opening, words arriving, a link that has moved settling once. It is paced for response first: everything starts at once and lands softly (a slow start reads as lag), a hover is answered within a frame or two and settles in under half a second, a page comes up in 320 ms, and a thing coming back is a little slower than the same thing going out. Every duration is a token in `globals.css` (`--t-fast`, `--t-fade`, `--t-move`, `--t-leave`, `--t-page`, `--t-nudge`) and every scripted timing is in `moving/pace.ts`; `tests/site/pace.test.ts` keeps the two equal, keeps drawings from setting a duration of their own, and checks the flight is home before the old words close up. Only `transform` and `opacity` move things (and the two layout exceptions, a sheet opening and a struck word closing up, whose cost is a few boxes); colours, lines and strokes ease by default from one rule in `globals.css`. A page enters by a sheet of its own white lifting away (`.page::before`), not by fading or lifting the page and not by a view transition: measured in WebKit, a view transition froze the front page for about 100 ms at each click and animating the page itself cost 30 ms, where the flat sheet costs nothing. Nothing animates a crowd (no stagger over the 40 dots). It is all off under `prefers-reduced-motion`, and the words are on the page whether or not the animation ran.
+- **Size.** A cover is about a kilobyte, and Next.js sends the server's markup twice, once as HTML and once to hydrate from, so a homepage grows by a few kilobytes for each version of each dot (about 164 kB compressed for 39 dots and 111 versions). If it becomes heavy, the covers can be served as files under `/-/`. A cover made from a picture weighs the same, 0.6 to 1.1 kB by look, because the stored file is read by the build and never sent to the browser (§13.8).
+
+### 13.8 Covers from pictures
+
+Decided 2026-12-12, from trials on one photograph, a dusk skyline, drawn on the tilted face of §13.7 and measured; the trial pictures are in Claude's scratch folder, outside the repository. Which parts are the author's choice and which were taken by default is in REVIEW.md, "Decided on 2026-12-12, covers from pictures". It is built in ROADMAP.md Step 8.4; until then every cover is drawn from words.
+
+**What a cover is.** The top of a version's block (§13.7) is by default a picture of the version's words. A dot may give a picture instead, and that version's block then carries it, dithered by the same rules as the words' picture: in the ink token, on the tilted face, with pixels that stay square on the screen. Each version has its own cover, because the cover is a file in that version's own tree: a dot can start with the picture of its words, gain a photograph in its third version, change it in its fifth and give it up in its seventh, and its pile shows each as it was. A version with no picture is drawn from its words, so the cover every dot has today is the default. A photograph does not follow the writing as the words' picture does, where a phrase added, cut or rewritten changes the picture where it stands (§13.7): a dot with one trades that for the photograph. The picture is shown only on the block, tilted. It is not shown flat anywhere, which the author decided against.
+
+**Where it lives.** In the repository and nowhere else. The picture is the bundle's `cover.webp` (§2.6), served as any asset is, and how to draw it is the `cover` key (§2.2). There is no image host, storage bucket or CDN, no service the site depends on, and the build makes no request: it reads files, as it does for the fonts (§13.6). The only time anything reaches out is when the author runs the command that brings a picture in.
+
+**What is stored.** One small file, never the original. It is a WebP, which the author chose for its size; square, 160 by 160 pixels; in colour; and lossy at quality 80, which was 2.6 kB on the trial (1.9 kB in grey). The largest cover is 116 pixels across, so 160 leaves pixels to spare. The original is not kept: a full photograph would stay in the public history for ever and may not be the author's to republish. Colour is kept although the default looks are monochrome, so that a later look can use it, because a picture brought in from a path on the author's machine cannot be fetched again. `from` records an address for credit and never a path, which would name the author's folders, and the build never fetches it.
+
+**Looks.** A look is a pure function of the stored picture's pixels, the size, the look and the accent, and of nothing else, so a cover is the same on every machine and in every build. Tones are stretched before any look is applied: the 2nd to the 98th percentile of the picture becomes the full range, then contrast is raised by a fifth, so that a flat picture does not come out grey. Both numbers are fixed.
+
+| Look | What it is | A cover's weight, and where it holds |
+| --- | --- | --- |
+| `dither-8` | Ordered dither with the 8×8 pattern the words' picture already uses. The default the command offers. | 0.8 kB; holds at every size |
+| `dither-4` | The same with a 4×4 pattern: coarser and more graphic. | 0.8 kB; holds at every size |
+| `halftone` | Round dots on a grid that follows the edges of the block, each dot's area equal to the darkness there: a printed photograph. About 14 dots across, so a cell of the block's side over 14 pixels. Where the cell would be under 6 pixels, which is any cover narrower than 84, it is drawn as `dither-8`, because at 34 pixels a dot is two or three pixels and only noise. It suits pictures with many mid-tones: a dark one comes out black with white holes. | 0.7 kB; falls back below 84 pixels |
+| `hatching` | Lines along one edge of the face, thick where dark: an engraving, like the hatched sides of the blocks. | 0.9 kB; holds at 34 pixels |
+| `threshold` | Black or white with no dither: a posterised silhouette, for pictures of strong light and dark. | 0.6 kB; holds at every size |
+
+Left out, each tried on the trial picture: random grain, which is noisy beside the other covers; error diffusion, which is the finest but chaotic, since a change in the stored picture too small to see moved 13% of a cover's pixels where the other looks move under 1%, so any re-encoding would change it; and a colour for each pixel or colour channel, which came out dark and dull at nearly six times the weight (5.1 kB against 0.9), or garish.
+
+**The accent.** A cover is monochrome unless it has an `accent`, which adds a second ink: the darkest tones stay in the ink token and the middle tones take the accent, so the cover prints in two colours, on the trial black and the sky's orange, for 1.1 kB. Colour is for the few pictures it suits. The command suggests an accent taken from the picture and the author may type another. It is the one colour on the site that is data and not a token (§13.6): that is allowed because it sets no text, as Line and Rule do not, and a faint accent on white is decoration, never something to read. An abandoned dot's cover is paler as now, the accent included.
+
+**Bringing a picture in.** One command, `bun dot revise <id> --cover <path-or-address>` (§18.2), run when the author is writing and before the push. Nothing of it happens in a build.
+
+1. It reads the picture from a path on the machine or from an `http` or `https` address, and from nothing else. It refuses what is over 25 MB or is not an image.
+2. It turns the picture upright by its own orientation, crops it to a square about its middle (`--focus` moves the middle) and shrinks it to 160 pixels. `--invert` and `--contrast` change its tones, and what they change is stored, not asked for again.
+3. It draws every look and shows the author a menu to choose from before anything is saved: in the terminal, a table of each look's weight (the bytes one cover adds to a page, at 116 pixels), with and without the suggested accent, and the size of the stored file; and a contact sheet, one picture with every look drawn on the real tilted face at each of the three sizes the site uses, which it opens in the system's viewer. The author chooses. With `--look`, and `--accent` if wanted, it does not ask; without a terminal `--look` is required.
+4. It writes `cover.webp` into the bundle, turning a dot written as a file into a folder in the same commit, sets `cover` in the frontmatter with `from` when the picture came from an address, and checks the result with the check `bun dot check` runs.
+5. It commits a `revise:` with the author's reason, asked for as always (R4). A cover change is a revision, so it is a moment and a version like any other.
+
+`bun dot revise <id> --look <look>` alone changes only how the stored picture is drawn, with the same menu, and `--cover none` gives a cover up by removing the file and the key. Nothing is committed if the check fails. A picture address or a path typed into the frontmatter by hand has nowhere to go: the schema's only address is `from`, for credit, and `cover` holds no picture, so the check refuses anything else and the picture can come in only by this command.
+
+**What the build does.** For every version of every dot whose tree has `cover.webp`, it reads the blob by its SHA through the object reader (VERSION_CONTROL.md §16), decodes it with `sharp`, which becomes a dependency of the build pinned in `bun.lock`, draws it at each size the pages use and puts the result in the page as a PNG (§13.7). Results are cached under `.next/cache/dot/` by the blob's SHA, the look, the accent, the size and whether the dot is abandoned, with the version of the drawing code in the key (§15.4). In development the newest version's file is read from the working tree. The browser never decodes a picture: where the stage redraws a cover from the words (§13.7), a picture cover reaches it as the pixels the server drew.
+
+**Why lossy is safe here.** Two decoders can turn the same lossy WebP into pixels that differ by a little, and a cover must be the same in every build. So the picture is decoded only in the build, with `sharp` pinned, and a test decodes a small fixed WebP and expects fixed pixels, which makes a new decoder fail a test instead of moving a page's pixels. Lossless is the fallback if a decoder ever disagrees: at 160 pixels it is 10.6 kB in grey and 26.6 kB in colour, about half a PNG, and five to ten times a lossy file. Measured on the trial picture, a lossy file moves under 1% of a cover's pixels from what the original gives, single dots sitting at a threshold that no one can see, and the encoder gave the same bytes twice on one machine.
+
+**Findings.** Changing a cover never raises a finding (VERSION_CONTROL.md §11.2). A dependant relies on an argument, and a new picture says nothing about it. Without this, every `revise --cover` would raise a finding on each dot that assumes the one it was run on, asking its author to re-check an argument that had not changed.
+
+**The content rule.** `cover` and `cover.webp` go together: a dot has the key exactly when its bundle has the file. The file is a valid WebP, square, at most 256 pixels across and at most 16 kB. It is judged from its header and not by decoding it, so the check stays fast. It will be a numbered content rule when it is built (§15.3).
+
+**What it weighs, measured on the trial picture.** The stored file at 160 pixels, in colour and then in grey:
+
+| Format | Size |
+| --- | --- |
+| WebP, lossy, quality 70 | 1.9 kB, 1.4 kB |
+| WebP, lossy, quality 80 (chosen) | 2.6 kB, 1.9 kB |
+| WebP, lossy, quality 90 | 4.1 kB, 3.2 kB |
+| WebP, lossless | 26.6 kB, 10.6 kB |
+| PNG | 51 kB, 21 kB |
+
+The weight of each cover in the page is in the table of looks. The words' picture is about 1 kB, so a picture cover does not change what a homepage weighs.
+
+**Not yet decided.** A picture has no tile for a phrase, so where the words come off the block on a dot's page (§13.7), they leave from the whole face: to be tried when it is built. Halftone and hatching have been seen on one dark picture only, so a picture with more mid-tones, the direction hatching runs in and how it looks at the smallest size are to be looked at when it is built. These and the rest are in §19.
 
 ## 14. Engine and compilation
 
@@ -1173,6 +1244,15 @@ const address = z
   .refine((value) => !(SPACE.test(value) || UNSEEN.test(value)), { abort: true, params: { says: "has a space or a character that does not show" } })
   .pipe(z.url({ protocol: /^https?$/u }));
 const confidence = z.number().int().min(0).max(100).optional();
+const hex = z.string().regex(/^#[0-9a-f]{6}$/u); // one spelling for each colour
+// How a dot's cover picture is drawn (§13.8). The picture is its `cover.webp`.
+const cover = z
+  .strictObject({
+    look: z.enum(["dither-8", "dither-4", "halftone", "hatching", "threshold"]),
+    accent: hex.optional(),
+    from: address.optional(), // where the picture came from, for credit: never fetched
+  })
+  .optional();
 const quote = z.string().min(1);
 const edge = z.union([
   id,
@@ -1185,6 +1265,7 @@ const base = {
   investigates: text.optional(), // the name of an investigation (§4.2)
   continues: z.array(edge).optional(),
   assumes: z.array(edge).optional(),
+  cover,
 };
 
 export const frontmatter = z.discriminatedUnion("kind", [
@@ -1210,6 +1291,8 @@ export const frontmatter = z.discriminatedUnion("kind", [
 ```
 
 The schema validates `parse(b).frontmatter` for every dot at `HEAD` (C1, §15.3) and in the working tree during development. Text a page shows is one visible line (§2.2), and the id pattern is the one history uses, so the two can never disagree. A source's URL is a web address, `http` or `https`, because the page links to it: Zod's `z.url()` alone accepts `javascript:`, which would run code (VERSION_CONTROL.md §19), and it trims the text it is given, so the address is looked at as written first. History depends only on `parse`, relationships and `status` (VERSION_CONTROL.md §18), so the rest of the schema can change, with current dots migrated in the same commit. Relationship shapes must stay as VERSION_CONTROL.md §5 defines them.
+
+The `cover` key is read only by the pages and the content check. History depends on `parse`, relationships and `status` alone, so adding the key changes no reading of history. That a dot has `cover` exactly when it has `cover.webp` is a content rule on the bundle (§15.3), since the schema sees frontmatter and not files.
 
 ### 14.3 Compiler and historical content
 
@@ -1251,6 +1334,8 @@ The content rules apply to the dots at `HEAD`. Like the rules in VERSION_CONTROL
 - **C2.** Every address in a body that could be a dot's names something that exists at `HEAD`. One whose first path segment is an id names a dot at `HEAD`, and when a path follows, a file in that dot's bundle other than `index.mdx`. A relative address names a file in the bundle of the dot it is written in, so a dot that is a single file has none. By H2 no other address can look like that, so a link to another site, to a page under `/-/`, to a file such as `/feed.xml` or to a place in the same page is not checked. Addresses are those of Markdown links, images and definitions, and the `src` and `href` of an element or component, written in quotes or in braces as a string or a template with nothing computed in it. An `src` or `href` that holds anything else breaks C3, because nothing could check or rewrite it.
 - **C3.** Every body is MDX that keeps the content rules in §2.6: no imports, exports or computation, props that are plain data, no HTML elements and only the components the site has. A body that is not valid MDX breaks it too, so that the check finds what the compiler would.
 
+A cover will be a further content rule, numbered when it is built (ROADMAP.md Step 8.4): a dot's frontmatter has `cover` exactly when its bundle has `cover.webp`, and that file is a WebP, square, at most 256 pixels across and at most 16 kB, read from its header (§13.8).
+
 Findings never fail the build (§8.5).
 
 ### 15.4 Cache correctness
@@ -1266,6 +1351,8 @@ The history caches are keyed by object SHA and parser version (VERSION_CONTROL.m
 The repository is public. Pushed content and commit history are accessible whatever the site displays.
 
 Vercel builds and serves the site on pushes to `main` and builds previews of other branches with the same checks. Pages are prerendered except for the search function.
+
+Everything the site shows is in the repository. Fonts (§13.6), a dot's images and its cover picture (§13.8) are files, so there is no image host, storage bucket or CDN to set up, and a build makes no request to any other service.
 
 The deployment configuration provides:
 
@@ -1341,8 +1428,8 @@ Binary assets can dominate repository size. Reader-written state such as comment
 | `src/mdx/` | Components available within content, registered by the name a dot writes them with |
 | `src/lib/history/` | `parse`, Git reading, rules, overrides, moments, findings (VERSION_CONTROL.md) |
 | `src/lib/content/` | The content schema, the content rules checked at `HEAD` (§14.2, §15.3), the reading of a body they share, the compiler (§14.1) and the groups of dots, investigations among them (§4.2, §13.2) |
-| `src/lib/site/` | What pages read: the dots the build exported, or the working tree in development (§15.1), and the media type of a bundle's file |
-| `src/lib/authoring/` | What the CLI needs to write: an id proposed from a title, the text of a new dot's file, and the checked commit (VERSION_CONTROL.md §14.1) |
+| `src/lib/site/` | What pages read: the dots the build exported, or the working tree in development (§15.1), the media type of a bundle's file, and the drawing of a cover from words or from a picture (§13.7, §13.8) |
+| `src/lib/authoring/` | What the CLI needs to write: an id proposed from a title, the text of a new dot's file, the checked commit (VERSION_CONTROL.md §14.1) and the picture a cover is made from: reading, cropping and encoding it (§13.8) |
 | `src/lib/working-tree.ts` | The working tree, as the CLI and the development preview both read it: the files Git would stage, laid out by the history's own definition of a dot and a bundle (VERSION_CONTROL.md §5) |
 | `src/lib/check.ts` | Everything the build rejects, history and content rules together: the one verdict for `bun dot check`, the hooks and the build |
 | `src/lib/build.ts`, `src/lib/unshallow.ts` | What the build and the development server do before Next.js starts: complete the history, reach the verdict, write what pages read (VERSION_CONTROL.md §15) |
@@ -1369,7 +1456,7 @@ Paths for graph positions, suggestion feedback and semantic caches are open (§1
 | Command | Responsibility |
 | --- | --- |
 | `bun dot new [<title>] [--question \| --note --source <title>] [--continues <id>]` | Create a dot and commit it as `dot:`. It proposes the id from the title, refuses any id ever used and opens the author's editor on the file unless `--body` gives the text. A dot already written but not committed is committed as it is with `--id` |
-| `bun dot revise <id>…` | Commit a meaningful revision with a reason, offering `Checked:` for the dot’s findings. It stages the named dots as they are in the working tree, bundles included, and takes `--summary`, `--reason`, `--checked` and `--defer` |
+| `bun dot revise <id>…` | Commit a meaningful revision with a reason, offering `Checked:` for the dot’s findings. It stages the named dots as they are in the working tree, bundles included, and takes `--summary`, `--reason`, `--checked` and `--defer`. For one dot, `--cover <path-or-address>` brings in a cover picture, with `--look`, `--accent`, `--focus`, `--invert` and `--contrast`, and `--cover none` takes it away (§13.8) |
 | `bun dot revisit <id>…` | Record an empty revisit, with the same `--checked` and `--defer` |
 | `bun dot review [<id>]` | Work through findings, grouped by changed dot or for one dependant: show the change as a word diff since the baseline, then record still holds (`revisit:` with `Checked:`), defer (`Defer:`) or open the dot to revise (`revise:` with `Checked:`), each as a commit of its own. Without a terminal it only shows the changes; `review <id> --checked <target>` records a decision for a finding the dot has |
 | `bun dot status [--all]` | Outstanding findings by changed dot, due deferrals, open questions; `--all` also lists findings deferred to a later date and those of abandoned dots |
@@ -1427,6 +1514,7 @@ The body states what is decided. These areas remain open. None blocks a first E2
 | Network | Depth beyond two steps, ongoing resurfacing, shared engine with the graph | §11.3 |
 | Time intentions | Return dates for dots, review intervals, resurfacing open questions, reminders during quiet periods | §8.3, §16.2 |
 | Feed | Final item limit | §13.5 |
+| Cover pictures | Looks beyond the five, and a colour for each pixel if it is ever wanted; halftone and hatching on pictures other than the trial's; which way hatching runs; where the words come off a picture cover; a lossless setting if a decoder ever disagrees | §13.8 |
 | Editor integration | Hints while writing, in an editor or watch mode | §8.7 |
 | Performance | Real content, index and graph sizes; compilation and semantic costs; platform limits | §17 |
 
@@ -1490,7 +1578,7 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | A writing commit changes only the dots it names. Site code, including a new component, comes in an earlier commit, and a move with no change of content is maintenance. | Each moment shows exactly what changed. | VERSION_CONTROL.md E2, R2 |
 | Rules can grow but not tighten. A new requirement means a new kind. | Every build re-checks all of history. | VERSION_CONTROL.md §18 |
 | Commit times are whole seconds without a time zone and are for display only. Order is chain order. | Clocks can disagree; the chain cannot. | VERSION_CONTROL.md §10, §12.3 |
-| Changing a dot's title or any frontmatter but `status` never raises a finding for the dots that rely on it. | A dependant relies on the body, the assets, its quotes and whether the dot is withdrawn. | VERSION_CONTROL.md §11.2 |
+| Changing a dot's title or any frontmatter but `status` never raises a finding for the dots that rely on it. | A dependant relies on the body, the assets other than the cover, its quotes and whether the dot is withdrawn. | VERSION_CONTROL.md §11.2 |
 | Findings can change when commits are added. | A new commit can change what a dot relies on. | VERSION_CONTROL.md §17 |
 | Removing an edge and adding it back, or changing its quotes other than in whitespace, starts its review afresh, and any finding on it is gone. | Each says anew what the dependant relies on. | VERSION_CONTROL.md §11.1, T12 |
 | Moments and findings come only from a chain that keeps every rule. While one is broken, the reports list only the problems. | On a rejected chain a snapshot can be undefined. | VERSION_CONTROL.md §10 |
@@ -1502,6 +1590,11 @@ Every deliberate limit is listed here once, with the section that defines it. Wh
 | --- | --- | --- |
 | Everything committed is public. There is no authentication, private content or access control. | The repository is public. | §16.3 |
 | The site is static and rebuilt on every push. Pages never depend on the current date; tools evaluate dates when they run. | Static pages could not stay correct between builds. | §16, VERSION_CONTROL.md §11.3 |
+| A drawing never says how long ago anything was: the timeline ends on the latest moment's day and a pile names the stretch between two versions, not the one since the last. | "Three months ago" would be wrong as soon as the next day began. | §13.2, §13.7 |
+| A version is named by the first paragraph of its reason, and a commit's subject line is not on the site. | A moment keeps the reason and not the subject. Keeping it would be a new field on a moment in `history.json`, a change to what the build reads, which is cheapest before go-live. | §13.7, VERSION_CONTROL.md §10 |
+| A cover picture is a WebP of at most 256 pixels a side and 16 kB, made when the author runs `revise --cover`. The original is never kept and the build never fetches one. | A photograph would stay in the public history for ever and may not be the author's to republish, and a build that fetched would depend on a host that may be gone. | §13.8 |
+| A cover is drawn in one ink or two, never in a colour for each pixel. | On the trial it came out dark and dull at nearly six times the weight, or garish. | §13.8 |
+| Replaying the timeline draws a finding only while it is outstanding. | Findings are derived at `HEAD`, so one put right earlier is not kept. | §13.2 |
 | Site pages live under `/-/`, and no other site route can look like an id. | No page can ever take a dot's address. | §13.1, VERSION_CONTROL.md H2 |
 | Site routes come only from `src/app/` and `public/`, with Next.js's default page extensions. The route check fails on anything else that could serve an address: a top-level `app/`, `pages/` or `api/`, `src/pages/`, a proxy or middleware, any `vercel.*` configuration, an intercepting route or a link or submodule among the site's files. `next.config.ts` may set only options a test lists as leaving addresses alone. | Those are code or configuration, which a check of names cannot read. | VERSION_CONTROL.md H2 |
 | Past versions are shown as source diffs and changed assets, never recompiled. | History must not depend on past component code. | §2.6 |
