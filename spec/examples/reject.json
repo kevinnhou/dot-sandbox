@@ -1,0 +1,197 @@
+[
+  {
+    "name": "Maintenance reverses an opinion",
+    "after": "W02",
+    "rule": "M08",
+    "try": {
+      "subject": "fix: wording",
+      "edit": { "phone-away": { "body": "Distance does nothing." } }
+    }
+  },
+  {
+    "name": "One unaccounted byte",
+    "after": "W02",
+    "rule": "M08",
+    "try": {
+      "subject": "chore: tidy",
+      "edit": {
+        "phone-away": {
+          "body": "Willpower is for emergencies. Distance is for every day. "
+        }
+      }
+    }
+  },
+  {
+    "name": "Two changes, one trailer",
+    "after": "W02",
+    "rule": "M05",
+    "try": {
+      "subject": "revise: Edit both",
+      "why": "Together.",
+      "dots": ["boredom"],
+      "edit": {
+        "boredom": { "title": "Why wait?" },
+        "phone-away": { "title": "Outside" }
+      }
+    }
+  },
+  {
+    "name": "New and old under a creation subject",
+    "after": "W02",
+    "rule": "M06",
+    "try": {
+      "subject": "dot: New argument",
+      "dots": ["answer", "boredom"],
+      "edit": {
+        "answer": { "title": "One answer", "body": "Perhaps." },
+        "boredom": { "status": "resolved" }
+      }
+    }
+  },
+  {
+    "name": "Revisit edits a body",
+    "after": "W02",
+    "rule": "M06",
+    "try": {
+      "subject": "revisit: Reconsider",
+      "dots": ["boredom"],
+      "edit": { "boredom": { "body": "Possibly." } }
+    }
+  },
+  {
+    "name": "Revision has no reason",
+    "after": "W02",
+    "rule": "M06",
+    "try": {
+      "subject": "revise: Rename",
+      "dots": ["boredom"],
+      "edit": { "boredom": { "title": "Why wait?" } }
+    }
+  },
+  {
+    "name": "Missing assumption target",
+    "after": "W02",
+    "rule": "D12",
+    "try": {
+      "subject": "revise: Add a premise",
+      "why": "I relied on it.",
+      "dots": ["boredom"],
+      "edit": { "boredom": { "assumes": ["missing"] } }
+    }
+  },
+  {
+    "name": "Continuation cycle",
+    "after": "W03",
+    "rule": "D13",
+    "try": {
+      "subject": "revise: Add both directions",
+      "why": "These seem related.",
+      "dots": ["boredom"],
+      "edit": { "boredom": { "continues": ["phone-away"] } }
+    }
+  },
+  {
+    "name": "Undeclared investigation",
+    "after": "W03",
+    "rule": "D17",
+    "try": {
+      "subject": "revise: Join something",
+      "why": "This seems related.",
+      "dots": ["phone-away"],
+      "edit": { "phone-away": { "investigations": ["boredom"] } }
+    }
+  },
+  {
+    "name": "Remove a label used by members",
+    "after": "W06",
+    "rule": "D17",
+    "try": {
+      "subject": "revise: Remove a label",
+      "why": "I am done.",
+      "dots": ["light"],
+      "edit": { "light": { "investigates": null } }
+    }
+  },
+  {
+    "name": "New quotation is missing",
+    "after": "M03",
+    "rule": "D15",
+    "try": {
+      "subject": "revise: Scope reliance",
+      "why": "Narrow it.",
+      "dots": ["pricing"],
+      "edit": {
+        "pricing": {
+          "assumes": [{ "id": "supply", "quote": "It is immediate." }]
+        }
+      }
+    }
+  },
+  {
+    "name": "A missing quote cannot be checked",
+    "after": "M08",
+    "rule": "M07",
+    "try": {
+      "subject": "revisit: All good",
+      "dots": ["margins"],
+      "checked": [["margins", "supply"]]
+    }
+  },
+  {
+    "name": "Ambiguous old-style check",
+    "after": "M08",
+    "rule": "M02",
+    "try": {
+      "subject": "revisit: Both arguments",
+      "dots": ["margins", "pricing"],
+      "checked": [["supply"]]
+    }
+  },
+  {
+    "name": "Check of an unnamed dependant",
+    "after": "M08",
+    "rule": "M07",
+    "try": {
+      "subject": "revisit: Only one",
+      "dots": ["margins"],
+      "checked": [["pricing", "supply"]]
+    }
+  },
+  {
+    "name": "Conflicting decisions for one pair",
+    "after": "M06",
+    "rule": "M02",
+    "try": {
+      "subject": "revisit: Conflicting actions",
+      "dots": ["pricing"],
+      "checked": [["pricing", "supply"]],
+      "defer": [["pricing", "supply", "2027-01-01"]]
+    }
+  },
+  {
+    "name": "Nothing to defer",
+    "after": "M03",
+    "rule": "M07",
+    "try": {
+      "subject": "revisit: Wait",
+      "dots": ["pricing"],
+      "defer": [["pricing", "supply", "2027-01-01"]]
+    }
+  },
+  {
+    "name": "Deferral equal to decision day",
+    "after": "M06",
+    "rule": "M07",
+    "try": {
+      "subject": "revisit: Wait",
+      "dots": ["pricing"],
+      "defer": [["pricing", "supply", "2026-12-12"]]
+    }
+  },
+  {
+    "name": "Repeated dot",
+    "after": "W02",
+    "rule": "M02",
+    "try": { "subject": "revisit: Read twice", "dots": ["boredom", "boredom"] }
+  }
+]
